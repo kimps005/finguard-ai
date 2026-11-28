@@ -10,6 +10,8 @@ node_modules/
 !/data/eval/retrieval_benchmark.json
 !/data/eval/review.md
 !/data/eval/retrieval_receipts.json
+!/data/eval/blind_labels.json
+!/data/eval/adjudication_input.md
 .pytest_cache/
 *.py[cod]
 /work/
