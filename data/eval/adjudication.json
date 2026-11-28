@@ -1,0 +1,3455 @@
+{
+ "metadata": {
+  "method": "LLM 교차검증(독립 재라벨링 + 제3자 판정), 사람 검수 없음",
+  "judge": "Claude Opus 5.5, 기존 라벨·블라인드 라벨을 만들지 않은 세션",
+  "eval_database": "finguard_eval",
+  "existing_labels": "data/eval/retrieval_benchmark.json @ ea0f50e",
+  "blind_labels": "data/eval/blind_labels.json",
+  "rule": "청크 원문(공시 제목·접수일 포함)만 읽고 판정. 어느 라벨 쪽이 맞는지가 아니라 원문 기준. 질문을 고친 경우 고친 질문 기준으로 판정.",
+  "verdicts": {
+   "answer": "청크만으로 질문의 대상(회사·회차·계약)이 식별되고 답이 들어 있음",
+   "not_answer": "질문에 답하지 않음(다른 대상·숫자 우연 일치 등)",
+   "ignore_superseded": "정정 공시로 바뀌기 전 값. 정답도 오답도 아님",
+   "ignore_partial": "답과 관련 있으나 청크만으로 대상을 특정할 수 없음. 정답도 오답도 아님"
+  },
+  "quote": "판정마다 둔 근거 정규식이 청크 원문(표의 같은 칸 반복은 하나로, 공백은 하나로)에서 처음 맞은 부분"
+ },
+ "summary": {
+  "mismatch_questions": 44,
+  "judged_questions": 43,
+  "not_judged": {
+   "ksi-1": "사용자 지시로 삭제. 두 증자 납입일이 정정 6회로 계속 바뀌어 하나의 정답이 없으므로 청크 판정을 하지 않았다."
+  },
+  "mismatch_chunks_judged": 292,
+  "existing_only": {
+   "answer": 6,
+   "not_answer": 27,
+   "ignore_superseded": 5,
+   "ignore_partial": 31
+  },
+  "blind_only": {
+   "answer": 199,
+   "not_answer": 14,
+   "ignore_superseded": 0,
+   "ignore_partial": 10
+  },
+  "extra_chunks": 11,
+  "random_sample": {
+   "seed": 20261128,
+   "size": 10,
+   "draw": "random.Random(20261128).sample(sorted(완전 일치 질문 id), 10)",
+   "questions": [
+    "lnf-4",
+    "dfc-3",
+    "dfc-5",
+    "sbl-1",
+    "sbl-4",
+    "dwc-4",
+    "nxd-4",
+    "sol-2",
+    "ksoe-3",
+    "ksoe-5"
+   ],
+   "chunks_checked": 61,
+   "wrong_chunks": 0,
+   "missing_answer_chunks_found": 0,
+   "missing_check": "질문마다 정답 값 정규식으로 범위 전체 chunk_text를 검색해 라벨에 없는 청크를 확인. nxd-4에서 1,150,000이 든 분기보고서 차입거래 표(20261116000087#773) 1개가 나왔으나 USD 공급계약 금액이 아니라 정답 아님.",
+   "wrong_rate": 0.0
+  }
+ },
+ "questions": {
+  "lnf-1": {
+   "chunks": [
+    {
+     "chunk_id": "20261126000724#42",
+     "label_side": "blind_only",
+     "verdict": "ignore_partial",
+     "reason": "신규 발행분 전환가 72,496원은 있으나 회차가 없다. 같은 날 낸 12회차 공시(731#36)도 같은 표·같은 전환가라 청크만으로 11회차를 특정할 수 없다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "신규 발행 사채권 | 16,000,000,000 | 72,496"
+    }
+   ]
+  },
+  "lnf-2": {
+   "chunks": [
+    {
+     "chunk_id": "20261119000285#5",
+     "label_side": "existing_only",
+     "verdict": "ignore_superseded",
+     "reason": "11/26 기재정정 전 만기상환율 242.7262%. 질문을 11/26 정정 기준으로 고쳐 구버전 값이 됐다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-19",
+     "quote": "만기상환율 242.7262%"
+    },
+    {
+     "chunk_id": "20261119000285#6",
+     "label_side": "existing_only",
+     "verdict": "ignore_superseded",
+     "reason": "11/26 기재정정 전 만기상환율 242.7262%. 질문을 11/26 정정 기준으로 고쳐 구버전 값이 됐다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-19",
+     "quote": "만기상환율 242.7262%"
+    },
+    {
+     "chunk_id": "20261119000288#10",
+     "label_side": "existing_only",
+     "verdict": "ignore_superseded",
+     "reason": "11/26 기재정정 전 만기상환율 242.7262%. 질문을 11/26 정정 기준으로 고쳐 구버전 값이 됐다.",
+     "report_nm": "주요사항보고서(자본으로인정되는채무증권발행결정)",
+     "rcept_dt": "2026-11-19",
+     "quote": "만기상환율 242.7262%"
+    },
+    {
+     "chunk_id": "20261119000288#9",
+     "label_side": "existing_only",
+     "verdict": "ignore_superseded",
+     "reason": "11/26 기재정정 전 만기상환율 242.7262%. 질문을 11/26 정정 기준으로 고쳐 구버전 값이 됐다.",
+     "report_nm": "주요사항보고서(자본으로인정되는채무증권발행결정)",
+     "rcept_dt": "2026-11-19",
+     "quote": "만기상환율 242.7262%"
+    },
+    {
+     "chunk_id": "20261126000706#13",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "10회차 머리글과 정정 후 만기상환율 245.1357%가 함께 있다.",
+     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "만기상환율 245.1357%"
+    },
+    {
+     "chunk_id": "20261126000706#14",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "10회차 머리글과 정정 후 만기상환율 245.1357%가 함께 있다.",
+     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "만기상환율 245.1357%"
+    },
+    {
+     "chunk_id": "20261126000713#19",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "10회차 머리글과 정정 후 만기상환율 245.1357%가 함께 있다.",
+     "report_nm": "[기재정정]주요사항보고서(자본으로인정되는채무증권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "만기상환율 245.1357%"
+    },
+    {
+     "chunk_id": "20261126000713#20",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "10회차 머리글과 정정 후 만기상환율 245.1357%가 함께 있다.",
+     "report_nm": "[기재정정]주요사항보고서(자본으로인정되는채무증권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "만기상환율 245.1357%"
+    },
+    {
+     "chunk_id": "20261126000706#5",
+     "label_side": "both",
+     "verdict": "answer",
+     "reason": "10회차 정정표: 만기상환율 242.7262% → 245.1357%.",
+     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "유하고 있는 본 사채의 전자등록금액에 대하여는 만기일인 2056년 11월 27일에 전자등록금액에 만기상환율 245.1357%"
+    },
+    {
+     "chunk_id": "20261126000713#6",
+     "label_side": "both",
+     "verdict": "answer",
+     "reason": "10회차 정정표: 만기상환율 242.7262% → 245.1357%.",
+     "report_nm": "[기재정정]주요사항보고서(자본으로인정되는채무증권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "유하고 있는 본 사채의 전자등록금액에 대하여는 만기일인 2056년 11월 27일에 전자등록금액에 만기상환율 245.1357%"
+    },
+    {
+     "chunk_id": "20261126000731#5",
+     "label_side": "neither",
+     "verdict": "not_answer",
+     "reason": "같은 245.1357%지만 12회차(만기 2056-12-14) 조항이다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "만기일인 2056년 12월 14일"
+    },
+    {
+     "chunk_id": "20261126000731#6",
+     "label_side": "neither",
+     "verdict": "not_answer",
+     "reason": "같은 245.1357%지만 12회차(만기 2056-12-14) 조항이다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "만기일인 2056년 12월 14일"
+    },
+    {
+     "chunk_id": "20261126000749#9",
+     "label_side": "neither",
+     "verdict": "not_answer",
+     "reason": "같은 245.1357%지만 12회차(만기 2056-12-14) 조항이다.",
+     "report_nm": "주요사항보고서(자본으로인정되는채무증권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "만기일인 2056년 12월 14일"
+    },
+    {
+     "chunk_id": "20261126000749#10",
+     "label_side": "neither",
+     "verdict": "not_answer",
+     "reason": "같은 245.1357%지만 12회차(만기 2056-12-14) 조항이다.",
+     "report_nm": "주요사항보고서(자본으로인정되는채무증권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "만기일인 2056년 12월 14일"
+    }
+   ]
+  },
+  "lnf-3": {
+   "chunks": [
+    {
+     "chunk_id": "20261119000274#3",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "회차 머리글과 자금조달 목적 표에 권면총액 전액이 운영자금으로 적혀 있다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-19",
+     "quote": "운영자금 (원) | 121,200,000,000"
+    },
+    {
+     "chunk_id": "20261119000285#3",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "회차 머리글과 자금조달 목적 표에 권면총액 전액이 운영자금으로 적혀 있다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-19",
+     "quote": "운영자금 (원) | 30,300,000,000"
+    },
+    {
+     "chunk_id": "20261119000288#3",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "회차 머리글과 자금조달 목적 표에 권면총액 전액이 운영자금으로 적혀 있다.",
+     "report_nm": "주요사항보고서(자본으로인정되는채무증권발행결정)",
+     "rcept_dt": "2026-11-19",
+     "quote": "운영자금 (원) | 30,300,000,000"
+    },
+    {
+     "chunk_id": "20261119800586#1",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "11/19 전환사채·영구전환사채를 운영자금 조달 목적으로 발행했다는 해명 공시 문장.",
+     "report_nm": "풍문또는보도에대한해명(미확정)",
+     "rcept_dt": "2026-11-19",
+     "quote": "운영자금 조달을 목적으로 2026년 11월 19일 전환사채(CB) 및 영구전환사채를 총 1,515억원 규모로 발행하였으며, 추가적인"
+    },
+    {
+     "chunk_id": "20261126000706#11",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "회차 머리글과 자금조달 목적 표에 권면총액 전액이 운영자금으로 적혀 있다.",
+     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "운영자금 (원) | 30,300,000,000"
+    },
+    {
+     "chunk_id": "20261126000713#13",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "회차 머리글과 자금조달 목적 표에 권면총액 전액이 운영자금으로 적혀 있다.",
+     "report_nm": "[기재정정]주요사항보고서(자본으로인정되는채무증권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "운영자금 (원) | 30,300,000,000"
+    },
+    {
+     "chunk_id": "20261126000724#3",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "회차 머리글과 자금조달 목적 표에 권면총액 전액이 운영자금으로 적혀 있다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "운영자금 (원) | 16,000,000,000"
+    },
+    {
+     "chunk_id": "20261126000731#3",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "회차 머리글과 자금조달 목적 표에 권면총액 전액이 운영자금으로 적혀 있다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "운영자금 (원) | 4,000,000,000"
+    },
+    {
+     "chunk_id": "20261126000749#3",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "회차 머리글과 자금조달 목적 표에 권면총액 전액이 운영자금으로 적혀 있다.",
+     "report_nm": "주요사항보고서(자본으로인정되는채무증권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "운영자금 (원) | 4,000,000,000"
+    }
+   ]
+  },
+  "lnf-5": {
+   "chunks": [
+    {
+     "chunk_id": "20261116001696#194",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서 손익계산서 3분기 3개월 영업이익(손실).",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-16",
+     "quote": "영업이익(손실) | (26,500,179,507)"
+    }
+   ]
+  },
+  "lnf-6": {
+   "chunks": [
+    {
+     "chunk_id": "20261119000274#63",
+     "label_side": "blind_only",
+     "verdict": "ignore_partial",
+     "reason": "신규 발행분 전환청구기간만 있고 회차가 없다. 9·10회차가 같은 날(11/19) 결정돼 청크만으로 어느 회차인지 특정할 수 없다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-19",
+     "quote": "신규 발행 사채권 | 121,200,000,000 | 78,937 | (B) | 1,535,401 | 2027년 11월 27일 ~ 2031년 10월 27일"
+    },
+    {
+     "chunk_id": "20261119000285#57",
+     "label_side": "blind_only",
+     "verdict": "ignore_partial",
+     "reason": "신규 발행분 전환청구기간만 있고 회차가 없다. 9·10회차가 같은 날(11/19) 결정돼 청크만으로 어느 회차인지 특정할 수 없다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-19",
+     "quote": "신규 발행 사채권 | 30,300,000,000 | 78,937 | (B) | 383,850 | 2027년 11월 27일 ~ 2056년 10월 27일"
+    },
+    {
+     "chunk_id": "20261126000706#65",
+     "label_side": "blind_only",
+     "verdict": "ignore_partial",
+     "reason": "신규 발행분 전환청구기간만 있고 회차가 없다. 9·10회차가 같은 날(11/19) 결정돼 청크만으로 어느 회차인지 특정할 수 없다.",
+     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "신규 발행 사채권 | 30,300,000,000 | 78,937 | (B) | 383,850 | 2027년 11월 27일 ~ 2056년 10월 27일"
+    },
+    {
+     "chunk_id": "20261126000724#42",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "기발행 미상환사채 표에 제9회(~2031-10-27)와 제10회(~2056-10-27)가 회차와 함께 적혀 있다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "제9회 무기명식 무이권부 무보증 사모 전환사채 | 121,200,000,000 | 78,937 | 1,535,401 | 2027년 11월 27일 ~ 2031년 10월 27일"
+    },
+    {
+     "chunk_id": "20261126000731#36",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "기발행 미상환사채 표에 제9회(~2031-10-27)와 제10회(~2056-10-27)가 회차와 함께 적혀 있다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "제9회 무기명식 무이권부 무보증 사모 전환사채 | 121,200,000,000 | 78,937 | 1,535,401 | 2027년 11월 27일 ~ 2031년 10월 27일"
+    }
+   ]
+  },
+  "dfc-1": {
+   "chunks": [
+    {
+     "chunk_id": "20261013000355#35",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "전환사채 공시의 신규 발행 사채권 300,000,000,000원(범위 안 전환사채는 이 한 건과 정정본).",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-10-13",
+     "quote": "신규 발행 사채권 | 300,000,000,000"
+    },
+    {
+     "chunk_id": "20261013000372#37",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "신주인수권부사채 공시의 신규 발행 사채권 100,000,000,000원.",
+     "report_nm": "주요사항보고서(신주인수권부사채권발행결정)",
+     "rcept_dt": "2026-10-13",
+     "quote": "신규 발행 사채권 | 100,000,000,000"
+    },
+    {
+     "chunk_id": "20261111000269#57",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "전환사채 공시의 신규 발행 사채권 300,000,000,000원(범위 안 전환사채는 이 한 건과 정정본).",
+     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-11",
+     "quote": "신규 발행 사채권 | 300,000,000,000"
+    },
+    {
+     "chunk_id": "20261111000278#46",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "신주인수권부사채 공시의 신규 발행 사채권 100,000,000,000원.",
+     "report_nm": "[기재정정]주요사항보고서(신주인수권부사채권발행결정)",
+     "rcept_dt": "2026-11-11",
+     "quote": "신규 발행 사채권 | 100,000,000,000"
+    },
+    {
+     "chunk_id": "20261112800990#1",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "제15회 전환사채 실제발행금액 3,000억원(최초 결의 10/13).",
+     "report_nm": "유상증자또는주식관련사채등의발행결과(자율공시)",
+     "rcept_dt": "2026-11-12",
+     "quote": "실제발행금액(원) | 300,000,000,000"
+    },
+    {
+     "chunk_id": "20261112800996#1",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "제16회 신주인수권부사채 실제발행금액 1,000억원(최초 결의 10/13).",
+     "report_nm": "유상증자또는주식관련사채등의발행결과(자율공시)",
+     "rcept_dt": "2026-11-12",
+     "quote": "실제발행금액(원) | 100,000,000,000"
+    },
+    {
+     "chunk_id": "20261113000446#1466",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서: 10/13 결정한 전환사채권 3,000억·신주인수권부사채권 1,000억.",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-13",
+     "quote": "2026년 10월 13일에 총 4,000억(전환사채권 3,000억 및 신주인수권부사채권 1,000억)"
+    }
+   ]
+  },
+  "dfc-2": {
+   "chunks": [
+    {
+     "chunk_id": "20261013000372#33",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "신주인수권부사채 공시의 채무상환자금 세부: 차입금 2,300억원 중 1,000억원 상환 예정.",
+     "report_nm": "주요사항보고서(신주인수권부사채권발행결정)",
+     "rcept_dt": "2026-10-13",
+     "quote": "한국투자증권 및 키움증권 3개사로부터 총 2,300억원을 차입하였으며, 이 중 1,000억원 상환 예정"
+    },
+    {
+     "chunk_id": "20261013000386#30",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "신주인수권부사채의 자본으로 인정되는 채무증권 공시: 채무상환 목적.",
+     "report_nm": "주요사항보고서(자본으로인정되는채무증권발행결정)",
+     "rcept_dt": "2026-10-13",
+     "quote": "본 건은 채무상환 목적으로 사용 예정입니다"
+    },
+    {
+     "chunk_id": "20261111000278#42",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "신주인수권부사채 공시의 채무상환자금 세부: 차입금 2,300억원 중 1,000억원 상환 예정.",
+     "report_nm": "[기재정정]주요사항보고서(신주인수권부사채권발행결정)",
+     "rcept_dt": "2026-11-11",
+     "quote": "한국투자증권 및 키움증권 3개사로부터 총 2,300억원을 차입하였으며, 이 중 1,000억원 상환 예정"
+    },
+    {
+     "chunk_id": "20261111000292#38",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "신주인수권부사채의 자본으로 인정되는 채무증권 공시: 채무상환 목적.",
+     "report_nm": "[기재정정]주요사항보고서(자본으로인정되는채무증권발행결정)",
+     "rcept_dt": "2026-11-11",
+     "quote": "본 건은 채무상환 목적으로 사용 예정입니다"
+    }
+   ]
+  },
+  "dfc-4": {
+   "chunks": [
+    {
+     "chunk_id": "20260902800020#1",
+     "label_side": "blind_only",
+     "verdict": "not_answer",
+     "reason": "9/1 계약한 다른 HyAxiom 공급계약(5,014억원, 종료 2028-04-20). 질문을 9월 15일 계약으로 특정했다.",
+     "report_nm": "단일판매ㆍ공급계약체결",
+     "rcept_dt": "2026-09-02",
+     "quote": "계약금액(원) | 501,400,000,000"
+    }
+   ]
+  },
+  "dfc-6": {
+   "chunks": [
+    {
+     "chunk_id": "20261113000446#116",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서 손익계산서 3분기 3개월 영업이익(손실).",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-13",
+     "quote": "영업이익(손실) | (17,047,228,531)"
+    }
+   ]
+  },
+  "smt-1": {
+   "chunks": [
+    {
+     "chunk_id": "20261126000689#50",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "범위 안 심텍 전환사채는 11회차 하나이고, 그 공시의 신규 발행분 전환가가 106,390원이다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "신규 발행 사채권 | 150,000,000,000 | 106,390"
+    }
+   ]
+  },
+  "smt-2": {
+   "chunks": [
+    {
+     "chunk_id": "20261126000689#48",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "시설자금 세부내역(투자기간·투자금액 포함).",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "AI향 SOCAMM 모듈 기판 및 고다층 MSAP 기판 생산능력 확대 | 2026.12~2027.12 | 150,000"
+    },
+    {
+     "chunk_id": "20261126000700#23",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "자본으로 인정되는 채무증권 공시의 자금 사용처 칸(두 사채 모두 같은 사용처).",
+     "report_nm": "주요사항보고서(자본으로인정되는채무증권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "AI향 SOCAMM 모듈 기판 및 고다층 MSAP 기판 생산능력 확대"
+    },
+    {
+     "chunk_id": "20261126000721#73",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "시설자금 세부내역(투자기간·투자금액 포함).",
+     "report_nm": "주요사항보고서(신주인수권부사채권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "AI향 SOCAMM 모듈 기판 및 고다층 MSAP 기판 생산능력 확대 | 2026.12~2027.12 | 150,000"
+    },
+    {
+     "chunk_id": "20261126000735#23",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "자본으로 인정되는 채무증권 공시의 자금 사용처 칸(두 사채 모두 같은 사용처).",
+     "report_nm": "주요사항보고서(자본으로인정되는채무증권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "AI향 SOCAMM 모듈 기판 및 고다층 MSAP 기판 생산능력 확대"
+    }
+   ]
+  },
+  "smt-3": {
+   "chunks": [
+    {
+     "chunk_id": "20261126000689#23",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "콜옵션 조항 안에 본 사채의 표면이자율이 연 3.0%라고 적혀 있다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "본 사채의 표면이자율이 연 3.0%로서 위 수익률과 동일하므로, 본 사채의 발행조건에 따"
+    },
+    {
+     "chunk_id": "20261126000721#24",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "콜옵션 조항 안에 본 사채의 표면이자율이 연 3.0%라고 적혀 있다.",
+     "report_nm": "주요사항보고서(신주인수권부사채권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "본 사채의 표면이자율이 연 3.0%로서 위 수익률과 동일하므로, 본 사채의 발행조건에 따"
+    }
+   ]
+  },
+  "smt-4": {
+   "chunks": [
+    {
+     "chunk_id": "20261113000938#224",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서 3분기 3개월 영업이익 101,786,520,090원과 전년 동기 12,388,778,971원(증가폭 계산 가능).",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-13",
+     "quote": "영업이익 | 101,786,520,090 | 178,387,078,735 | 12,388,778,971"
+    }
+   ]
+  },
+  "smt-5": {
+   "chunks": [
+    {
+     "chunk_id": "20261126000721#77",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "범위 안 신주인수권부사채는 12회차 하나이고, 신규 발행분 행사가능기간이 2027.12.04부터다.",
+     "report_nm": "주요사항보고서(신주인수권부사채권발행결정)",
+     "rcept_dt": "2026-11-26",
+     "quote": "2027.12.04 ~ 2056.11.04"
+    }
+   ]
+  },
+  "sbl-2": {
+   "chunks": [
+    {
+     "chunk_id": "20260828000016#9",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "[기재정정]주요사항보고서(타법인주식및출자증권양수결정)",
+     "rcept_dt": "2026-08-28",
+     "quote": "양수금액(원)(A) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20260828001676#572",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "증권신고서(지분증권)",
+     "rcept_dt": "2026-08-28",
+     "quote": "양수금액(원)(A) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20260828001676#746",
+     "label_side": "existing_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "증권신고서(지분증권)",
+     "rcept_dt": "2026-08-28",
+     "quote": "시설자금 | 영업양수자금 | 운영자금 | 채무상환자금 | 타법인증권취득자금"
+    },
+    {
+     "chunk_id": "20260828001676#767",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "증권신고서(지분증권)",
+     "rcept_dt": "2026-08-28",
+     "quote": "양수금액(원)(A) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20260831800556#2",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "타법인주식및출자증권취득결정(종속회사의주요경영사항)",
+     "rcept_dt": "2026-08-31",
+     "quote": "취득금액(원) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20260911000480#736",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-09-11",
+     "quote": "양수금액(원)(A) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20260911000480#916",
+     "label_side": "existing_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-09-11",
+     "quote": "시설자금 | 영업양수자금 | 운영자금 | 채무상환자금 | 타법인증권취득자금"
+    },
+    {
+     "chunk_id": "20260911000480#937",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-09-11",
+     "quote": "양수금액(원)(A) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20260914000001#571",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "투자설명서",
+     "rcept_dt": "2026-09-14",
+     "quote": "양수금액(원)(A) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20260914000001#751",
+     "label_side": "existing_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "투자설명서",
+     "rcept_dt": "2026-09-14",
+     "quote": "시설자금 | 영업양수자금 | 운영자금 | 채무상환자금 | 타법인증권취득자금"
+    },
+    {
+     "chunk_id": "20260914000001#772",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "투자설명서",
+     "rcept_dt": "2026-09-14",
+     "quote": "양수금액(원)(A) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20261001000477#107",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[발행조건확정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-01",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261001000477#111",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[발행조건확정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-01",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261001000477#83",
+     "label_side": "existing_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[발행조건확정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-01",
+     "quote": "시설자금 | 영업양수자금 | 운영자금 | 채무상환자금 | 타법인증권취득자금"
+    },
+    {
+     "chunk_id": "20261001000485#108",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261001000485#112",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261001000485#691",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "quote": "양수금액(원)(A) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20261001000485#84",
+     "label_side": "existing_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "quote": "시설자금 | 영업양수자금 | 운영자금 | 채무상환자금 | 타법인증권취득자금"
+    },
+    {
+     "chunk_id": "20261001000485#872",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261001000485#876",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261001000485#892",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "quote": "양수금액(원)(A) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20261016000163#9",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "[기재정정]주요사항보고서(타법인주식및출자증권양수결정)",
+     "rcept_dt": "2026-10-16",
+     "quote": "양수금액(원)(A) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20261016800441#6",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "[기재정정]타법인주식및출자증권취득결정(종속회사의주요경영사항)",
+     "rcept_dt": "2026-10-16",
+     "quote": "취득금액(원) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20261022000473#600",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-22",
+     "quote": "양수금액(원)(A) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20261022000473#781",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-22",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261022000473#785",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-22",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261022000473#801",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-22",
+     "quote": "양수금액(원)(A) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20261022000475#596",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-22",
+     "quote": "양수금액(원)(A) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20261022000475#777",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-22",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261022000475#781",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-22",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261022000475#797",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-22",
+     "quote": "양수금액(원)(A) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20261105000415#103",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[발행조건확정]증권신고서(지분증권)",
+     "rcept_dt": "2026-11-05",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261105000415#107",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[발행조건확정]증권신고서(지분증권)",
+     "rcept_dt": "2026-11-05",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261105000415#87",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[발행조건확정]증권신고서(지분증권)",
+     "rcept_dt": "2026-11-05",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261105000415#91",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[발행조건확정]증권신고서(지분증권)",
+     "rcept_dt": "2026-11-05",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261105000423#104",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-11-05",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261105000423#108",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-11-05",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261105000423#687",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-11-05",
+     "quote": "양수금액(원)(A) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20261105000423#868",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-11-05",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261105000423#872",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-11-05",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261105000423#88",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-11-05",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261105000423#888",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-11-05",
+     "quote": "양수금액(원)(A) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20261105000423#92",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-11-05",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261106000001#9",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "[기재정정]주요사항보고서(타법인주식및출자증권양수결정)",
+     "rcept_dt": "2026-11-06",
+     "quote": "양수금액(원)(A) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20261106800008#6",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "[기재정정]타법인주식및출자증권취득결정(종속회사의주요경영사항)",
+     "rcept_dt": "2026-11-06",
+     "quote": "취득금액(원) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20261117000127#36",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "증권발행실적보고서",
+     "rcept_dt": "2026-11-17",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261117000127#40",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "자금 사용목적 각주의 취득자금 산정 근거(공개매수가격·환율). 유상증자 자금 대부분의 용도를 직접 말하지 않는다.",
+     "report_nm": "증권발행실적보고서",
+     "rcept_dt": "2026-11-17",
+     "quote": "타법인증권 예상 취득자금 총액은 2,706,163,546,103원"
+    },
+    {
+     "chunk_id": "20261117000127#56",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "PolyPeptide 지분 양수·취득 결정 표. 금액은 같지만 유상증자 자금과 연결하는 서술이 없다.",
+     "report_nm": "증권발행실적보고서",
+     "rcept_dt": "2026-11-17",
+     "quote": "양수금액(원)(A) | 2,706,163,546,103"
+    },
+    {
+     "chunk_id": "20260828001676#17",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "증권신고서(지분증권)",
+     "rcept_dt": "2026-08-28",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260828001676#579",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "증권신고서(지분증권)",
+     "rcept_dt": "2026-08-28",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260828001676#597",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "증권신고서(지분증권)",
+     "rcept_dt": "2026-08-28",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260828001676#796",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "증권신고서(지분증권)",
+     "rcept_dt": "2026-08-28",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260828001676#804",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "증권신고서(지분증권)",
+     "rcept_dt": "2026-08-28",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260828001676#838",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "증권신고서(지분증권)",
+     "rcept_dt": "2026-08-28",
+     "quote": "타법인증권 취득자금 | 시설자금 | 합계 | 자금 사용 계획"
+    },
+    {
+     "chunk_id": "20260828001676#848",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "증권신고서(지분증권)",
+     "rcept_dt": "2026-08-28",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260911000480#1008",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-09-11",
+     "quote": "타법인증권 취득자금 | 시설자금 | 합계 | 자금 사용 계획"
+    },
+    {
+     "chunk_id": "20260911000480#1018",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-09-11",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260911000480#743",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-09-11",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260911000480#761",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-09-11",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260911000480#765",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-09-11",
+     "quote": "유상증자를 통한 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260911000480#77",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-09-11",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260911000480#81",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-09-11",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260911000480#85",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-09-11",
+     "quote": "유상증자를 통한 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260911000480#966",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-09-11",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260911000480#974",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-09-11",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260914000001#578",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "투자설명서",
+     "rcept_dt": "2026-09-14",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260914000001#596",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "투자설명서",
+     "rcept_dt": "2026-09-14",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260914000001#600",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "투자설명서",
+     "rcept_dt": "2026-09-14",
+     "quote": "유상증자를 통한 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260914000001#801",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "투자설명서",
+     "rcept_dt": "2026-09-14",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260914000001#809",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "투자설명서",
+     "rcept_dt": "2026-09-14",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20260914000001#843",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "투자설명서",
+     "rcept_dt": "2026-09-14",
+     "quote": "타법인증권 취득자금 | 시설자금 | 합계 | 자금 사용 계획"
+    },
+    {
+     "chunk_id": "20260914000001#853",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "투자설명서",
+     "rcept_dt": "2026-09-14",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261001000449#13",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-10-01",
+     "quote": "자금조달의 목적 | 시설자금 (원) | - | 4. 자금조달의 목적 | 영업양수자금 (원) | - | 4. 자금조달의 목적 | 운영자금 (원) | - | 4. 자금조달의 목적 | 채무상환자금 (원) | - | 4. 자금조달의 목적 | 타법인 증권취득자금"
+    },
+    {
+     "chunk_id": "20261001000449#7",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-10-01",
+     "quote": "운영자금 (원) | - | 채무상환자금 (원) | - | 타법인 증권취득자금 (원) | 2,664,980,000,000"
+    },
+    {
+     "chunk_id": "20261001000477#117",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[발행조건확정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-01",
+     "quote": "타법인증권 취득자금 | 시설자금 | 합계 | 자금 사용 계획"
+    },
+    {
+     "chunk_id": "20261001000477#28",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[발행조건확정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-01",
+     "quote": "자금의 사용목적 / 구 분 | 자금의 사용목적 / 금 액 | 타법인증권취득자금"
+    },
+    {
+     "chunk_id": "20261001000477#94",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[발행조건확정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-01",
+     "quote": "타법인증권 취득자금 | 시설자금 | 합계 | 자금 사용 계획"
+    },
+    {
+     "chunk_id": "20261001000485#118",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "quote": "타법인증권 취득자금 | 시설자금 | 합계 | 자금 사용 계획"
+    },
+    {
+     "chunk_id": "20261001000485#148",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "quote": "자금의 사용목적 / 구 분 | 자금의 사용목적 / 금 액 | 타법인증권취득자금"
+    },
+    {
+     "chunk_id": "20261001000485#29",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "quote": "자금의 사용목적 / 구 분 | 자금의 사용목적 / 금 액 | 타법인증권취득자금"
+    },
+    {
+     "chunk_id": "20261001000485#698",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261001000485#716",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261001000485#720",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "quote": "유상증자를 통한 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261001000485#921",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261001000485#929",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261001000485#95",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "quote": "타법인증권 취득자금 | 시설자금 | 합계 | 자금 사용 계획"
+    },
+    {
+     "chunk_id": "20261001000485#963",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "quote": "타법인증권 취득자금 | 시설자금 | 합계 | 자금 사용 계획"
+    },
+    {
+     "chunk_id": "20261001000485#973",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261022000473#57",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-22",
+     "quote": "자금의 사용목적 / 구 분 | 자금의 사용목적 / 금 액 | 타법인증권취득자금"
+    },
+    {
+     "chunk_id": "20261022000473#607",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-22",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261022000473#625",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-22",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261022000473#629",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-22",
+     "quote": "유상증자를 통한 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261022000473#830",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-22",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261022000473#838",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-22",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261022000473#872",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-22",
+     "quote": "타법인증권 취득자금 | 시설자금 | 합계 | 자금 사용 계획"
+    },
+    {
+     "chunk_id": "20261022000473#882",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-22",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261022000475#53",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-22",
+     "quote": "자금의 사용목적 / 구 분 | 자금의 사용목적 / 금 액 | 타법인증권취득자금"
+    },
+    {
+     "chunk_id": "20261022000475#603",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-22",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261022000475#621",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-22",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261022000475#625",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-22",
+     "quote": "유상증자를 통한 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261022000475#826",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-22",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261022000475#834",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-22",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261022000475#868",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-22",
+     "quote": "타법인증권 취득자금 | 시설자금 | 합계 | 자금 사용 계획"
+    },
+    {
+     "chunk_id": "20261022000475#878",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-22",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261105000355#11",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-11-05",
+     "quote": "자금조달의 목적 | 시설자금 (원) | - | 4. 자금조달의 목적 | 영업양수자금 (원) | - | 4. 자금조달의 목적 | 운영자금 (원) | - | 4. 자금조달의 목적 | 채무상환자금 (원) | - | 4. 자금조달의 목적 | 타법인 증권취득자금"
+    },
+    {
+     "chunk_id": "20261105000415#15",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[발행조건확정]증권신고서(지분증권)",
+     "rcept_dt": "2026-11-05",
+     "quote": "자금의 사용목적 / 구 분 | 자금의 사용목적 / 금 액 | 타법인증권취득자금"
+    },
+    {
+     "chunk_id": "20261105000415#28",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[발행조건확정]증권신고서(지분증권)",
+     "rcept_dt": "2026-11-05",
+     "quote": "자금의 사용목적 / 구 분 | 자금의 사용목적 / 금 액 | 타법인증권취득자금"
+    },
+    {
+     "chunk_id": "20261105000423#137",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-11-05",
+     "quote": "자금의 사용목적 / 구 분 | 자금의 사용목적 / 금 액 | 타법인증권취득자금"
+    },
+    {
+     "chunk_id": "20261105000423#16",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-11-05",
+     "quote": "자금의 사용목적 / 구 분 | 자금의 사용목적 / 금 액 | 타법인증권취득자금"
+    },
+    {
+     "chunk_id": "20261105000423#29",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-11-05",
+     "quote": "자금의 사용목적 / 구 분 | 자금의 사용목적 / 금 액 | 타법인증권취득자금"
+    },
+    {
+     "chunk_id": "20261105000423#694",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-11-05",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261105000423#712",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-11-05",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261105000423#716",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-11-05",
+     "quote": "유상증자를 통한 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261105000423#917",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-11-05",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261105000423#925",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-11-05",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261105000423#959",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-11-05",
+     "quote": "타법인증권 취득자금 | 시설자금 | 합계 | 자금 사용 계획"
+    },
+    {
+     "chunk_id": "20261105000423#969",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-11-05",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261117000127#127",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "증권발행실적보고서",
+     "rcept_dt": "2026-11-17",
+     "quote": "타법인증권 취득자금 | 시설자금 | 합계 | 자금 사용 계획"
+    },
+    {
+     "chunk_id": "20261117000127#137",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "증권발행실적보고서",
+     "rcept_dt": "2026-11-17",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261117000127#85",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "증권발행실적보고서",
+     "rcept_dt": "2026-11-17",
+     "quote": "유상증자를 통해 PolyPeptide"
+    },
+    {
+     "chunk_id": "20261117000127#93",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "이번 유상증자의 자금 사용 목적 표이거나 '유상증자를 통해 PolyPeptide 그룹을 인수'한다는 문장.",
+     "report_nm": "증권발행실적보고서",
+     "rcept_dt": "2026-11-17",
+     "quote": "유상증자를 통해 PolyPeptide"
+    }
+   ]
+  },
+  "sbl-5": {
+   "chunks": [
+    {
+     "chunk_id": "20261116001659#1325",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서(2026.09)의 3개월 매출 합계 1,490,325,390,188원(약 14,903억원).",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-16",
+     "quote": "551,368 | 485,778,871,236 | 제품과 용역 합계 | 1,490,325,390,188"
+    },
+    {
+     "chunk_id": "20261116001659#143",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서(2026.09)의 3개월 매출 합계 1,490,325,390,188원(약 14,903억원).",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-16",
+     "quote": ",044,114,871 | 48,953,353,225 | 지역 합계 | 1,490,325,390,188"
+    },
+    {
+     "chunk_id": "20261116001659#550",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서(2026.09)의 3개월 매출 합계 1,490,325,390,188원(약 14,903억원).",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-16",
+     "quote": "653,282 | 504,296,555,057 | 제품과 용역 합계 | 1,490,325,390,188"
+    },
+    {
+     "chunk_id": "20261116001659#909",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서(2026.09)의 3개월 매출 합계 1,490,325,390,188원(약 14,903억원).",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-16",
+     "quote": "5 기 3분기 / 3개월 | 제 15 기 3분기 / 누적 | 매출액 | 1,490,325,390,188"
+    },
+    {
+     "chunk_id": "20261116001659#92",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서(2026.09)의 3개월 매출 합계 1,490,325,390,188원(약 14,903억원).",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-16",
+     "quote": "5 기 3분기 / 3개월 | 제 15 기 3분기 / 누적 | 매출액 | 1,490,325,390,188"
+    },
+    {
+     "chunk_id": "20261116001659#941",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서(2026.09)의 3개월 매출 합계 1,490,325,390,188원(약 14,903억원).",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-16",
+     "quote": ",044,114,871 | 48,953,353,225 | 지역 합계 | 1,490,325,390,188"
+    }
+   ]
+  },
+  "dwc-1": {
+   "chunks": [
+    {
+     "chunk_id": "20261113001461#2688",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서 수주 현황: 전농도시환경정비사업 기본도급액 636,077(백만원).",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-13",
+     "quote": "전농도시환경정비사업 | 2028년 10월 | 2033년 12월 | 636,077"
+    }
+   ]
+  },
+  "dwc-2": {
+   "chunks": [
+    {
+     "chunk_id": "20260928800723#1",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "공사금액은 입찰금액 8,686억원 중 당사분(48%).",
+     "report_nm": "투자판단관련주요경영사항",
+     "rcept_dt": "2026-09-28",
+     "quote": "입찰금액 총 8,686억원(VAT 별도) 중 당사분(48%)"
+    },
+    {
+     "chunk_id": "20261113001461#2602",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "공사금액은 입찰금액 8,686억원 중 당사분(48%).",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-13",
+     "quote": "입찰금액 총 8,686억원(VAT 별도) 중 당사분(48%)"
+    }
+   ]
+  },
+  "dwc-3": {
+   "chunks": [
+    {
+     "chunk_id": "20261030800255#1",
+     "label_side": "blind_only",
+     "verdict": "not_answer",
+     "reason": "창원 상남1구역 재건축(조합 발주) 계약. 질문을 창원 복합행정타운으로 특정했다.",
+     "report_nm": "단일판매ㆍ공급계약체결",
+     "rcept_dt": "2026-10-30",
+     "quote": "체결계약명 | 창원 상남1구역 재건축정비사업"
+    }
+   ]
+  },
+  "dwc-5": {
+   "chunks": [
+    {
+     "chunk_id": "20260814002161#1080",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "반기·분기보고서 특수관계자 목록에 창원디앤티(주)가 있으나 창원 복합행정타운 공사 발주처라는 연결이 없다.",
+     "report_nm": "반기보고서 (2026.06)",
+     "rcept_dt": "2026-08-14",
+     "quote": "회사, (주)바오밥하우징, 디에스케이피에프브이(주), 지티엑스비(주), 창원디앤티(주)"
+    },
+    {
+     "chunk_id": "20261113001461#1075",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "반기·분기보고서 특수관계자 목록에 창원디앤티(주)가 있으나 창원 복합행정타운 공사 발주처라는 연결이 없다.",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-13",
+     "quote": "호위탁관리부동산투자회사, (주)바오밥하우징, 디에스케이피에프브이(주), 창원디앤티(주)"
+    },
+    {
+     "chunk_id": "20261113001461#2233",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "반기·분기보고서 특수관계자 목록에 창원디앤티(주)가 있으나 창원 복합행정타운 공사 발주처라는 연결이 없다.",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-13",
+     "quote": "913) | 특수관계자의 범주 | 관계기업 등 | 관계기업 등_27 | 창원디앤티(주)"
+    }
+   ]
+  },
+  "ksi-1": {
+   "not_judged": "사용자 지시로 삭제. 두 증자 납입일이 정정 6회로 계속 바뀌어 하나의 정답이 없으므로 청크 판정을 하지 않았다.",
+   "chunks": []
+  },
+  "ksi-2": {
+   "chunks": [
+    {
+     "chunk_id": "20260922000240#22",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "제3자배정 대상자 (주)이메디슨 배정주식수만 있고 최대주주가 된다는 서술이 없다.",
+     "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-09-22",
+     "quote": "(주)이메디슨 | 해당사항 없음 | 회사의 경영상 목적을 달성하기 위해 투자자의 의향,납입능력 및 시기 등을 고려하여 이사회에서 결정 | - | 4,885,993"
+    },
+    {
+     "chunk_id": "20260922000240#54",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "제3자배정 대상자 (주)이메디슨 배정주식수만 있고 최대주주가 된다는 서술이 없다.",
+     "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-09-22",
+     "quote": "(주)이메디슨 | 해당사항 없음 | 회사의 경영상 목적을 달성하기 위해 투자자의 의향,납입능력 및 시기 등을 고려하여 이사회에서 결정 | - | 4,885,993"
+    },
+    {
+     "chunk_id": "20260922000240#23",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "증자 납입 시 최대주주가 (주)이메디슨으로 변경될 예정이라는 문장.",
+     "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-09-22",
+     "quote": "최대주주는 케이에스아이1호성장투자에서 (주)이메디슨으로 변경될 예정"
+    },
+    {
+     "chunk_id": "20260922000240#55",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "증자 납입 시 최대주주가 (주)이메디슨으로 변경될 예정이라는 문장.",
+     "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-09-22",
+     "quote": "최대주주는 케이에스아이1호성장투자에서 (주)이메디슨으로 변경될 예정"
+    },
+    {
+     "chunk_id": "20261116001452#391",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서 보고기간 후 사건: 9/11 결의 증자 납입으로 최대주주가 이메디슨으로 변경.",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-16",
+     "quote": "최대주주가 KSI 1호 성장투자조합에서 주식회사 이메디슨으로 변경"
+    },
+    {
+     "chunk_id": "20261116001452#619",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서 보고기간 후 사건: 9/11 결의 증자 납입으로 최대주주가 이메디슨으로 변경.",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-16",
+     "quote": "최대주주가 케이에스아이1호 성장투자조합에서 주식회사 이메디슨으로 변경"
+    }
+   ]
+  },
+  "ksi-3": {
+   "chunks": [
+    {
+     "chunk_id": "20260911000607#5",
+     "label_side": "existing_only",
+     "verdict": "ignore_superseded",
+     "reason": "9/30 정정 전 전환가액 1,440원.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-09-14",
+     "quote": "전환가액 (원/주) | 1,440"
+    },
+    {
+     "chunk_id": "20260930000448#32",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "범위 안 KS인더스트리 신규 전환사채는 19회차 하나이고, 정정 공시의 신규 발행분 전환가가 1,623원이다.",
+     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-09-30",
+     "quote": "신규 발행 사채권 | 7,000,000,000 | 1,623"
+    },
+    {
+     "chunk_id": "20260930000448#38",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "19회차 머리글과 정정 후 전환가액 1,623원.",
+     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-09-30",
+     "quote": "전환가액 (원/주) | 1,623"
+    },
+    {
+     "chunk_id": "20260930000448#5",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "정정표: 전환가액 1,440원 → 1,623원.",
+     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-09-30",
+     "quote": "전환가액(원/주) | 납입일및납입대상자 변경에따른 정정 | 1,440 | 1,623"
+    },
+    {
+     "chunk_id": "20260930000448#71",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "범위 안 KS인더스트리 신규 전환사채는 19회차 하나이고, 정정 공시의 신규 발행분 전환가가 1,623원이다.",
+     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-09-30",
+     "quote": "신규 발행 사채권 | 7,000,000,000 | 1,623"
+    }
+   ]
+  },
+  "ksi-4": {
+   "chunks": [
+    {
+     "chunk_id": "20260914900331#1",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "부동산가압류 결정금액. 증자의 채무상환자금과 무관하고 숫자만 같다.",
+     "report_nm": "소송등의판결ㆍ결정(일정금액이상의청구)",
+     "rcept_dt": "2026-09-14",
+     "quote": "판결ㆍ결정금액(원) | 2,600,000,000"
+    }
+   ]
+  },
+  "ksi-5": {
+   "chunks": [
+    {
+     "chunk_id": "20261117000216#1",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "(주)이메디슨 대량보유보고서가 '경영권에 영향을 주기 위한 목적' 서식이다.",
+     "report_nm": "주식등의대량보유상황보고서(일반)",
+     "rcept_dt": "2026-11-17",
+     "quote": "경영권에 영향을 주기 위한 목적"
+    },
+    {
+     "chunk_id": "20261117000216#23",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "보유목적 세부 내용.",
+     "report_nm": "주식등의대량보유상황보고서(일반)",
+     "rcept_dt": "2026-11-17",
+     "quote": "유상증자를 통한 최대주주 지위 확보 - 신규 이사 선임을 통한 경영권 확보"
+    },
+    {
+     "chunk_id": "20261117000216#25",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "변동사유: 경영참여.",
+     "report_nm": "주식등의대량보유상황보고서(일반)",
+     "rcept_dt": "2026-11-17",
+     "quote": "변동방법 | 유상 신주 취득 | 변동사유 | 경영참여"
+    }
+   ]
+  },
+  "hmx-1": {
+   "chunks": [
+    {
+     "chunk_id": "20260805000241#514",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병 증권신고서·투자설명서: 합병으로 홀딩스가 소멸하고 신주가 배정돼 최대주주가 홀딩스에서 변대규로 변경될 예정.",
+     "report_nm": "[기재정정]증권신고서(합병)",
+     "rcept_dt": "2026-08-05",
+     "quote": "최대주주는 (주)휴맥스홀딩스에서 변대규로 변경될 예정"
+    },
+    {
+     "chunk_id": "20260811000487#611",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병 증권신고서·투자설명서: 합병으로 홀딩스가 소멸하고 신주가 배정돼 최대주주가 홀딩스에서 변대규로 변경될 예정.",
+     "report_nm": "[기재정정]증권신고서(합병)",
+     "rcept_dt": "2026-08-11",
+     "quote": "최대주주는 (주)휴맥스홀딩스에서 변대규로 변경될 예정"
+    },
+    {
+     "chunk_id": "20260814002637#2334",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병 증권신고서·투자설명서: 합병으로 홀딩스가 소멸하고 신주가 배정돼 최대주주가 홀딩스에서 변대규로 변경될 예정.",
+     "report_nm": "[기재정정]증권신고서(합병)",
+     "rcept_dt": "2026-08-14",
+     "quote": "최대주주는 (주)휴맥스홀딩스에서 변대규로 변경될 예정"
+    },
+    {
+     "chunk_id": "20260827000438#497",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병 증권신고서·투자설명서: 합병으로 홀딩스가 소멸하고 신주가 배정돼 최대주주가 홀딩스에서 변대규로 변경될 예정.",
+     "report_nm": "투자설명서",
+     "rcept_dt": "2026-08-27",
+     "quote": "최대주주는 (주)휴맥스홀딩스에서 변대규로 변경될 예정"
+    },
+    {
+     "chunk_id": "20261001900577#2",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "10/1 합병기일에 기존 최대주주 휴맥스홀딩스를 흡수합병.",
+     "report_nm": "최대주주변경",
+     "rcept_dt": "2026-10-01",
+     "quote": "기존 최대주주인 주식회사 휴맥스홀딩스를 흡수합병"
+    },
+    {
+     "chunk_id": "20261001900577#3",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "10/1 합병기일에 기존 최대주주 휴맥스홀딩스를 흡수합병.",
+     "report_nm": "최대주주변경",
+     "rcept_dt": "2026-10-01",
+     "quote": "기존 최대주주인 주식회사 휴맥스홀딩스를 흡수합병"
+    },
+    {
+     "chunk_id": "20261001900577#5",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "변경 전후 표: 휴맥스홀딩스 '소멸회사', 변대규 '휴맥스홀딩스 보유주식 합병신주 전환'.",
+     "report_nm": "최대주주변경",
+     "rcept_dt": "2026-10-01",
+     "quote": "주식회사 휴맥스홀딩스 | 변경전 최대주주 | 1,535,273 | 35.64 | - | 소멸회사 | 변대규 | 변경후 최대주주 | - | 865,706 | 13.15 | 휴맥스홀딩스 보유주식 합병신주"
+    },
+    {
+     "chunk_id": "20261113001167#950",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서: 휴맥스홀딩스 흡수합병(10/1)에 따라 최대주주 변경.",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-13",
+     "quote": "㈜휴맥스홀딩스 흡수합병(2026년 10월 01일)"
+    }
+   ]
+  },
+  "hmx-2": {
+   "chunks": [
+    {
+     "chunk_id": "20260805000241#365",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병비율 1 : 0.96467(자본시장법 준용·기준시가 기준).",
+     "report_nm": "[기재정정]증권신고서(합병)",
+     "rcept_dt": "2026-08-05",
+     "quote": "1 : 0.96467"
+    },
+    {
+     "chunk_id": "20260805000241#490",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병비율 1 : 0.96467(자본시장법 준용·기준시가 기준).",
+     "report_nm": "[기재정정]증권신고서(합병)",
+     "rcept_dt": "2026-08-05",
+     "quote": "1 : 0.96467"
+    },
+    {
+     "chunk_id": "20260805000241#517",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병비율 1 : 0.96467(자본시장법 준용·기준시가 기준).",
+     "report_nm": "[기재정정]증권신고서(합병)",
+     "rcept_dt": "2026-08-05",
+     "quote": "합병비율 | 1 | 0.96467077"
+    },
+    {
+     "chunk_id": "20260805000241#758",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병비율 1 : 0.96467(자본시장법 준용·기준시가 기준).",
+     "report_nm": "[기재정정]증권신고서(합병)",
+     "rcept_dt": "2026-08-05",
+     "quote": "1 : 0.96467"
+    },
+    {
+     "chunk_id": "20260805000241#883",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병비율 1 : 0.96467(자본시장법 준용·기준시가 기준).",
+     "report_nm": "[기재정정]증권신고서(합병)",
+     "rcept_dt": "2026-08-05",
+     "quote": "1 : 0.96467"
+    },
+    {
+     "chunk_id": "20260811000487#462",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병비율 1 : 0.96467(자본시장법 준용·기준시가 기준).",
+     "report_nm": "[기재정정]증권신고서(합병)",
+     "rcept_dt": "2026-08-11",
+     "quote": "1 : 0.96467"
+    },
+    {
+     "chunk_id": "20260811000487#587",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병비율 1 : 0.96467(자본시장법 준용·기준시가 기준).",
+     "report_nm": "[기재정정]증권신고서(합병)",
+     "rcept_dt": "2026-08-11",
+     "quote": "1 : 0.96467"
+    },
+    {
+     "chunk_id": "20260811000487#855",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병비율 1 : 0.96467(자본시장법 준용·기준시가 기준).",
+     "report_nm": "[기재정정]증권신고서(합병)",
+     "rcept_dt": "2026-08-11",
+     "quote": "1 : 0.96467"
+    },
+    {
+     "chunk_id": "20260811000487#980",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병비율 1 : 0.96467(자본시장법 준용·기준시가 기준).",
+     "report_nm": "[기재정정]증권신고서(합병)",
+     "rcept_dt": "2026-08-11",
+     "quote": "1 : 0.96467"
+    },
+    {
+     "chunk_id": "20260814002637#2185",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병비율 1 : 0.96467(자본시장법 준용·기준시가 기준).",
+     "report_nm": "[기재정정]증권신고서(합병)",
+     "rcept_dt": "2026-08-14",
+     "quote": "1 : 0.96467"
+    },
+    {
+     "chunk_id": "20260814002637#2310",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병비율 1 : 0.96467(자본시장법 준용·기준시가 기준).",
+     "report_nm": "[기재정정]증권신고서(합병)",
+     "rcept_dt": "2026-08-14",
+     "quote": "1 : 0.96467"
+    },
+    {
+     "chunk_id": "20260814002637#2577",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병비율 1 : 0.96467(자본시장법 준용·기준시가 기준).",
+     "report_nm": "[기재정정]증권신고서(합병)",
+     "rcept_dt": "2026-08-14",
+     "quote": "1 : 0.96467"
+    },
+    {
+     "chunk_id": "20260814002637#2702",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병비율 1 : 0.96467(자본시장법 준용·기준시가 기준).",
+     "report_nm": "[기재정정]증권신고서(합병)",
+     "rcept_dt": "2026-08-14",
+     "quote": "1 : 0.96467"
+    },
+    {
+     "chunk_id": "20260827000438#348",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병비율 1 : 0.96467(자본시장법 준용·기준시가 기준).",
+     "report_nm": "투자설명서",
+     "rcept_dt": "2026-08-27",
+     "quote": "1 : 0.96467"
+    },
+    {
+     "chunk_id": "20260827000438#473",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병비율 1 : 0.96467(자본시장법 준용·기준시가 기준).",
+     "report_nm": "투자설명서",
+     "rcept_dt": "2026-08-27",
+     "quote": "1 : 0.96467"
+    },
+    {
+     "chunk_id": "20260827000438#740",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병비율 1 : 0.96467(자본시장법 준용·기준시가 기준).",
+     "report_nm": "투자설명서",
+     "rcept_dt": "2026-08-27",
+     "quote": "1 : 0.96467"
+    },
+    {
+     "chunk_id": "20260827000438#865",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "합병비율 1 : 0.96467(자본시장법 준용·기준시가 기준).",
+     "report_nm": "투자설명서",
+     "rcept_dt": "2026-08-27",
+     "quote": "1 : 0.96467"
+    }
+   ]
+  },
+  "hmx-3": {
+   "chunks": [
+    {
+     "chunk_id": "20261028000476#55",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "대량보유보고서 특별관계자 표: ㈜제이투비, 보고자와의 관계 '계열회사'.",
+     "report_nm": "[기재정정]주식등의대량보유상황보고서(일반)",
+     "rcept_dt": "2026-10-28",
+     "quote": "㈜제이투비 | 국내법인 | 계열회사"
+    },
+    {
+     "chunk_id": "20261028900680#5",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "주식회사 제이투비 = 변경후 최대주주이자 변경전 최대주주(변대규)의 특수관계인.",
+     "report_nm": "최대주주변경",
+     "rcept_dt": "2026-10-28",
+     "quote": "주식회사 제이투비 | 변경후 최대주주 | 100,410 | 1.52 | 1,040,259 | 13.82 | 변경전 최대주주의 특수관계인"
+    },
+    {
+     "chunk_id": "20261105000373#11",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "대량보유보고서 특별관계자 표: ㈜제이투비, 보고자와의 관계 '계열회사'.",
+     "report_nm": "주식등의대량보유상황보고서(일반)",
+     "rcept_dt": "2026-11-05",
+     "quote": "㈜제이투비 | 국내법인 | 계열회사"
+    }
+   ]
+  },
+  "hmx-4": {
+   "chunks": [
+    {
+     "chunk_id": "20261022000365#4",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "27회차 머리글과 만기보장수익률 연복리 3.50%.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-10-22",
+     "quote": "만기보장수익률은 3개월 단위 연복리 3.50%"
+    },
+    {
+     "chunk_id": "20261028000399#10",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "27회차 머리글과 만기보장수익률 연복리 3.50%.",
+     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-10-28",
+     "quote": "만기보장수익률은 3개월 단위 연복리 3.50%"
+    }
+   ]
+  },
+  "hmx-5": {
+   "chunks": [
+    {
+     "chunk_id": "20261014000405#21",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-10-14",
+     "quote": "사의 경영상 목적을 달성하기 위해 투자자의 의향,납입능력 및 시기 등을 고려하여 이사회에서 결정 | - | 939,849 | - 최대주주의 특수관계인이 100분의 30 이상 출자한 법인- 1년"
+    },
+    {
+     "chunk_id": "20261022000365#30",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-10-22",
+     "quote": "는 2026년 10월 14일 이사회 결의에 따라 주식회사 제이투비를 대상으로 하는 제3자배정 유상증자(신주 939,849주, 발행가액 5,320원, 총액 4,999,996,680원)를 진행 중"
+    },
+    {
+     "chunk_id": "20261022000365#43",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-10-22",
+     "quote": "- | 전환(행사)가능주식 | 신규 발행 사채권 | 5,000,000,000 | 5,320 | (B) | 939,849 | 2027년 10월 30일 ~ 2029년 09월 30일 | - | 전"
+    },
+    {
+     "chunk_id": "20261028000375#35",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-10-28",
+     "quote": "사의 경영상 목적을 달성하기 위해 투자자의 의향,납입능력 및 시기 등을 고려하여 이사회에서 결정 | - | 939,849 | - 최대주주의 특수관계인이 100분의 30 이상 출자한 법인- 1년"
+    },
+    {
+     "chunk_id": "20261028000399#36",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-10-28",
+     "quote": "는 2026년 10월 14일 이사회 결의에 따라 주식회사 제이투비를 대상으로 하는 제3자배정 유상증자(신주 939,849주, 발행가액 5,320원, 총액 4,999,996,680원)를 진행 중"
+    },
+    {
+     "chunk_id": "20261028000399#49",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-10-28",
+     "quote": "- | 전환(행사)가능주식 | 신규 발행 사채권 | 5,000,000,000 | 5,320 | (B) | 939,849 | 2027년 10월 30일 ~ 2029년 09월 30일 | - | 전"
+    },
+    {
+     "chunk_id": "20261028000399#6",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-10-28",
+     "quote": "는 2026년 10월 14일 이사회 결의에 따라 주식회사 제이투비를 대상으로 하는 제3자배정 유상증자(신주 939,849주, 발행가액 5,320원, 총액 4,999,996,680원)를 진행 중"
+    },
+    {
+     "chunk_id": "20261028900604#1",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "증권발행결과(자율공시)",
+     "rcept_dt": "2026-10-28",
+     "quote": "기명식 보통주식 | 2. 발행방법 | 제3자배정 유상증자 | 3. 발행내역 | 발행예정주식수(주) | 939,849 | 3. 발행내역 | 발행예정금액(원) | 4,999,996,680"
+    },
+    {
+     "chunk_id": "20261028900680#2",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "최대주주변경",
+     "rcept_dt": "2026-10-28",
+     "quote": "1) 본 최대주주 변경은 당사의 특수관계인인 주식회사 제이투비가 당사의 제3자배정 유상증자에 참여하여 신주 939,849주를 취득함에 따라 발생하는 건입니다. (2) 상기 변경전 소유비율은 유"
+    },
+    {
+     "chunk_id": "20261028900680#3",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "최대주주변경",
+     "rcept_dt": "2026-10-28",
+     "quote": "1. 변경내용 | 변경전 | 최대주주등 | 변대규 外 7명 | 주식회사 제이투비가 취득하는 신주 939,849주는 「증권의 발행 및 공시 등에 관한 규정」 제2-2조제2항제1호에 따"
+    },
+    {
+     "chunk_id": "20261102000310#19",
+     "label_side": "blind_only",
+     "verdict": "ignore_partial",
+     "reason": "(주)쏠리드 보유 939,849주(11.10%)만 있고 전환사채라는 표시가 이 청크에 없다.",
+     "report_nm": "주식등의대량보유상황보고서(약식)",
+     "rcept_dt": "2026-11-02",
+     "quote": "이번보고서 | 2026년 10월 30일 | (주)쏠리드 | - | 939,849 | 11.10"
+    },
+    {
+     "chunk_id": "20261102000310#2",
+     "label_side": "blind_only",
+     "verdict": "ignore_partial",
+     "reason": "(주)쏠리드 보유 939,849주(11.10%)만 있고 전환사채라는 표시가 이 청크에 없다.",
+     "report_nm": "주식등의대량보유상황보고서(약식)",
+     "rcept_dt": "2026-11-02",
+     "quote": "직전 보고서 | - | 보유주식등의 수 및 보유비율 | 이번 보고서 | 939,849 | 11.10"
+    },
+    {
+     "chunk_id": "20261102000310#23",
+     "label_side": "blind_only",
+     "verdict": "ignore_partial",
+     "reason": "(주)쏠리드 보유 939,849주(11.10%)만 있고 전환사채라는 표시가 이 청크에 없다.",
+     "report_nm": "주식등의대량보유상황보고서(약식)",
+     "rcept_dt": "2026-11-02",
+     "quote": ")쏠리드 | 215-81-72901 | - | 939,849 | - | 939,849 | 11.10"
+    },
+    {
+     "chunk_id": "20261102000310#24",
+     "label_side": "blind_only",
+     "verdict": "ignore_partial",
+     "reason": "(주)쏠리드 보유 939,849주(11.10%)만 있고 전환사채라는 표시가 이 청크에 없다.",
+     "report_nm": "주식등의대량보유상황보고서(약식)",
+     "rcept_dt": "2026-11-02",
+     "quote": ") / 주권의 보유비율(A / I) × 100 | 7,524,831 | 939,849 | 11.10"
+    },
+    {
+     "chunk_id": "20261102000310#28",
+     "label_side": "blind_only",
+     "verdict": "ignore_partial",
+     "reason": "(주)쏠리드 보유 939,849주(11.10%)만 있고 전환사채라는 표시가 이 청크에 없다.",
+     "report_nm": "주식등의대량보유상황보고서(약식)",
+     "rcept_dt": "2026-11-02",
+     "quote": ")쏠리드 | 215-81-72901 | - | 939,849 | - | 939,849 | 11.10"
+    },
+    {
+     "chunk_id": "20261102000310#31",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "주식등의대량보유상황보고서(약식)",
+     "rcept_dt": "2026-11-02",
+     "quote": ")쏠리드 | 215-81-72901 | 2026년 10월 30일 | CB인수(+) | 전환사채권 | - | 939,849 | 5,320 | (-) | (주)휴맥스 27CB"
+    },
+    {
+     "chunk_id": "20261105000373#25",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "주식등의대량보유상황보고서(일반)",
+     "rcept_dt": "2026-11-05",
+     "quote": "변동방법 | 대표보고자 변경 | 변동사유 | ㈜제이투비의 제3자배정 유상증자 참여(신주 939,849주 취득, 주금납입일 2026.10.28)로 발행회사의 최대주주가 ㈜제이"
+    },
+    {
+     "chunk_id": "20261105000373#44",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "주식등의대량보유상황보고서(일반)",
+     "rcept_dt": "2026-11-05",
+     "quote": "71764 | 2026년 10월 29일 | 제3자배정유상증자(+) | 의결권있는 주식 | 100,410 | 939,849 | 1,040,259 | 5,320 | - | 제3자배정 유상증자 신주"
+    },
+    {
+     "chunk_id": "20261105000443#2",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "주식등의대량보유상황보고서(일반)",
+     "rcept_dt": "2026-11-05",
+     "quote": "체결 의결권의 수 및비율 | 이번 보고서 | - | 보고사유 | ㈜제이투비의 제3자배정 유상증자 참여(신주 939,849주 취득)로 최대주주가 변경됨에 따른 대표보고자 변경(변대규 → 주식회사"
+    },
+    {
+     "chunk_id": "20261105000443#23",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "주식등의대량보유상황보고서(일반)",
+     "rcept_dt": "2026-11-05",
+     "quote": "보고자 ㈜제이투비는 발행회사의 제3자배정 방식 유상증자에 참여하여 신주 939,849주를 취득함으로써 발행회사의 최대주주가 되었습니다. 보고자 본인과 특별관"
+    },
+    {
+     "chunk_id": "20261105000443#48",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "주식등의대량보유상황보고서(일반)",
+     "rcept_dt": "2026-11-05",
+     "quote": "다. 다만, ㈜제이투비는 2026년 10월 28일 제3자배정 유상증자 주금 4,999,996,680원(신주 939,849주)을 납입하여 발행회사의 최대주주가 되었으며, 해당 취득 내용 및 취득"
+    },
+    {
+     "chunk_id": "20261105000464#14",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "임원ㆍ주요주주특정증권등소유상황보고서",
+     "rcept_dt": "2026-11-05",
+     "quote": "기존 보유분 | - | 제3자배정유상증자(+) | 2026년 10월 29일 | 보통주 | 100,410 | 939,849 | 1,040,259 | 5,320 | 제3자배정 유상증자 신주 취득"
+    },
+    {
+     "chunk_id": "20261113001167#1002",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-13",
+     "quote": "(2) 유상증자결정연결회사는 2026년 10월 14일 이사회결의를 통하여 신주 939,849주, 신주발행가액 5,320원으로 제3자배정 유상증자를 결정하였습니다."
+    },
+    {
+     "chunk_id": "20261113001167#460",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-13",
+     "quote": "요 내용은 다음과 같습니다. (2) 유상증자결정연결회사는 2026년 10월 14일 이사회결의를 통하여 신주 939,849주, 신주발행가액 5,320원으로 제3자배정 유상증자를 결정하였습니다."
+    },
+    {
+     "chunk_id": "20261113001167#840",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "유상증자 신주 939,849주 또는 27회차 전환사채 전환 시 발행주식 939,849주가 대상(증자·CB)과 함께 적혀 있다.",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-13",
+     "quote": "주요 내용은 다음과 같습니다. (2) 유상증자결정회사는 2026년 10월 14일 이사회결의를 통하여 신주 939,849주, 신주발행가액 5,320원으로 제3자배정 유상증자를 결정하였습니다."
+    }
+   ]
+  },
+  "hmx-6": {
+   "chunks": [
+    {
+     "chunk_id": "20261028900680#5",
+     "label_side": "blind_only",
+     "verdict": "not_answer",
+     "reason": "제이투비 단독 지분 13.82%. 질문을 '제이투비랑 특수관계인 합친 지분'(25.77%)으로 특정했다.",
+     "report_nm": "최대주주변경",
+     "rcept_dt": "2026-10-28",
+     "quote": "100,410 | 1.52 | 1,040,259 | 13.82"
+    },
+    {
+     "chunk_id": "20261105000443#27",
+     "label_side": "blind_only",
+     "verdict": "not_answer",
+     "reason": "제이투비 단독 지분 13.82%. 질문을 '제이투비랑 특수관계인 합친 지분'(25.77%)으로 특정했다.",
+     "report_nm": "주식등의대량보유상황보고서(일반)",
+     "rcept_dt": "2026-11-05",
+     "quote": "1,040,259 | - | 1,040,259 | 13.82"
+    },
+    {
+     "chunk_id": "20261105000443#30",
+     "label_side": "blind_only",
+     "verdict": "not_answer",
+     "reason": "제이투비 단독 지분 13.82%. 질문을 '제이투비랑 특수관계인 합친 지분'(25.77%)으로 특정했다.",
+     "report_nm": "주식등의대량보유상황보고서(일반)",
+     "rcept_dt": "2026-11-05",
+     "quote": "1,040,259 | - | 1,040,259 | 13.82"
+    },
+    {
+     "chunk_id": "20261105000443#41",
+     "label_side": "blind_only",
+     "verdict": "not_answer",
+     "reason": "제이투비 단독 지분 13.82%. 질문을 '제이투비랑 특수관계인 합친 지분'(25.77%)으로 특정했다.",
+     "report_nm": "주식등의대량보유상황보고서(일반)",
+     "rcept_dt": "2026-11-05",
+     "quote": "1,040,259 | - | 1,040,259 | 13.82"
+    },
+    {
+     "chunk_id": "20261105000464#11",
+     "label_side": "blind_only",
+     "verdict": "not_answer",
+     "reason": "제이투비 단독 지분 13.82%. 질문을 '제이투비랑 특수관계인 합친 지분'(25.77%)으로 특정했다.",
+     "report_nm": "임원ㆍ주요주주특정증권등소유상황보고서",
+     "rcept_dt": "2026-11-05",
+     "quote": "1,040,259 | - | 1,040,259 | 13.82"
+    },
+    {
+     "chunk_id": "20261105000464#12",
+     "label_side": "blind_only",
+     "verdict": "not_answer",
+     "reason": "제이투비 단독 지분 13.82%. 질문을 '제이투비랑 특수관계인 합친 지분'(25.77%)으로 특정했다.",
+     "report_nm": "임원ㆍ주요주주특정증권등소유상황보고서",
+     "rcept_dt": "2026-11-05",
+     "quote": "/ J) × 100 | 7,524,831 | - | 13.82"
+    },
+    {
+     "chunk_id": "20261105000464#9",
+     "label_side": "blind_only",
+     "verdict": "not_answer",
+     "reason": "제이투비 단독 지분 13.82%. 질문을 '제이투비랑 특수관계인 합친 지분'(25.77%)으로 특정했다.",
+     "report_nm": "임원ㆍ주요주주특정증권등소유상황보고서",
+     "rcept_dt": "2026-11-05",
+     "quote": "2026년 11월 04일 | 1,040,259 | 13.82"
+    }
+   ]
+  },
+  "wjb-1": {
+   "chunks": [
+    {
+     "chunk_id": "20261117000231#20",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "제3자배정 대상자(제이글로벌신기술투자조합) 배정주식수만 있고 최대주주라는 서술이 없다.",
+     "report_nm": "주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-11-17",
+     "quote": "제이글로벌신기술투자조합 | - | 회사의 경영상 목적"
+    },
+    {
+     "chunk_id": "20261117000231#23",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "배정 대상 조합의 출자자 구성 표. 우진비앤지의 최대주주가 누구인지 말하지 않는다.",
+     "report_nm": "주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-11-17",
+     "quote": "최대주주(최대출자자) / 성명 | 최대주주(최대출자자) / 지분(%) | 제이글로벌신기술투자조합 | -"
+    },
+    {
+     "chunk_id": "20261117000256#20",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "제3자배정 대상자(제이글로벌신기술투자조합) 배정주식수만 있고 최대주주라는 서술이 없다.",
+     "report_nm": "주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-11-17",
+     "quote": "제이글로벌신기술투자조합 | - | 회사의 경영상 목적"
+    },
+    {
+     "chunk_id": "20261117000256#23",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "배정 대상 조합의 출자자 구성 표. 우진비앤지의 최대주주가 누구인지 말하지 않는다.",
+     "report_nm": "주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-11-17",
+     "quote": "최대주주(최대출자자) / 성명 | 최대주주(최대출자자) / 지분(%) | 제이글로벌신기술투자조합 | -"
+    },
+    {
+     "chunk_id": "20261117000263#26",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "제3자배정 대상자(제이글로벌신기술투자조합) 배정주식수만 있고 최대주주라는 서술이 없다.",
+     "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-11-18",
+     "quote": "제이글로벌신기술투자조합 | - | 회사의 경영상 목적"
+    },
+    {
+     "chunk_id": "20261117000263#29",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "배정 대상 조합의 출자자 구성 표. 우진비앤지의 최대주주가 누구인지 말하지 않는다.",
+     "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-11-18",
+     "quote": "최대주주(최대출자자) / 성명 | 최대주주(최대출자자) / 지분(%) | 제이글로벌신기술투자조합 | -"
+    },
+    {
+     "chunk_id": "20261125900782#3",
+     "label_side": "existing_only",
+     "verdict": "ignore_partial",
+     "reason": "최대주주변경 공시 각주에 조합의 결성 시기만 있고, 변경후 최대주주 칸은 이 청크에 없다.",
+     "report_nm": "최대주주변경",
+     "rcept_dt": "2026-11-25",
+     "quote": "제이글로벌신기술투자조합은 2026년 11월에 결성"
+    }
+   ]
+  },
+  "wjb-2": {
+   "chunks": [
+    {
+     "chunk_id": "20261117000259#37",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "범위 안 우진비앤지 전환사채는 6회차 하나이고, 신규 발행분 전환가가 2,734원이다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-17",
+     "quote": "신규 발행 사채권 | 6,000,000,000 | 2,734"
+    },
+    {
+     "chunk_id": "20261117000265#48",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "범위 안 우진비앤지 전환사채는 6회차 하나이고, 신규 발행분 전환가가 2,734원이다.",
+     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-18",
+     "quote": "신규 발행 사채권 | 6,000,000,000 | 2,734"
+    }
+   ]
+  },
+  "wjb-3": {
+   "chunks": [
+    {
+     "chunk_id": "20261117000231#6",
+     "label_side": "blind_only",
+     "verdict": "not_answer",
+     "reason": "220만 주 증자(11/25 납입 완료). 질문을 60만 주 증자로 특정했다.",
+     "report_nm": "주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-11-17",
+     "quote": "납입일 | 2026년 11월 25일"
+    },
+    {
+     "chunk_id": "20261117000263#12",
+     "label_side": "blind_only",
+     "verdict": "not_answer",
+     "reason": "220만 주 증자(11/25 납입 완료). 질문을 60만 주 증자로 특정했다.",
+     "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-11-18",
+     "quote": "납입일 | 2026년 11월 25일"
+    },
+    {
+     "chunk_id": "20261125900774#1",
+     "label_side": "blind_only",
+     "verdict": "not_answer",
+     "reason": "220만 주 증자(11/25 납입 완료). 질문을 60만 주 증자로 특정했다.",
+     "report_nm": "증권발행결과(자율공시)",
+     "rcept_dt": "2026-11-25",
+     "quote": "납입일 | 2026-11-25"
+    }
+   ]
+  },
+  "wjb-4": {
+   "chunks": [
+    {
+     "chunk_id": "20261125900782#5",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "제이글로벌신기술투자조합 단독 변경후 지분율 24.09%.",
+     "report_nm": "최대주주변경",
+     "rcept_dt": "2026-11-25",
+     "quote": "제이글로벌신기술투자조합 | 변경후 최대주주 | - | 2,200,000 | 24.09"
+    },
+    {
+     "chunk_id": "20261125900782#1",
+     "label_side": "both",
+     "verdict": "not_answer",
+     "reason": "변경후 최대주주등(조합 외 1인) 합산 39.01%. 질문을 조합 단독 지분율로 특정했다.",
+     "report_nm": "최대주주변경",
+     "rcept_dt": "2026-11-25",
+     "quote": "소유비율(%) | 39.01"
+    }
+   ]
+  },
+  "wjb-5": {
+   "chunks": [
+    {
+     "chunk_id": "20261117000259#24",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "범위 안 우진비앤지 전환사채는 6회차 하나이고, 권면총액이 6,000,000,000원이다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-17",
+     "quote": "자자의 의향과 납입능력, 시기 등을 고려하여 이사회에서 선정 | - | 6,000,000,000"
+    },
+    {
+     "chunk_id": "20261117000259#37",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "범위 안 우진비앤지 전환사채는 6회차 하나이고, 권면총액이 6,000,000,000원이다.",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-17",
+     "quote": "- | (A) | - | 전환(행사)가능주식 | 신규 발행 사채권 | 6,000,000,000"
+    },
+    {
+     "chunk_id": "20261117000265#35",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "범위 안 우진비앤지 전환사채는 6회차 하나이고, 권면총액이 6,000,000,000원이다.",
+     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-18",
+     "quote": "자자의 의향과 납입능력, 시기 등을 고려하여 이사회에서 선정 | - | 6,000,000,000"
+    },
+    {
+     "chunk_id": "20261117000265#48",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "범위 안 우진비앤지 전환사채는 6회차 하나이고, 권면총액이 6,000,000,000원이다.",
+     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-11-18",
+     "quote": "- | (A) | - | 전환(행사)가능주식 | 신규 발행 사채권 | 6,000,000,000"
+    }
+   ]
+  },
+  "nxd-1": {
+   "chunks": [
+    {
+     "chunk_id": "20260824000329#36",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "8회차 공시의 채무상환자금 세부: 제3회 전환사채 만기전 취득(상상인저축은행 등).",
+     "report_nm": "주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-08-24",
+     "quote": "제3회 전환사채(만기전 사채취득) | (주)상상인저축은행 | 4,000,000,000"
+    },
+    {
+     "chunk_id": "20261116000087#854",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서 자금 사용 내역: 전환사채 8회차 채무상환자금 80억.",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-16",
+     "quote": "전환사채 | 8 | 2026.09.22 | 채무상환자금(8,000)"
+    }
+   ]
+  },
+  "nxd-2": {
+   "chunks": [
+    {
+     "chunk_id": "20261116000087#304",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "제8회 전환사채 표면이자율 3%·만기보장수익률 5%.",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-16",
+     "quote": "표면이자율: 3% / 만기보장수익률: 5%"
+    },
+    {
+     "chunk_id": "20261116000087#663",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "제8회 전환사채 표면이자율 3%·만기보장수익률 5%.",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-16",
+     "quote": "표면이자율: 3% / 만기보장수익률: 5%"
+    },
+    {
+     "chunk_id": "20261116000087#836",
+     "label_side": "blind_only",
+     "verdict": "ignore_partial",
+     "reason": "회차 없이 발행일(2026.09.22)·금액(8,000백만원) 행으로만 8회차를 알 수 있다.",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-16",
+     "quote": "2026.09.22 | 8,000 | 포면 3.0만기 5.0"
+    }
+   ]
+  },
+  "nxd-3": {
+   "chunks": [
+    {
+     "chunk_id": "20260824000324#3",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "넥사다이내믹스 증자의 자금조달 목적·발행금액. 시원이노텍이 인수자금을 어떻게 마련했는지(차입금)는 없다.",
+     "report_nm": "주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-08-24",
+     "quote": "양수자금 (원) | - | 4. 자금조달의 목적 | 운영자금 (원) | 13,000,000,713"
+    },
+    {
+     "chunk_id": "20260915900350#1",
+     "label_side": "existing_only",
+     "verdict": "not_answer",
+     "reason": "넥사다이내믹스 증자의 자금조달 목적·발행금액. 시원이노텍이 인수자금을 어떻게 마련했는지(차입금)는 없다.",
+     "report_nm": "증권발행결과(자율공시)",
+     "rcept_dt": "2026-09-15",
+     "quote": "주) | 12,487,993 | 3. 발행내역 | 발행예정금액(원) | 13,000,000,713"
+    }
+   ]
+  },
+  "nxd-5": {
+   "chunks": [
+    {
+     "chunk_id": "20260824000324#10",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "9/15 납입 증자(8/24 결정) 신주의 보호예수: 예탁일부터 1년간 매각 제한.",
+     "report_nm": "주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-08-24",
+     "quote": "예탁일부터 1년간(매매의 예약 등을 포함) 해당 증권을 인출하거나 매각을 제한"
+    },
+    {
+     "chunk_id": "20260824900709#2",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "같은 증자(경영권 변경 계약)로 발행될 주식은 전량 1년간 보호예수.",
+     "report_nm": "경영권변경등에관한계약체결",
+     "rcept_dt": "2026-08-24",
+     "quote": "유상증자로 발행될 주식은 한국예탁결제원에 전량 1년간 보호예수"
+    }
+   ]
+  },
+  "sol-1": {
+   "chunks": [
+    {
+     "chunk_id": "20261001800285#1",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "변경 전후 최대주주등 소유비율 63.43%로 같다.",
+     "report_nm": "최대주주변경",
+     "rcept_dt": "2026-10-01",
+     "quote": "변경후 | 소유비율(%) | 63.43"
+    },
+    {
+     "chunk_id": "20261001800285#4",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "AOCBV 63.41% → ADA 63.41%로 그대로 이전.",
+     "report_nm": "최대주주변경",
+     "rcept_dt": "2026-10-01",
+     "quote": "ADA | 변경후 최대주주 | 0 | 0.00 | 71,387,560 | 63.41"
+    },
+    {
+     "chunk_id": "20261116000262#10",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서: 변경 전후 최대주주의 소유주식수와 지분율이 같다.",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-16",
+     "quote": "변경 전후 최대주주의 소유주식수 및 지분율은 동일"
+    },
+    {
+     "chunk_id": "20261116000262#1180",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서: 변경 전후 최대주주의 소유주식수와 지분율이 같다.",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-16",
+     "quote": "변경 전후 최대주주의 소유주식수 및 지분율은 동일"
+    },
+    {
+     "chunk_id": "20261116000262#1190",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서: 변경 전후 최대주주의 소유주식수와 지분율이 같다.",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-16",
+     "quote": "변경 전후 최대주주의 소유주식수 및 지분율은 동일"
+    }
+   ]
+  },
+  "sol-3": {
+   "chunks": [
+    {
+     "chunk_id": "20261019800117#2",
+     "label_side": "blind_only",
+     "verdict": "not_answer",
+     "reason": "직전 계약(2025-10-01~2026-09-30)의 실적 확정 정정. 질문을 10월에 새로 맺은 계약으로 특정했다.",
+     "report_nm": "[기재정정]단일판매ㆍ공급계약체결",
+     "rcept_dt": "2026-10-19",
+     "quote": "공급 실적 확정에 따른 계약금액 변경"
+    },
+    {
+     "chunk_id": "20261019800117#5",
+     "label_side": "blind_only",
+     "verdict": "not_answer",
+     "reason": "직전 계약(2025-10-01~2026-09-30)의 실적 확정 정정. 질문을 10월에 새로 맺은 계약으로 특정했다.",
+     "report_nm": "[기재정정]단일판매ㆍ공급계약체결",
+     "rcept_dt": "2026-10-19",
+     "quote": "시작일 | 2025-10-01"
+    }
+   ]
+  },
+  "sol-5": {
+   "chunks": [
+    {
+     "chunk_id": "20261001800285#1",
+     "label_side": "existing_only",
+     "verdict": "answer",
+     "reason": "인수자금 조달방법: 채권 양도(Promissory Note).",
+     "report_nm": "최대주주변경",
+     "rcept_dt": "2026-10-01",
+     "quote": "인수자금 조달방법 | 채권 양도 (Promissory Note)"
+    },
+    {
+     "chunk_id": "20261002000244#49",
+     "label_side": "neither",
+     "verdict": "ignore_partial",
+     "reason": "총 매매금액 USD 9,387,000,000만 있고 대금을 무엇으로 치렀는지(채권 양도)는 없다.",
+     "report_nm": "주식등의대량보유상황보고서(일반)",
+     "rcept_dt": "2026-10-02",
+     "quote": "ream Asia Pte. Ltd.이며, 취득/처분단가는 총 매매금액인 USD 9,387,000,000"
+    },
+    {
+     "chunk_id": "20261002000260#16",
+     "label_side": "neither",
+     "verdict": "ignore_partial",
+     "reason": "총 매매금액 USD 9,387,000,000만 있고 대금을 무엇으로 치렀는지(채권 양도)는 없다.",
+     "report_nm": "임원ㆍ주요주주특정증권등소유상황보고서",
+     "rcept_dt": "2026-10-02",
+     "quote": "eam Asia Pte. Ltd.이며, 취득/처분 단가는 총 매매금액인 USD 9,387,000,000"
+    },
+    {
+     "chunk_id": "20261002000274#52",
+     "label_side": "neither",
+     "verdict": "ignore_partial",
+     "reason": "총 매매금액 USD 9,387,000,000만 있고 대금을 무엇으로 치렀는지(채권 양도)는 없다.",
+     "report_nm": "주식등의대량보유상황보고서(일반)",
+     "rcept_dt": "2026-10-02",
+     "quote": "rseas Company, B.V.이며, 취득/처분단가는 총 매매금액인 USD 9,387,000,000"
+    },
+    {
+     "chunk_id": "20261002000281#15",
+     "label_side": "neither",
+     "verdict": "ignore_partial",
+     "reason": "총 매매금액 USD 9,387,000,000만 있고 대금을 무엇으로 치렀는지(채권 양도)는 없다.",
+     "report_nm": "임원ㆍ주요주주특정증권등소유상황보고서",
+     "rcept_dt": "2026-10-02",
+     "quote": "seas Company, B.V.이며, 취득/처분 단가는 총 매매금액인 USD 9,387,000,000"
+    }
+   ]
+  },
+  "ksoe-1": {
+   "chunks": [
+    {
+     "chunk_id": "20261116000939#179",
+     "label_side": "blind_only",
+     "verdict": "answer",
+     "reason": "분기보고서 연결 손익계산서 3분기 3개월 영업이익 1,447,216(백만원).",
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-16",
+     "quote": "영업이익 (주34) | 1,447,216"
+    }
+   ]
+  }
+ },
+ "random_sample": [
+  {
+   "qid": "lnf-4",
+   "chunk_id": "20260917800658#2",
+   "verdict": "answer",
+   "report_nm": "단일판매ㆍ공급계약체결",
+   "rcept_dt": "2026-09-17",
+   "quote": "USD 118,200,000"
+  },
+  {
+   "qid": "dfc-3",
+   "chunk_id": "20261013000355#10",
+   "verdict": "answer",
+   "report_nm": "주요사항보고서(전환사채권발행결정)",
+   "rcept_dt": "2026-10-13",
+   "quote": "관한 사항 | 전환에 따라발행할 주식 | 주식수 | 6,864,360"
+  },
+  {
+   "qid": "dfc-3",
+   "chunk_id": "20261013000355#26",
+   "verdict": "answer",
+   "report_nm": "주요사항보고서(전환사채권발행결정)",
+   "rcept_dt": "2026-10-13",
+   "quote": ",500주)와 금번 발행한 전환에 따라 발행할 주식수 6,864,360"
+  },
+  {
+   "qid": "dfc-3",
+   "chunk_id": "20261013000355#35",
+   "verdict": "answer",
+   "report_nm": "주요사항보고서(전환사채권발행결정)",
+   "rcept_dt": "2026-10-13",
+   "quote": ",000,000,000 | 43,704 | (B) | 6,864,360"
+  },
+  {
+   "qid": "dfc-3",
+   "chunk_id": "20261111000269#28",
+   "verdict": "answer",
+   "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+   "rcept_dt": "2026-11-11",
+   "quote": "관한 사항 | 전환에 따라발행할 주식 | 주식수 | 6,864,360"
+  },
+  {
+   "qid": "dfc-3",
+   "chunk_id": "20261111000269#44",
+   "verdict": "answer",
+   "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+   "rcept_dt": "2026-11-11",
+   "quote": ",500주)와 금번 발행한 전환에 따라 발행할 주식수 6,864,360"
+  },
+  {
+   "qid": "dfc-3",
+   "chunk_id": "20261111000269#57",
+   "verdict": "answer",
+   "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+   "rcept_dt": "2026-11-11",
+   "quote": ",000,000,000 | 43,704 | (B) | 6,864,360"
+  },
+  {
+   "qid": "dfc-5",
+   "chunk_id": "20261127800155#1",
+   "verdict": "answer",
+   "report_nm": "단일판매ㆍ공급계약체결",
+   "rcept_dt": "2026-11-27",
+   "quote": "종료일 | 2036-11-30"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260828000001#6",
+   "verdict": "answer",
+   "report_nm": "주요사항보고서(유상증자결정)",
+   "rcept_dt": "2026-08-28",
+   "quote": ") | - | 6. 신주 발행가액 | 예정발행가 | 보통주식 (원) | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260828001676#23",
+   "verdict": "answer",
+   "report_nm": "증권신고서(지분증권)",
+   "rcept_dt": "2026-08-28",
+   "quote": "모집(매출)방법 | 보통주 | 2,270,000 | 2,500 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260828001676#36",
+   "verdict": "answer",
+   "report_nm": "증권신고서(지분증권)",
+   "rcept_dt": "2026-08-28",
+   "quote": "집(매출)방법 | 기명식 보통주 | 2,270,000 | 2,500 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260828001676#39",
+   "verdict": "answer",
+   "report_nm": "증권신고서(지분증권)",
+   "rcept_dt": "2026-08-28",
+   "quote": "66,591원) X 【 1 - 할인율(15%) 】 | ▶ 모집예정가액 (1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260828001676#42",
+   "verdict": "answer",
+   "report_nm": "증권신고서(지분증권)",
+   "rcept_dt": "2026-08-28",
+   "quote": "수 | 일 자 | 종 가 | 거 래 량 | 거래대금 | 예정발행가액 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260828001676#63",
+   "verdict": "answer",
+   "report_nm": "증권신고서(지분증권)",
+   "rcept_dt": "2026-08-28",
+   "quote": "2,270,000 | 주당 모집가액 또는 매출가액 | 예정가액 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260828001676#647",
+   "verdict": "answer",
+   "report_nm": "증권신고서(지분증권)",
+   "rcept_dt": "2026-08-28",
+   "quote": "재 발행주식총수 | 46,290,951주 | 보통주 | 예정발행가액 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260911000480#187",
+   "verdict": "answer",
+   "report_nm": "[기재정정]증권신고서(지분증권)",
+   "rcept_dt": "2026-09-11",
+   "quote": "모집(매출)방법 | 보통주 | 2,270,000 | 2,500 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260911000480#200",
+   "verdict": "answer",
+   "report_nm": "[기재정정]증권신고서(지분증권)",
+   "rcept_dt": "2026-09-11",
+   "quote": "집(매출)방법 | 기명식 보통주 | 2,270,000 | 2,500 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260911000480#203",
+   "verdict": "answer",
+   "report_nm": "[기재정정]증권신고서(지분증권)",
+   "rcept_dt": "2026-09-11",
+   "quote": "66,591원) X 【 1 - 할인율(15%) 】 | ▶ 모집예정가액 (1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260911000480#206",
+   "verdict": "answer",
+   "report_nm": "[기재정정]증권신고서(지분증권)",
+   "rcept_dt": "2026-09-11",
+   "quote": "수 | 일 자 | 종 가 | 거 래 량 | 거래대금 | 예정발행가액 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260911000480#227",
+   "verdict": "answer",
+   "report_nm": "[기재정정]증권신고서(지분증권)",
+   "rcept_dt": "2026-09-11",
+   "quote": "2,270,000 | 주당 모집가액 또는 매출가액 | 예정가액 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260911000480#817",
+   "verdict": "answer",
+   "report_nm": "[기재정정]증권신고서(지분증권)",
+   "rcept_dt": "2026-09-11",
+   "quote": "재 발행주식총수 | 46,290,951주 | 보통주 | 예정발행가액 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260914000001#1",
+   "verdict": "answer",
+   "report_nm": "투자설명서",
+   "rcept_dt": "2026-09-14",
+   "quote": "의 효력발생일 : | 2026년 09월 14일 | 2. 모집가액 : | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260914000001#22",
+   "verdict": "answer",
+   "report_nm": "투자설명서",
+   "rcept_dt": "2026-09-14",
+   "quote": "모집(매출)방법 | 보통주 | 2,270,000 | 2,500 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260914000001#35",
+   "verdict": "answer",
+   "report_nm": "투자설명서",
+   "rcept_dt": "2026-09-14",
+   "quote": "집(매출)방법 | 기명식 보통주 | 2,270,000 | 2,500 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260914000001#38",
+   "verdict": "answer",
+   "report_nm": "투자설명서",
+   "rcept_dt": "2026-09-14",
+   "quote": "66,591원) X 【 1 - 할인율(15%) 】 | ▶ 모집예정가액 (1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260914000001#41",
+   "verdict": "answer",
+   "report_nm": "투자설명서",
+   "rcept_dt": "2026-09-14",
+   "quote": "수 | 일 자 | 종 가 | 거 래 량 | 거래대금 | 예정발행가액 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260914000001#62",
+   "verdict": "answer",
+   "report_nm": "투자설명서",
+   "rcept_dt": "2026-09-14",
+   "quote": "2,270,000 | 주당 모집가액 또는 매출가액 | 예정가액 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20260914000001#652",
+   "verdict": "answer",
+   "report_nm": "투자설명서",
+   "rcept_dt": "2026-09-14",
+   "quote": "재 발행주식총수 | 46,290,951주 | 보통주 | 예정발행가액 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20261001000449#8",
+   "verdict": "answer",
+   "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+   "rcept_dt": "2026-10-01",
+   "quote": "발행가 | 기타주식 (원) | - | 예정발행가 | 보통주식 (원) | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20261001000477#35",
+   "verdict": "answer",
+   "report_nm": "[발행조건확정]증권신고서(지분증권)",
+   "rcept_dt": "2026-10-01",
+   "quote": "집(매출)방법 | 기명식 보통주 | 2,270,000 | 2,500 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20261001000477#38",
+   "verdict": "answer",
+   "report_nm": "[발행조건확정]증권신고서(지분증권)",
+   "rcept_dt": "2026-10-01",
+   "quote": "66,591원) X 【 1 - 할인율(15%) 】 | ▶ 모집예정가액 (1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20261001000477#41",
+   "verdict": "answer",
+   "report_nm": "[발행조건확정]증권신고서(지분증권)",
+   "rcept_dt": "2026-10-01",
+   "quote": "수 | 일 자 | 종 가 | 거 래 량 | 거래대금 | 예정발행가액 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20261001000477#53",
+   "verdict": "answer",
+   "report_nm": "[발행조건확정]증권신고서(지분증권)",
+   "rcept_dt": "2026-10-01",
+   "quote": "2,270,000 | 주당 모집가액 또는 매출가액 | 예정가액 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20261001000477#69",
+   "verdict": "answer",
+   "report_nm": "[발행조건확정]증권신고서(지분증권)",
+   "rcept_dt": "2026-10-01",
+   "quote": "재 발행주식총수 | 46,290,951주 | 보통주 | 예정발행가액 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20261001000477#9",
+   "verdict": "answer",
+   "report_nm": "[발행조건확정]증권신고서(지분증권)",
+   "rcept_dt": "2026-10-01",
+   "quote": "모집(매출)방법 | 보통주 | 2,270,000 | 2,500 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20261001000485#10",
+   "verdict": "answer",
+   "report_nm": "[기재정정]투자설명서",
+   "rcept_dt": "2026-10-01",
+   "quote": "모집(매출)방법 | 보통주 | 2,270,000 | 2,500 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20261001000485#36",
+   "verdict": "answer",
+   "report_nm": "[기재정정]투자설명서",
+   "rcept_dt": "2026-10-01",
+   "quote": "집(매출)방법 | 기명식 보통주 | 2,270,000 | 2,500 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20261001000485#39",
+   "verdict": "answer",
+   "report_nm": "[기재정정]투자설명서",
+   "rcept_dt": "2026-10-01",
+   "quote": "66,591원) X 【 1 - 할인율(15%) 】 | ▶ 모집예정가액 (1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20261001000485#42",
+   "verdict": "answer",
+   "report_nm": "[기재정정]투자설명서",
+   "rcept_dt": "2026-10-01",
+   "quote": "수 | 일 자 | 종 가 | 거 래 량 | 거래대금 | 예정발행가액 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20261001000485#54",
+   "verdict": "answer",
+   "report_nm": "[기재정정]투자설명서",
+   "rcept_dt": "2026-10-01",
+   "quote": "2,270,000 | 주당 모집가액 또는 매출가액 | 예정가액 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20261001000485#7",
+   "verdict": "answer",
+   "report_nm": "[기재정정]투자설명서",
+   "rcept_dt": "2026-10-01",
+   "quote": "또는 매출총액 : 3,000,940,000,000원 (예정)모집가액 : 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20261001000485#70",
+   "verdict": "answer",
+   "report_nm": "[기재정정]투자설명서",
+   "rcept_dt": "2026-10-01",
+   "quote": "재 발행주식총수 | 46,290,951주 | 보통주 | 예정발행가액 | 1,322,000"
+  },
+  {
+   "qid": "sbl-1",
+   "chunk_id": "20261116001659#1800",
+   "verdict": "answer",
+   "report_nm": "분기보고서 (2026.09)",
+   "rcept_dt": "2026-11-16",
+   "quote": "00주 ㆍ1주당 신주배정주식수: 0.0392737657 ㆍ예정발행가액: 1,322,000"
+  },
+  {
+   "qid": "sbl-4",
+   "chunk_id": "20261002800830#1",
+   "verdict": "answer",
+   "report_nm": "단일판매ㆍ공급계약체결(자율공시)",
+   "rcept_dt": "2026-10-02",
+   "quote": "USD 68,754,502"
+  },
+  {
+   "qid": "dwc-4",
+   "chunk_id": "20261027800048#2",
+   "verdict": "answer",
+   "report_nm": "연결재무제표기준영업(잠정)실적(공정공시)",
+   "rcept_dt": "2026-10-27",
+   "quote": "신규수주(누적) | 124,782"
+  },
+  {
+   "qid": "nxd-4",
+   "chunk_id": "20260918900615#1",
+   "verdict": "answer",
+   "report_nm": "단일판매ㆍ공급계약체결",
+   "rcept_dt": "2026-09-18",
+   "quote": "USD1,150,000"
+  },
+  {
+   "qid": "sol-2",
+   "chunk_id": "20261001800285#2",
+   "verdict": "answer",
+   "report_nm": "최대주주변경",
+   "rcept_dt": "2026-10-01",
+   "quote": "ADA는 2025년 12월 15일 SAOC 그룹 내의 전반적인 조직 개편을 목적으로 설립되었습니다. 조직"
+  },
+  {
+   "qid": "ksoe-3",
+   "chunk_id": "20261020800226#2",
+   "verdict": "answer",
+   "report_nm": "단일판매ㆍ공급계약체결(자회사의 주요경영사항)",
+   "rcept_dt": "2026-10-20",
+   "quote": "컨테이너선 6척 | 2. 계약내역 | 계약금액(원) | 1,439,700,000,000"
+  },
+  {
+   "qid": "ksoe-3",
+   "chunk_id": "20261020800229#2",
+   "verdict": "answer",
+   "report_nm": "단일판매ㆍ공급계약체결(자회사의 주요경영사항)",
+   "rcept_dt": "2026-10-20",
+   "quote": "컨테이너선 2척 | 2. 계약내역 | 계약금액(원) | 479,900,000,000"
+  },
+  {
+   "qid": "ksoe-5",
+   "chunk_id": "20260827800388#5",
+   "verdict": "answer",
+   "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+   "rcept_dt": "2026-08-27",
+   "quote": "자산총액비중 : 12.66%"
+  },
+  {
+   "qid": "ksoe-5",
+   "chunk_id": "20260827800388#6",
+   "verdict": "answer",
+   "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+   "rcept_dt": "2026-08-27",
+   "quote": "자산총액비중 : 12.66%"
+  },
+  {
+   "qid": "ksoe-5",
+   "chunk_id": "20260914800395#5",
+   "verdict": "answer",
+   "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+   "rcept_dt": "2026-09-14",
+   "quote": "자산총액비중 : 12.66%"
+  },
+  {
+   "qid": "ksoe-5",
+   "chunk_id": "20260914800395#6",
+   "verdict": "answer",
+   "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+   "rcept_dt": "2026-09-14",
+   "quote": "자산총액비중 : 12.66%"
+  },
+  {
+   "qid": "ksoe-5",
+   "chunk_id": "20261019800441#5",
+   "verdict": "answer",
+   "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+   "rcept_dt": "2026-10-19",
+   "quote": "자산총액비중 : 12.66%"
+  },
+  {
+   "qid": "ksoe-5",
+   "chunk_id": "20261019800441#6",
+   "verdict": "answer",
+   "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+   "rcept_dt": "2026-10-19",
+   "quote": "자산총액비중 : 12.66%"
+  },
+  {
+   "qid": "ksoe-5",
+   "chunk_id": "20261020800226#2",
+   "verdict": "answer",
+   "report_nm": "단일판매ㆍ공급계약체결(자회사의 주요경영사항)",
+   "rcept_dt": "2026-10-20",
+   "quote": "자산총액비중 : 12.66%"
+  },
+  {
+   "qid": "ksoe-5",
+   "chunk_id": "20261028800202#5",
+   "verdict": "answer",
+   "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+   "rcept_dt": "2026-10-28",
+   "quote": "자산총액비중 : 12.66%"
+  },
+  {
+   "qid": "ksoe-5",
+   "chunk_id": "20261028800202#6",
+   "verdict": "answer",
+   "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+   "rcept_dt": "2026-10-28",
+   "quote": "자산총액비중 : 12.66%"
+  },
+  {
+   "qid": "ksoe-5",
+   "chunk_id": "20261123800187#2",
+   "verdict": "answer",
+   "report_nm": "단일판매ㆍ공급계약체결(자회사의 주요경영사항)",
+   "rcept_dt": "2026-11-23",
+   "quote": "자산총액비중 : 12.66%"
+  },
+  {
+   "qid": "ksoe-5",
+   "chunk_id": "20261124800666#5",
+   "verdict": "answer",
+   "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+   "rcept_dt": "2026-11-24",
+   "quote": "자산총액비중 : 12.66%"
+  },
+  {
+   "qid": "ksoe-5",
+   "chunk_id": "20261124800666#6",
+   "verdict": "answer",
+   "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+   "rcept_dt": "2026-11-24",
+   "quote": "자산총액비중 : 12.66%"
+  }
+ ]
+}
