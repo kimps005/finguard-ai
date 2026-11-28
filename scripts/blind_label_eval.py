@@ -14,8 +14,9 @@ Usage (Windows; Linux/macOS: ./.venv/bin/python):
       Labelling helper: string-search the question's scope for each --needle regex and
       print the union with the stored vector/keyword candidates.
   .venv\\Scripts\\python.exe scripts\\blind_label_eval.py compare --check
-      Compare blind answer_chunk_ids with retrieval_benchmark.json answer_chunks and check
-      the result equals blind_labels.json "comparison". --write stores it instead.
+      Compare blind answer_chunk_ids with retrieval_benchmark.json answer_chunks (as of
+      blind_labels.json metadata.git_commit, read with git show) and check the result equals
+      blind_labels.json "comparison". --write stores it instead.
   .venv\\Scripts\\python.exe scripts\\blind_label_eval.py adjudication --check
       Rebuild data/eval/adjudication_input.md from blind_labels.json and check it is
       byte-identical to the committed file. --write overwrites it instead.
@@ -194,9 +195,21 @@ def compare(benchmark_questions, blind_questions):
             "mismatch_questions": n - exact, "per_question": rows}
 
 
+def base_benchmark(data):
+    """retrieval_benchmark.json as it was when the blind labels were compared (metadata.git_commit).
+
+    The file was rebuilt after adjudication, so the comparison is checked against that snapshot.
+    """
+    import subprocess
+
+    out = subprocess.run(["git", "show", f"{data['metadata']['git_commit']}:data/eval/retrieval_benchmark.json"],
+                         cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    return json.loads(out)
+
+
 def cmd_compare(args):
     data = load(BLIND)
-    result = compare(load(BENCHMARK)["questions"], data["questions"])
+    result = compare(base_benchmark(data)["questions"], data["questions"])
     summary = {k: v for k, v in result.items() if k != "per_question"}
     print(json.dumps(summary, ensure_ascii=False))
     if args.write:
@@ -305,7 +318,8 @@ def db_chunk(k):
 
 
 def cmd_adjudication(args):
-    text = render_adjudication(load(BLIND), load(BENCHMARK), load(RECEIPTS), db_chunk)
+    data = load(BLIND)
+    text = render_adjudication(data, base_benchmark(data), load(RECEIPTS), db_chunk)
     if args.write:
         ADJUDICATION.write_text(text, encoding="utf-8")
         print(f"{ADJUDICATION.name} 저장")

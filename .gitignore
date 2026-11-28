@@ -12,6 +12,7 @@ node_modules/
 !/data/eval/retrieval_receipts.json
 !/data/eval/blind_labels.json
 !/data/eval/adjudication_input.md
+!/data/eval/adjudication.json
 .pytest_cache/
 *.py[cod]
 /work/
