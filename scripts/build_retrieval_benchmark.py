@@ -467,9 +467,9 @@ def finalize(question, scope, verdicts, blind_q):
 
 def reviewed_verdicts(adjudication, qid):
     """Adjudicated verdicts of one question; a sample_review correction replaces the verdict on its chunk."""
-    review = adjudication["sample_review"]
-    fixes = {r["chunk_id"]: {**r, "source": "sample_review"} for r in review["sample"] + review["same_cause"]
-             if r["qid"] == qid and r.get("applied")}
+    parts = [(source, r) for source in ("sample_review", "sample_review_2")
+             for rows in adjudication[source].values() for r in rows]
+    fixes = {r["chunk_id"]: {**r, "source": source} for source, r in parts if r["qid"] == qid and r.get("applied")}
     chunks = adjudication["questions"].get(qid, {}).get("chunks", [])
     return [v for v in chunks if v["chunk_id"] not in fixes] + list(fixes.values())
 
@@ -657,7 +657,7 @@ def build(args):
                              "(정답 수에도, 오답에도 넣지 않음). kind=superseded: 정정 공시로 바뀌기 전 값을 담은 청크. "
                              "kind=partial: 답과 관련 있으나 청크만으로 질문 대상을 특정할 수 없는 청크. "
                              "ignore_from: blind_superseded·blind_partial(blind_labels.json), adjudication(제3자 판정), "
-                             "sample_review(무작위 표본 검사와 같은 원인 정정).",
+                             "sample_review·sample_review_2(무작위 표본 검사의 정정).",
             "user_style": "true면 기존 질문·청크를 보기 전에 공시 기업명·제목·날짜만 보고 투자자 말투로 쓴 질문(blind_labels.json).",
             "revision": "판정 단계에서 문구를 고친 질문의 원래 문구와 이유.",
         },
@@ -703,6 +703,7 @@ def review_meta(blind, adjudication, items):
                           ("seed", "size", "draw", "questions", "chunks_checked", "value_present_chunks",
                            "note", "missing_search")},
         "sample_review": adj["sample_review"],
+        "sample_review_2": adj["sample_review_2"],
         "derived_counts": adj["derived"],
         "matched_search": adj["matched_search"],
         "user_style_adjudication": adj["user_style"],

@@ -712,6 +712,15 @@ def build():
         raise SystemExit(f"표본 판정이 추출한 청크와 다릅니다 {sorted(lost)}")
     same_cause = review.rows(review.SAME_CAUSE, lambda q, k: "answer", chunk, quote, text_group)
 
+    labels2 = load(EVAL / "snapshots" / "sample2_labels.json")
+    strata, drawn2 = review.draw2(labels2, drawn)
+    reviewed2 = review.rows(review.SAMPLE2, lambda q, k: "answer" if k in labels2[q]["answer"] else "ignore",
+                            chunk, quote, text_group)
+    lost = ({(q, k) for q in drawn2 for side_ in ("answer", "ignore") for k in labels2[q][side_]}
+            ^ {(r["qid"], r["chunk_id"]) for r in reviewed2})
+    if lost:
+        raise SystemExit(f"2차 표본 판정이 추출한 청크와 다릅니다 {sorted(lost)}")
+
     def tally(side_name):
         c = Counter(x["verdict"] for q in questions.values() for x in q["chunks"] if x["label_side"] == side_name)
         return {v: c.get(v, 0) for v in VERDICTS}
@@ -734,6 +743,7 @@ def build():
                                   "맞은 청크 수일 뿐이다. 정답이 든 부분(긴 청크는 그 앞뒤)을 읽었다. 같은 텍스트가 반복되는 sbl-1·ksoe-5는 서로 다른 "
                                   "텍스트마다 한 번 읽음. 기존·블라인드 라벨이 일치한 청크라는 것을 알고 읽어 독립 검증은 아님."},
         "sample_review": review.summarize(reviewed, same_cause, population, drawn),
+        "sample_review_2": review.summarize2(reviewed2, strata, drawn2),
         "derived": derived(L),
         "matched_search": {"method": "질문마다 정답 값의 여러 표기를 정규식으로 만들어 같은 기업 범위 전체의 chunk_text(공백 정규화)를 "
                                      "검색하고, 기존·블라인드 라벨과 이미 판정한 청크를 뺀 후보를 읽음. 대상은 user_style과 무작위 "
@@ -776,6 +786,7 @@ def build():
         "questions": questions,
         "random_sample": sample_rows,
         "sample_review": {"sample": reviewed, "same_cause": same_cause},
+        "sample_review_2": {"sample": reviewed2},
     }
 
 

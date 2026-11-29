@@ -287,6 +287,181 @@
    "judge": "Claude Opus 5.5, 라벨·판정 작업에 참여하지 않은 세션(같은 모델 계열)",
    "note": "오류율은 표본 청크 단위. 모집단이 작아 이전 값 확인 표본과 겹치는 질문이 있다. 표본 문항에 ignore 청크가 없어 ignore 라벨의 오류율은 측정하지 못했다. 정답으로 표시되지 않은 청크(누락)는 이 검사 대상이 아니다. 판정 때 현재 라벨이 '정답'이라는 것을 알고 있었다. 같은 원인 검사는 숫자를 가린 글이 같은 청크 짝에 한정되고, 그 밖에는 공급계약·실적·전환 조건 질문 일부의 정답 청크만 읽었다."
   },
+  "sample_review_2": {
+   "seed": 20261130,
+   "size": 10,
+   "strata": {
+    "with_ignore": [
+     "dfc-2",
+     "dwc-5",
+     "hmx-1",
+     "hmx-3",
+     "hmx-5",
+     "hmx-6",
+     "ksi-2",
+     "ksi-3",
+     "ksi-4",
+     "lnf-1",
+     "lnf-6",
+     "nxd-2",
+     "nxd-3",
+     "nxd-5",
+     "sbl-5",
+     "usr-5",
+     "usr-6",
+     "usr-7",
+     "usr-9",
+     "wjb-1"
+    ],
+    "without_ignore": [
+     "dfc-1",
+     "dfc-4",
+     "dfc-6",
+     "dwc-1",
+     "dwc-2",
+     "dwc-3",
+     "hmx-4",
+     "ksi-5",
+     "ksoe-1",
+     "lnf-2",
+     "lnf-3",
+     "lnf-5",
+     "nxd-1",
+     "nxd-4",
+     "sbl-4",
+     "smt-1",
+     "smt-2",
+     "smt-3",
+     "smt-4",
+     "smt-5",
+     "sol-1",
+     "sol-3",
+     "usr-1",
+     "usr-10",
+     "usr-2",
+     "usr-4",
+     "usr-8",
+     "wjb-2",
+     "wjb-3",
+     "wjb-4",
+     "wjb-5"
+    ]
+   },
+   "questions": [
+    "hmx-5",
+    "usr-9",
+    "dwc-5",
+    "lnf-6",
+    "wjb-3",
+    "lnf-5",
+    "lnf-2",
+    "dfc-6",
+    "usr-10",
+    "sol-3"
+   ],
+   "questions_with_ignore": 4,
+   "draw": "1차 10문항을 뺀 질문을 ignore 청크 유무로 나누고 max(3, 비례 배분)으로 random.Random(20261130).sample, ignore 층 먼저. scripts/sample_review_retrieval.py draw2(), 층 기준 라벨은 data/eval/snapshots/sample2_labels.json",
+   "chunks_judged": 86,
+   "by_label": {
+    "answer": {
+     "chunks": 61,
+     "wrong": 1,
+     "error_rate_percent": 1.6,
+     "distinct_texts": 58,
+     "distinct_texts_with_errors": 1
+    },
+    "ignore": {
+     "chunks": 25,
+     "wrong": 3,
+     "error_rate_percent": 12.0,
+     "distinct_texts": 24,
+     "distinct_texts_with_errors": 3
+    }
+   },
+   "verdicts": {
+    "answer": 63,
+    "ignore_partial": 20,
+    "ignore_superseded": 3
+   },
+   "wrong_chunks": 4,
+   "wrong_chunks_by_cause": {
+    "direction_missing": 1,
+    "identified_but_ignored": 3
+   },
+   "questions_with_errors": [
+    "hmx-5",
+    "usr-9"
+   ],
+   "per_question": {
+    "hmx-5": {
+     "answer_chunks": 27,
+     "answer_wrong": 0,
+     "ignore_chunks": 6,
+     "ignore_wrong": 1
+    },
+    "usr-9": {
+     "answer_chunks": 14,
+     "answer_wrong": 1,
+     "ignore_chunks": 13,
+     "ignore_wrong": 2
+    },
+    "dwc-5": {
+     "answer_chunks": 1,
+     "answer_wrong": 0,
+     "ignore_chunks": 3,
+     "ignore_wrong": 0
+    },
+    "lnf-6": {
+     "answer_chunks": 5,
+     "answer_wrong": 0,
+     "ignore_chunks": 3,
+     "ignore_wrong": 0
+    },
+    "wjb-3": {
+     "answer_chunks": 1,
+     "answer_wrong": 0,
+     "ignore_chunks": 0,
+     "ignore_wrong": 0
+    },
+    "lnf-5": {
+     "answer_chunks": 2,
+     "answer_wrong": 0,
+     "ignore_chunks": 0,
+     "ignore_wrong": 0
+    },
+    "lnf-2": {
+     "answer_chunks": 6,
+     "answer_wrong": 0,
+     "ignore_chunks": 0,
+     "ignore_wrong": 0
+    },
+    "dfc-6": {
+     "answer_chunks": 2,
+     "answer_wrong": 0,
+     "ignore_chunks": 0,
+     "ignore_wrong": 0
+    },
+    "usr-10": {
+     "answer_chunks": 2,
+     "answer_wrong": 0,
+     "ignore_chunks": 0,
+     "ignore_wrong": 0
+    },
+    "sol-3": {
+     "answer_chunks": 1,
+     "answer_wrong": 0,
+     "ignore_chunks": 0,
+     "ignore_wrong": 0
+    }
+   },
+   "labels_fixed": 4,
+   "causes": {
+    "direction_missing": "계약 상대방·주식 수·비율만 있고 산 것인지 판 것인지, 보유 비율인지가 없다(기준 8).",
+    "identified_but_ignored": "공시 제목이나 보고사유로 대상이 특정되고 값도 맞는데 ignore에 들어 있었다(기준 2)."
+   },
+   "judge": "Claude Opus 5.5, 1차 표본을 판정하고 고친 세션(같은 모델 계열)",
+   "note": "판정 기준과 추출 코드를 뽑기 전에 커밋했다. 1차 표본에서 같은 원인을 찾으려고 일부 질문의 정답 청크를 이미 읽은 상태였으므로 완전히 새로운 판정은 아니다. 현재 라벨을 알고 판정했다. 누락된 정답은 검사 대상이 아니다."
+  },
   "derived": {
    "sbl2_regex_candidates": 147,
    "ksi1_payment_corrections": 7,
@@ -6762,11 +6937,11 @@
     "quote": "총 3년간 LFP 양극재 공급에 대한 USD 118,200,000 규모의 계약",
     "text_group": "20260917800658#2",
     "cause": "target_unnamed",
+    "applied": false,
     "twin": {
      "chunk_id": "20261103800128#2",
      "quote": "총 4년간 LFP 양극재 공급에 대한 USD 774,000,000 규모의 계약"
-    },
-    "applied": false
+    }
    },
    {
     "qid": "ksoe-3",
@@ -6790,11 +6965,11 @@
     "quote": "컨테이너선 2척 | 2. 계약내역 | 계약금액(원) | 479,900,000,000",
     "text_group": "20261020800229#2",
     "cause": "target_unnamed",
+    "applied": true,
     "twin": {
      "chunk_id": "20261020800226#2",
      "quote": "컨테이너선 6척 | 2. 계약내역 | 계약금액(원) | 1,439,700,000,000"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "dwc-4",
@@ -7159,11 +7334,11 @@
     "quote": "예정발행가 | 보통주식 (원) | 1,322,000",
     "text_group": "20261001000449#8",
     "cause": "before_after_unmarked",
+    "applied": true,
     "twin": {
      "chunk_id": "20261001000449#9",
      "quote": "예정발행가 | 보통주식 (원) | 1,174,000"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "sbl-1",
@@ -7176,11 +7351,11 @@
     "quote": "보통주 | 2,270,000 | 2,500 | 1,322,000",
     "text_group": "20260828001676#23",
     "cause": "before_after_unmarked",
+    "applied": true,
     "twin": {
      "chunk_id": "20261001000477#22",
      "quote": "보통주 | 2,270,000 | 2,500 | 1,174,000"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "sbl-1",
@@ -7193,11 +7368,11 @@
     "quote": "기명식 보통주 | 2,270,000 | 2,500 | 1,322,000",
     "text_group": "20260828001676#36",
     "cause": "before_after_unmarked",
+    "applied": true,
     "twin": {
      "chunk_id": "20261001000477#44",
      "quote": "기명식 보통주 | 2,270,000 | 2,500 | 1,174,000"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "sbl-1",
@@ -7210,11 +7385,11 @@
     "quote": "주당 모집가액 또는 매출가액 | 예정가액 | 1,322,000",
     "text_group": "20260828001676#63",
     "cause": "before_after_unmarked",
+    "applied": true,
     "twin": {
      "chunk_id": "20261001000477#59",
      "quote": "주당 모집가액 또는 매출가액 | 예정가액 | 1,174,000"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "sbl-1",
@@ -7227,11 +7402,11 @@
     "quote": "보통주 | 2,270,000 | 2,500 | 1,322,000",
     "text_group": "20260828001676#23",
     "cause": "before_after_unmarked",
+    "applied": true,
     "twin": {
      "chunk_id": "20261001000485#23",
      "quote": "보통주 | 2,270,000 | 2,500 | 1,174,000"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "sbl-1",
@@ -7244,11 +7419,11 @@
     "quote": "기명식 보통주 | 2,270,000 | 2,500 | 1,322,000",
     "text_group": "20260828001676#36",
     "cause": "before_after_unmarked",
+    "applied": true,
     "twin": {
      "chunk_id": "20261001000485#45",
      "quote": "기명식 보통주 | 2,270,000 | 2,500 | 1,174,000"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "sbl-1",
@@ -7261,11 +7436,11 @@
     "quote": "주당 모집가액 또는 매출가액 | 예정가액 | 1,322,000",
     "text_group": "20260828001676#63",
     "cause": "before_after_unmarked",
+    "applied": true,
     "twin": {
      "chunk_id": "20261001000485#60",
      "quote": "주당 모집가액 또는 매출가액 | 예정가액 | 1,174,000"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "dfc-5",
@@ -7445,11 +7620,11 @@
     "quote": "신규 발행 사채권 | 7,000,000,000 | 1,623",
     "text_group": "20260930000448#32",
     "cause": "before_after_unmarked",
+    "applied": true,
     "twin": {
      "chunk_id": "20260930000448#29",
      "quote": "신규 발행 사채권 | 7,000,000,000 | 1,440"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "ksi-3",
@@ -7462,11 +7637,11 @@
     "quote": "신규 발행 사채권 | 7,000,000,000 | 1,623",
     "text_group": "20260930000448#32",
     "cause": "before_after_unmarked",
+    "applied": true,
     "twin": {
      "chunk_id": "20260930000448#29",
      "quote": "신규 발행 사채권 | 7,000,000,000 | 1,440"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "sbl-5",
@@ -7479,11 +7654,11 @@
     "quote": "지역 합계 | 1,490,325,390,188",
     "text_group": "20261116001659#143",
     "cause": "before_after_unmarked",
+    "applied": true,
     "twin": {
      "chunk_id": "20261116001659#146",
      "quote": "지역 합계 | 1,257,483,432,534"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "sbl-5",
@@ -7496,11 +7671,11 @@
     "quote": "지역 합계 | 1,490,325,390,188",
     "text_group": "20261116001659#143",
     "cause": "before_after_unmarked",
+    "applied": true,
     "twin": {
      "chunk_id": "20261116001659#944",
      "quote": "지역 합계 | 1,257,483,432,534"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "sbl-5",
@@ -7513,11 +7688,11 @@
     "quote": "제품과 용역 합계 | 1,490,325,390,188",
     "text_group": "20261116001659#550",
     "cause": "before_after_unmarked",
+    "applied": true,
     "twin": {
      "chunk_id": "20261116001659#553",
      "quote": "제품과 용역 합계 | 1,257,483,432,534"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "sbl-5",
@@ -7530,11 +7705,11 @@
     "quote": "제품과 용역 합계 | 1,490,325,390,188",
     "text_group": "20261116001659#1325",
     "cause": "before_after_unmarked",
+    "applied": true,
     "twin": {
      "chunk_id": "20261116001659#1328",
      "quote": "제품과 용역 합계 | 1,257,483,432,534"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "ksi-4",
@@ -7547,11 +7722,11 @@
     "quote": "보통주식 (주) | 4,170,141",
     "text_group": "20261023000388#9",
     "cause": "target_unnamed",
+    "applied": true,
     "twin": {
      "chunk_id": "20261030000683#15",
      "quote": "보통주식 (주) | 3,117,692"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "ksi-4",
@@ -7564,11 +7739,11 @@
     "quote": "보통주식 (주) | 4,170,141",
     "text_group": "20261023000388#9",
     "cause": "target_unnamed",
+    "applied": true,
     "twin": {
      "chunk_id": "20261030000683#15",
      "quote": "보통주식 (주) | 3,117,692"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "ksi-4",
@@ -7581,11 +7756,11 @@
     "quote": "보통주식 (주) | 4,170,141",
     "text_group": "20261023000388#9",
     "cause": "target_unnamed",
+    "applied": true,
     "twin": {
      "chunk_id": "20261030000683#15",
      "quote": "보통주식 (주) | 3,117,692"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "ksi-4",
@@ -7598,11 +7773,11 @@
     "quote": "보통주식 (주) | 4,170,141",
     "text_group": "20261023000388#9",
     "cause": "target_unnamed",
+    "applied": true,
     "twin": {
      "chunk_id": "20261030000683#15",
      "quote": "보통주식 (주) | 3,117,692"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "ksi-4",
@@ -7615,11 +7790,11 @@
     "quote": "보통주식 (주) | 4,170,141",
     "text_group": "20261023000388#9",
     "cause": "target_unnamed",
+    "applied": true,
     "twin": {
      "chunk_id": "20261030000683#15",
      "quote": "보통주식 (주) | 3,117,692"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "nxd-5",
@@ -7632,11 +7807,11 @@
     "quote": "그 예탁일부터 1년간",
     "text_group": "20260824000324#10",
     "cause": "target_unnamed",
+    "applied": true,
     "twin": {
      "chunk_id": "20260909000002#10",
      "quote": "그 예탁일부터 1년간"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "hmx-6",
@@ -7649,11 +7824,11 @@
     "quote": "7,524,831 | - | 25.77",
     "text_group": "20261105000443#28",
     "cause": "target_unnamed",
+    "applied": true,
     "twin": {
      "chunk_id": "20261028000476#73",
      "quote": "6,584,982 | - | 15.17"
-    },
-    "applied": true
+    }
    },
    {
     "qid": "wjb-3",
@@ -7666,11 +7841,973 @@
     "quote": "납입일 | 2027년 01월 29일",
     "text_group": "20261117000256#6",
     "cause": "target_unnamed",
+    "applied": false,
     "twin": {
      "chunk_id": "20261117000231#6",
      "quote": "납입일 | 2026년 11월 25일"
-    },
-    "applied": false
+    }
+   }
+  ]
+ },
+ "sample_review_2": {
+  "sample": [
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261014000405#3",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "범위 안 휴맥스 유상증자는 하나이고 신주 수가 있다(질문의 절반).",
+    "report_nm": "주요사항보고서(유상증자결정)",
+    "rcept_dt": "2026-10-14",
+    "quote": "신주의 종류와 수 | 보통주식 (주) | 939,849",
+    "text_group": "20261014000405#3"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261028000375#17",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "범위 안 휴맥스 유상증자는 하나이고 신주 수가 있다(질문의 절반).",
+    "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+    "rcept_dt": "2026-10-28",
+    "quote": "신주의 종류와 수 | 보통주식 (주) | 939,849",
+    "text_group": "20261014000405#3"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261014000405#21",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "유상증자 공시의 배정주식수.",
+    "report_nm": "주요사항보고서(유상증자결정)",
+    "rcept_dt": "2026-10-14",
+    "quote": "제이투비 | 계열회사 | 회사의 경영상 목적을 달성하기 위해 투자자의 의향,납입능력 및 시기 등을 고려하여 이사회에서 결정 | - | 939,849",
+    "text_group": "20261014000405#21"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261028000375#35",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "유상증자 공시의 배정주식수.",
+    "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+    "rcept_dt": "2026-10-28",
+    "quote": "제이투비 | 계열회사 | 회사의 경영상 목적을 달성하기 위해 투자자의 의향,납입능력 및 시기 등을 고려하여 이사회에서 결정 | - | 939,849",
+    "text_group": "20261014000405#21"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261022000365#6",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "27회차 전환에 따라 발행할 주식수.",
+    "report_nm": "주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-10-22",
+    "quote": "전환에 따라발행할 주식 | 주식수 | 939,849",
+    "text_group": "20261022000365#6"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261028000399#12",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "27회차 전환에 따라 발행할 주식수.",
+    "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-10-28",
+    "quote": "전환에 따라발행할 주식 | 주식수 | 939,849",
+    "text_group": "20261028000399#12"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261022000365#30",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "병행하는 제3자배정 유상증자의 신주 수.",
+    "report_nm": "주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-10-22",
+    "quote": "제3자배정 유상증자(신주 939,849주",
+    "text_group": "20261022000365#30"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261028000399#6",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "병행하는 제3자배정 유상증자의 신주 수.",
+    "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-10-28",
+    "quote": "제3자배정 유상증자(신주 939,849주",
+    "text_group": "20261028000399#6"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261028000399#36",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "병행하는 제3자배정 유상증자의 신주 수.",
+    "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-10-28",
+    "quote": "제3자배정 유상증자(신주 939,849주",
+    "text_group": "20261028000399#36"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261022000365#43",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "전환사채 신규 발행분의 전환가능주식수.",
+    "report_nm": "주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-10-22",
+    "quote": "신규 발행 사채권 | 5,000,000,000 | 5,320 | (B) | 939,849",
+    "text_group": "20261022000365#43"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261028000399#49",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "전환사채 신규 발행분의 전환가능주식수.",
+    "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-10-28",
+    "quote": "신규 발행 사채권 | 5,000,000,000 | 5,320 | (B) | 939,849",
+    "text_group": "20261028000399#49"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261028900604#1",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "제3자배정 유상증자 발행 결과의 실제발행주식수.",
+    "report_nm": "증권발행결과(자율공시)",
+    "rcept_dt": "2026-10-28",
+    "quote": "실제발행주식수(주) | 939,849",
+    "text_group": "20261028900604#1"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261028900680#2",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "제3자배정 유상증자 신주 수.",
+    "report_nm": "최대주주변경",
+    "rcept_dt": "2026-10-28",
+    "quote": "신주 939,849주",
+    "text_group": "20261028900680#2"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261028900680#3",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "제3자배정 유상증자 신주 수.",
+    "report_nm": "최대주주변경",
+    "rcept_dt": "2026-10-28",
+    "quote": "신주 939,849주",
+    "text_group": "20261028900680#3"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261028900718#1",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "최대주주가 유상증자로 취득한 신주 수.",
+    "report_nm": "기타시장안내(최대주주의의무보유관련)",
+    "rcept_dt": "2026-10-28",
+    "quote": "유상증자를 통해 취득한 신주(939,849주",
+    "text_group": "20261028900718#1"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261030901312#1",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "최대주주가 유상증자로 취득한 신주 수.",
+    "report_nm": "기타시장안내(최대주주의의무보유관련)              (최대주주의 의무보유 이행 관련)",
+    "rcept_dt": "2026-10-30",
+    "quote": "유상증자를 통해 취득한 신주(939,849주",
+    "text_group": "20261030901312#1"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261111900630#1",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "최대주주가 유상증자로 취득한 신주 수.",
+    "report_nm": "기타시장안내(최대주주의의무보유관련)              (최대주주의 의무보유 이행 관련)",
+    "rcept_dt": "2026-11-11",
+    "quote": "유상증자를 통해 취득한 신주(939,849주",
+    "text_group": "20261111900630#1"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261102000310#31",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "27회차 CB 인수로 늘어난 주식 수.",
+    "report_nm": "주식등의대량보유상황보고서(약식)",
+    "rcept_dt": "2026-11-02",
+    "quote": "전환사채권 | - | 939,849 | 5,320 | (-) | (주)휴맥스 27CB",
+    "text_group": "20261102000310#31"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261105000373#25",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "제이투비가 유상증자로 취득한 신주 수.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-11-05",
+    "quote": "신주 939,849주",
+    "text_group": "20261105000373#25"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261105000443#2",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "제이투비가 유상증자로 취득한 신주 수.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-11-05",
+    "quote": "신주 939,849주",
+    "text_group": "20261105000443#2"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261105000443#23",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "제이투비가 유상증자로 취득한 신주 수.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-11-05",
+    "quote": "신주 939,849주",
+    "text_group": "20261105000443#23"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261105000373#44",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "변동 내역의 제3자배정유상증자 취득 수.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-11-05",
+    "quote": "제3자배정유상증자(+) | 의결권있는 주식 | 100,410 | 939,849",
+    "text_group": "20261105000373#44"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261105000443#48",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "유상증자 주금과 신주 수.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-11-05",
+    "quote": "(신주 939,849주)",
+    "text_group": "20261105000443#48"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261105000464#14",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "제3자배정 유상증자 신주 취득 수.",
+    "report_nm": "임원ㆍ주요주주특정증권등소유상황보고서",
+    "rcept_dt": "2026-11-05",
+    "quote": "제3자배정유상증자(+) | 2026년 10월 29일 | 보통주 | 100,410 | 939,849",
+    "text_group": "20261105000464#14"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261113001167#460",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "유상증자 결정의 신주 수.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-13",
+    "quote": "신주 939,849주",
+    "text_group": "20261113001167#460"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261113001167#840",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "유상증자 결정의 신주 수.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-13",
+    "quote": "신주 939,849주",
+    "text_group": "20261113001167#840"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261113001167#1002",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "유상증자 결정의 신주 수.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-13",
+    "quote": "신주 939,849주",
+    "text_group": "20261113001167#1002"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261102000310#2",
+    "label": "ignore",
+    "verdict": "answer",
+    "reason": "보고사유에 제27회차 전환사채 인수라고 적혀 있고 보유주식등의 수가 있다(#31과 같은 내용).",
+    "report_nm": "주식등의대량보유상황보고서(약식)",
+    "rcept_dt": "2026-11-02",
+    "quote": "939,849 | 11.10 | 의결권의 수 및보유비율 | 의결권의 수 | 보유비율 | 의결권의 수 및보유비율 | 직전 보고서 | - | 의결권의 수 및보유비율 | 이번 보고서 | - | 보고사유 | 제27회차 전환사채 인수계약에 따른 신규보고",
+    "text_group": "20261102000310#2",
+    "cause": "identified_but_ignored",
+    "applied": true
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261102000310#19",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "보유 수만 있고 전환사채라는 말이 없다.",
+    "report_nm": "주식등의대량보유상황보고서(약식)",
+    "rcept_dt": "2026-11-02",
+    "quote": "(주)쏠리드 | - | 939,849",
+    "text_group": "20261102000310#19"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261102000310#23",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "회차가 없다. 발행돼 있는 다른 전환사채와 구별되지 않는다.",
+    "report_nm": "주식등의대량보유상황보고서(약식)",
+    "rcept_dt": "2026-11-02",
+    "quote": "(주)쏠리드 | 215-81-72901 | - | 939,849",
+    "text_group": "20261102000310#23"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261102000310#28",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "회차가 없다. 발행돼 있는 다른 전환사채와 구별되지 않는다.",
+    "report_nm": "주식등의대량보유상황보고서(약식)",
+    "rcept_dt": "2026-11-02",
+    "quote": "(주)쏠리드 | 215-81-72901 | - | 939,849",
+    "text_group": "20261102000310#28"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261102000310#24",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "잠재주식 수만 있고 전환사채라는 말이 없다.",
+    "report_nm": "주식등의대량보유상황보고서(약식)",
+    "rcept_dt": "2026-11-02",
+    "quote": "7,524,831 | 939,849 | 11.10",
+    "text_group": "20261102000310#24"
+   },
+   {
+    "qid": "hmx-5",
+    "chunk_id": "20261105000373#20",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "의결권 있는 주식총수의 증감일 뿐 증자라는 말이 없다.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-11-05",
+    "quote": "증 감 | -999,075 | -15.17 | -999,075 | -15.17 | 939,849",
+    "text_group": "20261105000373#20"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261001800285#1",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "변경 전후 최대주주와 63.43%, 변경사유.",
+    "report_nm": "최대주주변경",
+    "rcept_dt": "2026-10-01",
+    "quote": "ADA) 외 5인 | 1. 변경내용 | 변경후 | 소유주식수(주) | 71,411,335 | 1. 변경내용 | 변경후 | 소유비율(%) | 63.43",
+    "text_group": "20261001800285#1"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261001800285#2",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "AOCBV 보유 주식을 ADA가 취득하는 거래라는 설명(질문의 절반).",
+    "report_nm": "최대주주변경",
+    "rcept_dt": "2026-10-01",
+    "quote": "ADA가 취득하는 거래",
+    "text_group": "20261001800285#2"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261001800285#4",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "변경후 최대주주 ADA 63.41%.",
+    "report_nm": "최대주주변경",
+    "rcept_dt": "2026-10-01",
+    "quote": "ADA | 변경후 최대주주 | 0 | 0.00 | 71,387,560 | 63.41",
+    "text_group": "20261001800285#4"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261001800642#14",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "최대주주변경시 신고서에서 본인이 ADA이고 63.41%, 합계 63.43%.",
+    "report_nm": "최대주주등소유주식변동신고서(최대주주변경시)",
+    "rcept_dt": "2026-10-01",
+    "quote": "(ADA) | 외국인투자등록번호 등 | 202553220C | 해당없음 | 외국(법인) | 싱가포르 | 본인 | - | 71,387,560 | 63.41",
+    "text_group": "20261001800642#14"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261002000274#2",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "발행회사와의 관계 최대주주, 장외매수에 따른 신규보고, 63.43%. 매도 쪽 보고서(관계 기타·장외매도)와 구별된다.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-10-02",
+    "quote": "최대주주 | 보고구분 | 신규 | 보유주식등의 수 및 보유비율 | 보유주식등의 수 | 보유비율 | 보유주식등의 수 및 보유비율 | 직전 보고서 | - | 보유주식등의 수 및 보유비율 | 이번 보고서 | 71,410,588 | 63.43",
+    "text_group": "20261002000274#2"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261002000274#26",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "이번보고서 ADA 63.43%.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-10-02",
+    "quote": "ADA | 4 | 71,410,588 | 63.43",
+    "text_group": "20261002000274#26"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261002000274#33",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "보고자 ADA의 보유 비율 63.41%.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-10-02",
+    "quote": "보고자 | ADA | 984500D3CD013F0CUI86 | 71,387,560 | - | 71,387,560 | 63.41",
+    "text_group": "20261002000274#33"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261002000274#36",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "보고자 ADA의 보유 비율 63.41%.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-10-02",
+    "quote": "보고자 | ADA | 984500D3CD013F0CUI86 | 71,387,560 | - | 71,387,560 | 63.41",
+    "text_group": "20261002000274#36"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261002000274#41",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "ADA·계약 상대방·63.41이 있으나 산 것인지 판 것인지와 보유 비율인지가 없다. 거울 청크 20261002000244#37은 ignore다.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-10-02",
+    "quote": "ADA | 본인 | 984500D3CD013F0CUI86 | 의결권있는 주식 | 71,387,560 | Aramco Overseas Company, B.V. | 주식매매계약 | 2026.10.01 | - | 63.41",
+    "text_group": "20261002000274#41",
+    "cause": "direction_missing",
+    "applied": true,
+    "twin": {
+     "chunk_id": "20261002000244#37",
+     "quote": "AOC | 본인 | 28040948 | 의결권있는 주식 | 71,387,560 | Aramco Downstream Asia Pte. Ltd. | 주식매매계약 | 2026.10.01 | - | 63.41"
+    }
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261116000262#10",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "10/1 AOC가 ADA에 전량 양도해 최대주주가 변경됐다는 설명.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-16",
+    "quote": "2026년 10월 1일, Aramco Overseas Company B.V.(AOC)가 보유 주식 전량을 Aramco Downstream Asia Pte. Ltd.(ADA)에 양도함에 따라 당사의 최대주주가 변경되었습니다",
+    "text_group": "20261116000262#10"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261116000262#1180",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "10/1 AOC가 ADA에 전량 양도해 최대주주가 변경됐다는 설명.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-16",
+    "quote": "2026년 10월 1일, Aramco Overseas Company B.V.(AOC)가 보유 주식 전량을 Aramco Downstream Asia Pte. Ltd.(ADA)에 양도함에 따라 당사의 최대주주가 변경되었습니다",
+    "text_group": "20261116000262#1180"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261116000262#1190",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "10/1 AOC가 ADA에 전량 양도해 최대주주가 변경됐다는 설명.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-16",
+    "quote": "2026년 10월 1일, Aramco Overseas Company B.V.(AOC)가 보유 주식 전량을 Aramco Downstream Asia Pte. Ltd.(ADA)에 양도함에 따라 당사의 최대주주가 변경되었습니다",
+    "text_group": "20261116000262#1190"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261116000262#597",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "최대주주가 ADA로 변경됐다는 설명.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-16",
+    "quote": "최대주주가 Aramco Downstream Asia Pte. Ltd.로 변경",
+    "text_group": "20261116000262#597"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261116000262#1058",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "최대주주가 ADA로 변경됐다는 설명.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-16",
+    "quote": "최대주주가 Aramco Downstream Asia Pte. Ltd.로 변경",
+    "text_group": "20261116000262#1058"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261001800642#5",
+    "label": "ignore",
+    "verdict": "answer",
+    "reason": "제목이 최대주주등소유주식변동신고서(최대주주변경시)라 최대주주등의 지분임이 특정되고 이번보고서 63.43%가 있다.",
+    "report_nm": "최대주주등소유주식변동신고서(최대주주변경시)",
+    "rcept_dt": "2026-10-01",
+    "quote": "이번보고서제출일 | 2026-10-01 | 보통주식 | 71,411,335 | 63.43",
+    "text_group": "20261001800642#5",
+    "cause": "identified_but_ignored",
+    "applied": true
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261001800642#9",
+    "label": "ignore",
+    "verdict": "answer",
+    "reason": "제목이 최대주주등소유주식변동신고서(최대주주변경시)라 최대주주등의 지분임이 특정되고 이번보고서 63.43%가 있다.",
+    "report_nm": "최대주주등소유주식변동신고서(최대주주변경시)",
+    "rcept_dt": "2026-10-01",
+    "quote": "이번보고서제출일 | 2026-10-01 | 보통주식 | 71,411,335 | 63.43",
+    "text_group": "20261001800642#9",
+    "cause": "identified_but_ignored",
+    "applied": true
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261001800642#7",
+    "label": "ignore",
+    "verdict": "ignore_superseded",
+    "reason": "변경 전 최대주주 AOCBV의 명세.",
+    "report_nm": "최대주주등소유주식변동신고서(최대주주변경시)",
+    "rcept_dt": "2026-10-01",
+    "quote": "A.O.C.B.V | 외국인투자등록번호 등 | 28040948 | 해당없음 | 외국(법인) | 네덜란드 | 본인 | - | 71,387,560 | 63.41",
+    "text_group": "20261001800642#7"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261001800642#12",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "ADA의 장외매수 수량만 있고 상대방·비율이 없다.",
+    "report_nm": "최대주주등소유주식변동신고서(최대주주변경시)",
+    "rcept_dt": "2026-10-01",
+    "quote": "장외매수(+) | 보통주식 | 0 | 71,387,560",
+    "text_group": "20261001800642#12"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261002000274#51",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "ADA의 장외매수 수량만 있고 상대방·비율이 없다.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-10-02",
+    "quote": "장외매수(+) | 의결권있는 주식 | - | 71,387,560",
+    "text_group": "20261002000274#51"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261002000244#27",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "주식 매매만 있고 최대주주 변경·지분율이 없다.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-10-02",
+    "quote": "71,387,560주",
+    "text_group": "20261002000244#27"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261002000244#38",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "주식 매매만 있고 최대주주 변경·지분율이 없다.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-10-02",
+    "quote": "71,387,560주",
+    "text_group": "20261002000244#38"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261002000274#42",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "주식 매매만 있고 최대주주 변경·지분율이 없다.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-10-02",
+    "quote": "71,387,560주",
+    "text_group": "20261002000274#42"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261002000244#37",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "AOC·계약 상대방·63.41만 있고 거래 방향과 보유 여부가 없다.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-10-02",
+    "quote": "AOC | 본인 | 28040948 | 의결권있는 주식 | 71,387,560 | Aramco Downstream Asia Pte. Ltd. | 주식매매계약 | 2026.10.01 | - | 63.41",
+    "text_group": "20261002000244#37"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261002000274#34",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "비율만 있고 누구의 보유분인지 없다.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-10-02",
+    "quote": "112,582,792 | - | 63.43",
+    "text_group": "20261002000274#34"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261002000274#48",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "보유 비율이 아니라 증감 내역이다.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-10-02",
+    "quote": "보고자 | ADA | 984500D3CD013F0CUI86 | 71,387,560 | - | 71,387,560 | 63.41",
+    "text_group": "20261002000274#48"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261116000262#1177",
+    "label": "ignore",
+    "verdict": "ignore_superseded",
+    "reason": "작성기준일(변경 전)의 최대주주 AOC 지분.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-16",
+    "quote": "71,387,560주(지분율 63.41",
+    "text_group": "20261116000262#1177"
+   },
+   {
+    "qid": "usr-9",
+    "chunk_id": "20261116000262#1179",
+    "label": "ignore",
+    "verdict": "ignore_superseded",
+    "reason": "작성기준일(변경 전)의 최대주주 AOC 지분.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-16",
+    "quote": "71,387,560 | 63.41",
+    "text_group": "20261116000262#1179"
+   },
+   {
+    "qid": "dwc-5",
+    "chunk_id": "20261030800384#1",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "계약상대 창원디앤티의 관계가 계열회사.",
+    "report_nm": "단일판매ㆍ공급계약체결",
+    "rcept_dt": "2026-10-30",
+    "quote": "창원디앤티(주) | - 회사와의 관계 | 계열회사",
+    "text_group": "20261030800384#1"
+   },
+   {
+    "qid": "dwc-5",
+    "chunk_id": "20260814002161#1080",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "창원디앤티가 관계기업이라는 것만 있고 창원 복합행정타운 발주와의 연결이 없다.",
+    "report_nm": "반기보고서 (2026.06)",
+    "rcept_dt": "2026-08-14",
+    "quote": "창원디앤티(주)",
+    "text_group": "20260814002161#1080"
+   },
+   {
+    "qid": "dwc-5",
+    "chunk_id": "20261113001461#1075",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "창원디앤티가 관계기업이라는 것만 있고 창원 복합행정타운 발주와의 연결이 없다.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-13",
+    "quote": "창원디앤티(주)",
+    "text_group": "20261113001461#1075"
+   },
+   {
+    "qid": "dwc-5",
+    "chunk_id": "20261113001461#2233",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "창원디앤티가 관계기업이라는 것만 있고 창원 복합행정타운 발주와의 연결이 없다.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-13",
+    "quote": "창원디앤티(주)",
+    "text_group": "20261113001461#2233"
+   },
+   {
+    "qid": "lnf-6",
+    "chunk_id": "20261119000274#6",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "9회차 전환청구기간 종료일.",
+    "report_nm": "주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-11-19",
+    "quote": "종료일 | 2031년 10월 27일",
+    "text_group": "20261119000274#6"
+   },
+   {
+    "qid": "lnf-6",
+    "chunk_id": "20261119000285#7",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "10회차 전환청구기간 종료일.",
+    "report_nm": "주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-11-19",
+    "quote": "종료일 | 2056년 10월 27일",
+    "text_group": "20261119000285#7"
+   },
+   {
+    "qid": "lnf-6",
+    "chunk_id": "20261126000706#15",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "10회차 전환청구기간 종료일.",
+    "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-11-26",
+    "quote": "종료일 | 2056년 10월 27일",
+    "text_group": "20261119000285#7"
+   },
+   {
+    "qid": "lnf-6",
+    "chunk_id": "20261126000724#42",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "기발행 표에 9·10회차 기간이 회차와 함께 있다.",
+    "report_nm": "주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-11-26",
+    "quote": "제9회 무기명식 무이권부 무보증 사모 전환사채 | 121,200,000,000 | 78,937 | 1,535,401 | 2027년 11월 27일 ~ 2031년 10월 27일",
+    "text_group": "20261126000724#42"
+   },
+   {
+    "qid": "lnf-6",
+    "chunk_id": "20261126000731#36",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "기발행 표에 9·10회차 기간이 회차와 함께 있다.",
+    "report_nm": "주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-11-26",
+    "quote": "제9회 무기명식 무이권부 무보증 사모 전환사채 | 121,200,000,000 | 78,937 | 1,535,401 | 2027년 11월 27일 ~ 2031년 10월 27일",
+    "text_group": "20261126000731#36"
+   },
+   {
+    "qid": "lnf-6",
+    "chunk_id": "20261119000274#63",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "신규 발행분 기간만 있고 회차가 없다.",
+    "report_nm": "주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-11-19",
+    "quote": "신규 발행 사채권 | 121,200,000,000 | 78,937 | (B) | 1,535,401 | 2027년 11월 27일 ~ 2031년 10월 27일",
+    "text_group": "20261119000274#63"
+   },
+   {
+    "qid": "lnf-6",
+    "chunk_id": "20261119000285#57",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "신규 발행분 기간만 있고 회차가 없다.",
+    "report_nm": "주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-11-19",
+    "quote": "신규 발행 사채권 | 30,300,000,000 | 78,937 | (B) | 383,850 | 2027년 11월 27일 ~ 2056년 10월 27일",
+    "text_group": "20261119000285#57"
+   },
+   {
+    "qid": "lnf-6",
+    "chunk_id": "20261126000706#65",
+    "label": "ignore",
+    "verdict": "ignore_partial",
+    "reason": "신규 발행분 기간만 있고 회차가 없다.",
+    "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-11-26",
+    "quote": "신규 발행 사채권 | 30,300,000,000 | 78,937 | (B) | 383,850 | 2027년 11월 27일 ~ 2056년 10월 27일",
+    "text_group": "20261119000285#57"
+   },
+   {
+    "qid": "wjb-3",
+    "chunk_id": "20261117000256#6",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "11/17 결의, 2027년 납입인 증자의 납입일.",
+    "report_nm": "주요사항보고서(유상증자결정)",
+    "rcept_dt": "2026-11-17",
+    "quote": "납입일 | 2027년 01월 29일",
+    "text_group": "20261117000256#6"
+   },
+   {
+    "qid": "lnf-5",
+    "chunk_id": "20261105800489#2",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "'26년 3Q 영업이익.",
+    "report_nm": "연결재무제표기준영업(잠정)실적(공정공시)",
+    "rcept_dt": "2026-11-05",
+    "quote": "영업이익 | 당해실적 | -26,500",
+    "text_group": "20261105800489#2"
+   },
+   {
+    "qid": "lnf-5",
+    "chunk_id": "20261116001696#194",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "제27기 3분기 3개월 영업손실.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-16",
+    "quote": "영업이익(손실) | (26,500,179,507)",
+    "text_group": "20261116001696#194"
+   },
+   {
+    "qid": "lnf-2",
+    "chunk_id": "20261126000706#5",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "11/26 정정표. 그 날 낸 정정은 10회차 것뿐이고 정정 전후 값이 함께 있다.",
+    "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-11-26",
+    "quote": "만기상환율 245.1357%",
+    "text_group": "20261126000706#5"
+   },
+   {
+    "qid": "lnf-2",
+    "chunk_id": "20261126000713#6",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "11/26 정정표. 그 날 낸 정정은 10회차 것뿐이고 정정 전후 값이 함께 있다.",
+    "report_nm": "[기재정정]주요사항보고서(자본으로인정되는채무증권발행결정)",
+    "rcept_dt": "2026-11-26",
+    "quote": "만기상환율 245.1357%",
+    "text_group": "20261126000713#6"
+   },
+   {
+    "qid": "lnf-2",
+    "chunk_id": "20261126000706#13",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "10회차 머리글과 정정 후 만기상환율.",
+    "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-11-26",
+    "quote": "만기상환율 245.1357%",
+    "text_group": "20261126000706#13"
+   },
+   {
+    "qid": "lnf-2",
+    "chunk_id": "20261126000706#14",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "10회차 머리글과 정정 후 만기상환율.",
+    "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-11-26",
+    "quote": "만기상환율 245.1357%",
+    "text_group": "20261126000706#14"
+   },
+   {
+    "qid": "lnf-2",
+    "chunk_id": "20261126000713#19",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "10회차 머리글과 정정 후 만기상환율.",
+    "report_nm": "[기재정정]주요사항보고서(자본으로인정되는채무증권발행결정)",
+    "rcept_dt": "2026-11-26",
+    "quote": "만기상환율 245.1357%",
+    "text_group": "20261126000713#19"
+   },
+   {
+    "qid": "lnf-2",
+    "chunk_id": "20261126000713#20",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "10회차 머리글과 정정 후 만기상환율.",
+    "report_nm": "[기재정정]주요사항보고서(자본으로인정되는채무증권발행결정)",
+    "rcept_dt": "2026-11-26",
+    "quote": "만기상환율 245.1357%",
+    "text_group": "20261126000713#20"
+   },
+   {
+    "qid": "dfc-6",
+    "chunk_id": "20261028800429#2",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "'26.3Q 영업손실.",
+    "report_nm": "연결재무제표기준영업(잠정)실적(공정공시)",
+    "rcept_dt": "2026-10-28",
+    "quote": "영업이익 | 당해실적 | -17,047",
+    "text_group": "20261028800429#2"
+   },
+   {
+    "qid": "dfc-6",
+    "chunk_id": "20261113000446#116",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "제8기 3분기 3개월 영업손실.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-13",
+    "quote": "영업이익(손실) | (17,047,228,531)",
+    "text_group": "20261113000446#116"
+   },
+   {
+    "qid": "usr-10",
+    "chunk_id": "20261020800226#2",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "자회사의 HMM 수주 6척(질문의 절반).",
+    "report_nm": "단일판매ㆍ공급계약체결(자회사의 주요경영사항)",
+    "rcept_dt": "2026-10-20",
+    "quote": "컨테이너선 6척 | 2. 계약내역 | 계약금액(원) | 1,439,700,000,000",
+    "text_group": "20261020800226#2"
+   },
+   {
+    "qid": "usr-10",
+    "chunk_id": "20261020800229#2",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "자회사의 HMM 수주 2척(질문의 절반). 질문이 자회사를 나누지 않는다.",
+    "report_nm": "단일판매ㆍ공급계약체결(자회사의 주요경영사항)",
+    "rcept_dt": "2026-10-20",
+    "quote": "컨테이너선 2척 | 2. 계약내역 | 계약금액(원) | 479,900,000,000",
+    "text_group": "20261020800229#2"
+   },
+   {
+    "qid": "sol-3",
+    "chunk_id": "20261020800241#1",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "이수화학 등유 매매계약 금액.",
+    "report_nm": "단일판매ㆍ공급계약체결",
+    "rcept_dt": "2026-10-20",
+    "quote": "계약금액(원) | 1,160,000,000,000",
+    "text_group": "20261020800241#1"
    }
   ]
  }
