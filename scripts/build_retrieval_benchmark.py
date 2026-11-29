@@ -572,7 +572,7 @@ def build(args):
     if set(blind_q) != set(ids) | deleted:
         raise SystemExit(f"blind_labels.json 질문과 맞지 않습니다: {sorted(set(blind_q) ^ (set(ids) | deleted))}")
 
-    items, scope_sizes, effects = [], {}, {}
+    items, scope_sizes = [], {}
     with psycopg.connect(**conn_info) as conn:
         total = conn.execute("SELECT count(*) FROM dart_chunks").fetchone()[0]
         for corp in dict.fromkeys(q["corp"] for q in questions):
@@ -583,7 +583,7 @@ def build(args):
             idf, default_idf = scope_idf(conn, corp, len(scope))
             for q in (q for q in questions if q["corp"] == corp):
                 verdicts = adjudication["questions"].get(q["id"], {}).get("chunks", [])
-                answers, ignores, effects[q["id"]] = finalize(q, scope, verdicts, blind_q.get(q["id"]))
+                answers, ignores, _ = finalize(q, scope, verdicts, blind_q.get(q["id"]))
                 primary_texts = [a["text"] for a in answers if a["source"] == "primary"]
                 overlap, weighted = lexical_overlap(q["q"], primary_texts, corp, issuers[corp]["corp_name"],
                                                     idf, default_idf)
@@ -648,7 +648,7 @@ def build(args):
             "user_style": "true면 기존 질문·청크를 보기 전에 공시 기업명·제목·날짜만 보고 투자자 말투로 쓴 질문(blind_labels.json).",
             "revision": "판정 단계에서 문구를 고친 질문의 원래 문구와 이유.",
         },
-        "review": review_meta(blind, adjudication, items, effects),
+        "review": review_meta(blind, adjudication, items),
     }
     for item in items:
         for a in item["answer_chunks"] + item["ignore_chunks"]:
@@ -659,7 +659,7 @@ def build(args):
     report(items)
 
 
-def review_meta(blind, adjudication, items, effects):
+def review_meta(blind, adjudication, items):
     cmp, adj = blind["comparison"], adjudication["summary"]
     rewritten = [{"id": i["id"], "before": i["revision"]["original_question"], "after": i["question"],
                   "reason": i["revision"]["reason"]} for i in items if "revision" in i]
@@ -685,8 +685,6 @@ def review_meta(blind, adjudication, items, effects):
             "blind_only_verdicts": adj["blind_only"],
             "extra_chunks_judged": adj["extra_chunks"],
             "note": "판정 수에는 이후 삭제한 질문의 청크도 들어 있다.",
-            "applied": {k: sum(e[k] for e in effects.values()) for k in
-                        ("adjudication_added", "adjudication_kept", "adjudication_removed", "ignore_overrode_answer")},
         },
         "random_sample": {k: adj["random_sample"][k] for k in
                           ("seed", "size", "draw", "questions", "chunks_checked", "value_present_chunks",
