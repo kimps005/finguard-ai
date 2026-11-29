@@ -1,12 +1,34 @@
-"""Independent review of a random sample of the questions on which both labels agreed.
+"""일치 라벨 표본(1차)과 전체 평가셋 표본(2차)의 청크별 판정.
 
-The sample is drawn from the questions whose existing and blind labels were identical and that are
-still in the benchmark. Every answer and ignore chunk of the drawn questions was read in full and
-judged with the rule already written in adjudication.json: the chunk alone, with its filing title and
-date, must identify the question's target and contain the answer. A chunk that is the only one of its
-kind in the issuer's scope counts as identified (the earlier adjudication used the same reading).
+판정 기준 (2차 표본을 뽑기 전에 커밋했고, 결과를 본 뒤 바꾸지 않는다)
+  청크(공시 제목·날짜 포함)만으로 질문의 대상과 시점이 식별되고 값이 맞으면 정답.
 
-Used by adjudicate_retrieval_benchmark.py, which writes the rows to data/eval/adjudication.json.
+경계 사례
+  1. 질문이 여러 부분이면 그중 하나에 답하는 청크도 정답. 단 그 부분의 대상과 시점이 식별돼야 한다.
+  2. 이름이 없어도 같은 기업 범위 안에 그 종류의 대상이 하나뿐이면(예: 범위 안 전환사채가 한 건) 식별된 것으로 본다.
+     공시 제목이 사채 종류를 구별하면 그것도 식별로 본다.
+  3. 시점은 접수일로 식별돼도 된다. 정정 전 공시에 값이 하나뿐이면 그 값은 접수일로 식별된다
+     (sbl-1의 10/1 이전 공시). '예정'·'1차'처럼 칸 이름이 시점을 구별해도 식별된다.
+  4. 같은 공시 안에 모양이 같고 값이 다른 표(정정 전·후, 당기·전기)가 있는데 청크에 구별할 표시가 없으면 식별되지 않는다
+     -> ignore_partial. 우연히 맞는 값이어도 정답이 아니다.
+  5. 같은 기업의 다른 대상(다른 증자·회차·상대방·자회사) 공시에 모양이 같은 청크가 있고 이 청크에 대상을 구별할 표시가 없으면
+     식별되지 않는다 -> ignore_partial. 구별되는 값(주식 수 등)이 있어도 질문에 없는 값이면 구별 표시로 치지 않는다.
+     질문이 공시일을 지정했고 그 날 낸 공시면 구별된다.
+  6. 질문의 값이 정정으로 바뀌지 않았으면 정정 공시의 청크도 1~5를 만족하는 한 정답이다.
+  7. 같은 뜻의 다른 표기(억원/원, 반올림)와 한 청크 안의 숫자로 바로 계산되는 값은 값이 맞는 것으로 본다.
+  8. 예·아니오나 이유를 묻는 질문은 그 판단의 근거가 청크에 적혀 있어야 정답. 주제만 같으면 ignore_partial.
+  9. ignore 라벨은 답과 관련 있으나 1~8로 정답이 아니면 맞다. 1~8로 정답이면 answer, 답과 관련이 없거나
+     (다른 대상의 값, 숫자만 우연히 같음) 질문에 틀린 답을 주는 청크면 not_answer이고 둘 다 라벨 오류다.
+     정정 전 값은 ignore_superseded로 맞다.
+ 10. 글이 같은 청크는 공시 제목·날짜가 결론을 바꾸지 않는 한 같은 판정을 한다.
+
+오류율은 청크별 판정 행에서 계산하고, 정답 라벨과 ignore 라벨을 따로 낸다. 머지 조건은 정답 라벨의 오류율(청크 단위)이다.
+
+1차 표본: 두 라벨이 완전히 일치했고 남아 있는 질문에서 뽑음(draw). 2차 표본: 남은 질문에서 1차 10문항을 빼고,
+ignore 청크가 있는 층과 없는 층으로 나눠 비례 배분하되 ignore 층을 최소 3문항으로 뽑음(draw2). 층은 추출 전에 저장한
+data/eval/snapshots/sample2_labels.json의 라벨로 정한다.
+
+adjudicate_retrieval_benchmark.py가 이 행들을 data/eval/adjudication.json에 쓴다.
 """
 
 from collections import Counter
@@ -20,6 +42,20 @@ def draw(comparison, deleted):
     """(population, sample): agreed questions still in the benchmark, and the drawn ones."""
     population = sorted(r["id"] for r in comparison if r["exact"] and r["id"] not in deleted)
     return population, random.Random(SEED).sample(population, SIZE)
+
+
+SEED2 = 20261130
+MIN_IGNORE_QUESTIONS = 3
+
+
+def draw2(labels, first):
+    """(strata, sample): stratified by whether the question has ignore chunks; one Random, ignore stratum first."""
+    rest = sorted(q for q in labels if q not in first)
+    strata = {"with_ignore": [q for q in rest if labels[q]["ignore"]],
+              "without_ignore": [q for q in rest if not labels[q]["ignore"]]}
+    k = max(MIN_IGNORE_QUESTIONS, round(SIZE * len(strata["with_ignore"]) / len(rest)))
+    rng = random.Random(SEED2)
+    return strata, rng.sample(strata["with_ignore"], k) + rng.sample(strata["without_ignore"], SIZE - k)
 
 
 def R(qid, ids, verdict, reason, evidence, cause=None, twin=None):
