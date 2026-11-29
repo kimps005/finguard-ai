@@ -443,7 +443,7 @@ def finalize(question, scope, verdicts, blind_q):
             answers.pop(k, None)
             if v["verdict"] in IGNORE_KIND:
                 ignores.setdefault(k, {"kind": IGNORE_KIND[v["verdict"]], "from": [], "reason": v["reason"]})
-                ignores[k]["from"].append("adjudication")
+                ignores[k]["from"].append(v.get("source", "adjudication"))
     for field, kind in (("superseded_chunk_ids", "superseded"), ("partial_chunk_ids", "partial")):
         for k in (blind_q or {}).get(field, []):
             if k in settled:
@@ -461,6 +461,15 @@ def finalize(question, scope, verdicts, blind_q):
     ignore_rows = sorted((entry(index[k], targets, kind=v["kind"], ignore_from=v["from"], reason=v["reason"])
                           for k, v in ignores.items()), key=lambda a: (a["rcept_no"], a["chunk_no"]))
     return answer_rows, ignore_rows, log
+
+
+def reviewed_verdicts(adjudication, qid):
+    """Adjudicated verdicts of one question; a sample_review correction replaces the verdict on its chunk."""
+    review = adjudication["sample_review"]
+    fixes = {r["chunk_id"]: {**r, "source": "sample_review"} for r in review["sample"] + review["same_cause"]
+             if r["qid"] == qid and r.get("applied")}
+    chunks = adjudication["questions"].get(qid, {}).get("chunks", [])
+    return [v for v in chunks if v["chunk_id"] not in fixes] + list(fixes.values())
 
 
 def label(question, scope):
@@ -582,7 +591,7 @@ def build(args):
                 raise SystemExit(f"잘못된 corp_code {corp}")
             idf, default_idf = scope_idf(conn, corp, len(scope))
             for q in (q for q in questions if q["corp"] == corp):
-                verdicts = adjudication["questions"].get(q["id"], {}).get("chunks", [])
+                verdicts = reviewed_verdicts(adjudication, q["id"])
                 answers, ignores, _ = finalize(q, scope, verdicts, blind_q.get(q["id"]))
                 primary_texts = [a["text"] for a in answers if a["source"] == "primary"]
                 overlap, weighted = lexical_overlap(q["q"], primary_texts, corp, issuers[corp]["corp_name"],
@@ -636,6 +645,7 @@ def build(args):
         "labelling": "parts[].patterns를 모두 포함하는 청크를 corp_code 범위 전체에서 찾아 정답으로 표시"
                      "(user_style 질문은 blind_labels.json의 answer_chunk_ids). 그다음 data/eval/adjudication.json의 "
                      "제3자 판정을 적용(answer 추가, not_answer 제거, ignore_* 는 ignore_chunks로 이동)하고, "
+                     "sample_review의 정정(applied)이 같은 청크의 앞선 판정을 대신하며, "
                      "blind_labels.json의 partial_chunk_ids·superseded_chunk_ids를 ignore_chunks로 보냄. "
                      "rcept_no가 질문의 대상 공시와 같으면 primary, 다르면 repeated.",
         "chunk_id": "rcept_no#chunk_no; sha256은 chunk_text(UTF-8)의 해시",
@@ -644,7 +654,8 @@ def build(args):
             "ignore_chunks": "정답도 오답도 아닌 청크. 평가할 때 검색 결과에서 먼저 빼고 남은 결과로 순위를 다시 매긴다"
                              "(정답 수에도, 오답에도 넣지 않음). kind=superseded: 정정 공시로 바뀌기 전 값을 담은 청크. "
                              "kind=partial: 답과 관련 있으나 청크만으로 질문 대상을 특정할 수 없는 청크. "
-                             "ignore_from: blind_superseded·blind_partial(blind_labels.json) 또는 adjudication(제3자 판정).",
+                             "ignore_from: blind_superseded·blind_partial(blind_labels.json), adjudication(제3자 판정), "
+                             "sample_review(무작위 표본 검사와 같은 원인 정정).",
             "user_style": "true면 기존 질문·청크를 보기 전에 공시 기업명·제목·날짜만 보고 투자자 말투로 쓴 질문(blind_labels.json).",
             "revision": "판정 단계에서 문구를 고친 질문의 원래 문구와 이유.",
         },
@@ -689,6 +700,7 @@ def review_meta(blind, adjudication, items):
         "random_sample": {k: adj["random_sample"][k] for k in
                           ("seed", "size", "draw", "questions", "chunks_checked", "value_present_chunks",
                            "note", "missing_search")},
+        "sample_review": adj["sample_review"],
         "derived_counts": adj["derived"],
         "matched_search": adj["matched_search"],
         "user_style_adjudication": adj["user_style"],

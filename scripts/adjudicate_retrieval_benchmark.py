@@ -32,7 +32,9 @@ import sys
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from scripts import sample_review_retrieval as review
 from scripts.blind_label_eval import BLIND, EVAL, SAMPLE_SEED, SAMPLE_SIZE, compact, conn, load
+from scripts.build_retrieval_benchmark import DELETED
 
 OUT = EVAL / "adjudication.json"
 BASE_COMMIT = "ea0f50e4e2ca54b665f012da0387d2cf37d19431"  # existing labels that blind_labels.json compared
@@ -699,6 +701,21 @@ def build():
             sample_rows.append({"qid": qid, "chunk_id": k, "value_present": bool(m), "report_nm": nm, "rcept_dt": dt,
                                 "quote": m.group(0).strip(" |") if m else None})
 
+    population, drawn = review.draw(blind["comparison"]["per_question"], {d["id"] for d in DELETED})
+    texts = {}
+
+    def text_group(k):  # the first chunk with the same text, so repeated sections can be counted once
+        return texts.setdefault(chunk(k)[2], k)
+
+    reviewed = review.rows(review.SAMPLE, lambda q, k: "answer" if k in L[q]["answer_chunk_ids"] else "ignore",
+                           chunk, quote, text_group)
+    expected = {(q, k) for q in drawn for f in ("answer_chunk_ids", "partial_chunk_ids", "superseded_chunk_ids")
+                for k in L[q][f]}
+    lost = expected ^ {(r["qid"], r["chunk_id"]) for r in reviewed}
+    if lost:
+        raise SystemExit(f"표본 판정이 추출한 청크와 다릅니다 {sorted(lost)}")
+    same_cause = review.rows(review.SAME_CAUSE, lambda q, k: "answer", chunk, quote, text_group)
+
     def tally(side_name):
         c = Counter(x["verdict"] for q in questions.values() for x in q["chunks"] if x["label_side"] == side_name)
         return {v: c.get(v, 0) for v in VERDICTS}
@@ -720,6 +737,7 @@ def build():
                           "note": "청크별 판정을 기록하지 않아 오류율은 측정하지 않았다. value_present_chunks는 정답 값 정규식이 "
                                   "맞은 청크 수일 뿐이다. 정답이 든 부분(긴 청크는 그 앞뒤)을 읽었다. 같은 텍스트가 반복되는 sbl-1·ksoe-5는 서로 다른 "
                                   "텍스트마다 한 번 읽음. 기존·블라인드 라벨이 일치한 청크라는 것을 알고 읽어 독립 검증은 아님."},
+        "sample_review": review.summarize(reviewed, same_cause, population, drawn),
         "derived": derived(L),
         "matched_search": {"method": "질문마다 정답 값의 여러 표기를 정규식으로 만들어 같은 기업 범위 전체의 chunk_text(공백 정규화)를 "
                                      "검색하고, 기존·블라인드 라벨과 이미 판정한 청크를 뺀 후보를 읽음. 대상은 user_style과 무작위 "
@@ -761,6 +779,7 @@ def build():
         "summary": summary,
         "questions": questions,
         "random_sample": sample_rows,
+        "sample_review": {"sample": reviewed, "same_cause": same_cause},
     }
 
 

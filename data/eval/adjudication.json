@@ -165,6 +165,128 @@
    },
    "note": "청크별 판정을 기록하지 않아 오류율은 측정하지 않았다. value_present_chunks는 정답 값 정규식이 맞은 청크 수일 뿐이다. 정답이 든 부분(긴 청크는 그 앞뒤)을 읽었다. 같은 텍스트가 반복되는 sbl-1·ksoe-5는 서로 다른 텍스트마다 한 번 읽음. 기존·블라인드 라벨이 일치한 청크라는 것을 알고 읽어 독립 검증은 아님."
   },
+  "sample_review": {
+   "seed": 20261129,
+   "size": 10,
+   "population": [
+    "dfc-3",
+    "dfc-5",
+    "dwc-4",
+    "ksoe-2",
+    "ksoe-3",
+    "ksoe-5",
+    "lnf-4",
+    "nxd-4",
+    "sbl-1",
+    "sbl-3",
+    "sbl-4",
+    "sol-4"
+   ],
+   "questions": [
+    "dfc-3",
+    "lnf-4",
+    "ksoe-3",
+    "dwc-4",
+    "sol-4",
+    "ksoe-2",
+    "sbl-1",
+    "dfc-5",
+    "sbl-3",
+    "ksoe-5"
+   ],
+   "draw": "random.Random(20261129).sample(sorted(완전 일치이면서 남아 있는 질문 id), 10), scripts/sample_review_retrieval.py draw()",
+   "chunks_judged": 63,
+   "label_counts": {
+    "answer": 63,
+    "ignore": 0
+   },
+   "verdicts": {
+    "answer": 54,
+    "ignore_partial": 9
+   },
+   "wrong_chunks": 9,
+   "error_rate_percent": 14.3,
+   "wrong_chunks_by_cause": {
+    "before_after_unmarked": 7,
+    "target_unnamed": 2
+   },
+   "questions_with_errors": [
+    "ksoe-3",
+    "lnf-4",
+    "sbl-1"
+   ],
+   "distinct_texts": 32,
+   "distinct_texts_with_errors": 6,
+   "per_question": {
+    "dfc-3": {
+     "chunks": 6,
+     "wrong": 0
+    },
+    "lnf-4": {
+     "chunks": 1,
+     "wrong": 1
+    },
+    "ksoe-3": {
+     "chunks": 2,
+     "wrong": 1
+    },
+    "dwc-4": {
+     "chunks": 1,
+     "wrong": 0
+    },
+    "sol-4": {
+     "chunks": 2,
+     "wrong": 0
+    },
+    "ksoe-2": {
+     "chunks": 1,
+     "wrong": 0
+    },
+    "sbl-1": {
+     "chunks": 35,
+     "wrong": 7
+    },
+    "dfc-5": {
+     "chunks": 1,
+     "wrong": 0
+    },
+    "sbl-3": {
+     "chunks": 2,
+     "wrong": 0
+    },
+    "ksoe-5": {
+     "chunks": 12,
+     "wrong": 0
+    }
+   },
+   "same_cause": {
+    "found": 14,
+    "by_cause": {
+     "before_after_unmarked": 6,
+     "target_unnamed": 8
+    },
+    "per_question": {
+     "ksi-3": 2,
+     "sbl-5": 4,
+     "ksi-4": 5,
+     "nxd-5": 1,
+     "hmx-6": 1,
+     "wjb-3": 1
+    }
+   },
+   "labels_fixed": 21,
+   "labels_pending": 2,
+   "pending": {
+    "lnf-4": "정답 청크가 하나뿐이라 ignore로 옮기면 정답이 없어진다. 질문 문구 수정 또는 삭제 결정이 필요하다.",
+    "wjb-3": "정답 청크가 하나뿐이라 ignore로 옮기면 정답이 없어진다. 질문 문구 수정 또는 삭제 결정이 필요하다."
+   },
+   "causes": {
+    "before_after_unmarked": "같은 공시 안에 정정 전·후(또는 당분기·전분기) 표가 같은 모양으로 있는데, 어느 쪽인지 알려 주는 머리글이 다른 청크로 잘려 이 청크에는 없다.",
+    "target_unnamed": "질문이 지정한 상대방·자회사·증자·보고자가 이 청크에 없고, 같은 틀로 쓴 다른 대상의 청크가 범위 안에 있다."
+   },
+   "judge": "Claude Opus 5.5, 라벨·판정 작업에 참여하지 않은 세션(같은 모델 계열)",
+   "note": "오류율은 표본 청크 단위. 모집단이 작아 이전 값 확인 표본과 겹치는 질문이 있다. 표본 문항에 ignore 청크가 없어 ignore 라벨의 오류율은 측정하지 못했다. 정답으로 표시되지 않은 청크(누락)는 이 검사 대상이 아니다. 판정 때 현재 라벨이 '정답'이라는 것을 알고 있었다. 같은 원인 검사는 숫자를 가린 글이 같은 청크 짝에 한정되고, 그 밖에는 공급계약·실적·전환 조건 질문 일부의 정답 청크만 읽었다."
+  },
   "derived": {
    "sbl2_regex_candidates": 147,
    "ksi1_payment_corrections": 7,
@@ -6551,5 +6673,996 @@
    "rcept_dt": "2026-11-24",
    "quote": "자산총액비중 : 12.66%"
   }
- ]
+ ],
+ "sample_review": {
+  "sample": [
+   {
+    "qid": "dfc-3",
+    "chunk_id": "20261013000355#10",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "전환사채 공시의 '전환에 따라 발행할 주식' 칸에 주식수와 총수 대비 비율이 있다.",
+    "report_nm": "주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-10-13",
+    "quote": "주식수 | 6,864,360 | 9. 전환에 관한 사항 | 전환에 따라발행할 주식 | 주식총수 대비비율(%) | 7.74",
+    "text_group": "20261013000355#10"
+   },
+   {
+    "qid": "dfc-3",
+    "chunk_id": "20261111000269#28",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "전환사채 공시의 '전환에 따라 발행할 주식' 칸에 주식수와 총수 대비 비율이 있다.",
+    "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-11-11",
+    "quote": "주식수 | 6,864,360 | 9. 전환에 관한 사항 | 전환에 따라발행할 주식 | 주식총수 대비비율(%) | 7.74",
+    "text_group": "20261111000269#28"
+   },
+   {
+    "qid": "dfc-3",
+    "chunk_id": "20261013000355#26",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "범위 안 전환사채는 이 한 건이고, 전환에 따라 발행할 주식수가 적혀 있다.",
+    "report_nm": "주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-10-13",
+    "quote": "금번 발행한 전환에 따라 발행할 주식수 6,864,360주",
+    "text_group": "20261013000355#26"
+   },
+   {
+    "qid": "dfc-3",
+    "chunk_id": "20261111000269#44",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "범위 안 전환사채는 이 한 건이고, 전환에 따라 발행할 주식수가 적혀 있다.",
+    "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-11-11",
+    "quote": "금번 발행한 전환에 따라 발행할 주식수 6,864,360주",
+    "text_group": "20261111000269#44"
+   },
+   {
+    "qid": "dfc-3",
+    "chunk_id": "20261013000355#35",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "3,000억원 신규 발행분의 전환가능주식수.",
+    "report_nm": "주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-10-13",
+    "quote": "신규 발행 사채권 | 300,000,000,000 | 43,704 | (B) | 6,864,360",
+    "text_group": "20261013000355#35"
+   },
+   {
+    "qid": "dfc-3",
+    "chunk_id": "20261111000269#57",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "3,000억원 신규 발행분의 전환가능주식수.",
+    "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-11-11",
+    "quote": "신규 발행 사채권 | 300,000,000,000 | 43,704 | (B) | 6,864,360",
+    "text_group": "20261013000355#35"
+   },
+   {
+    "qid": "lnf-4",
+    "chunk_id": "20260917800658#2",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "달러 금액은 있으나 상대방 SK온이 없다. LG에너지솔루션 계약 공시(11/3)에 같은 문장의 청크가 있다.",
+    "report_nm": "단일판매ㆍ공급계약체결",
+    "rcept_dt": "2026-09-17",
+    "quote": "총 3년간 LFP 양극재 공급에 대한 USD 118,200,000 규모의 계약",
+    "text_group": "20260917800658#2",
+    "cause": "target_unnamed",
+    "twin": {
+     "chunk_id": "20261103800128#2",
+     "quote": "총 4년간 LFP 양극재 공급에 대한 USD 774,000,000 규모의 계약"
+    },
+    "applied": false
+   },
+   {
+    "qid": "ksoe-3",
+    "chunk_id": "20261020800226#2",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "HMM 컨테이너선 6척 금액과 자회사명 현대삼호(질문의 절반).",
+    "report_nm": "단일판매ㆍ공급계약체결(자회사의 주요경영사항)",
+    "rcept_dt": "2026-10-20",
+    "quote": "컨테이너선 6척 | 2. 계약내역 | 계약금액(원) | 1,439,700,000,000",
+    "text_group": "20261020800226#2"
+   },
+   {
+    "qid": "ksoe-3",
+    "chunk_id": "20261020800229#2",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "HMM 2척 금액은 있으나 자회사명(현대중공업)이 없다. 자회사명은 앞 청크(#1)에만 있어 '현대중공업에 맡긴' 쪽인지 알 수 없다.",
+    "report_nm": "단일판매ㆍ공급계약체결(자회사의 주요경영사항)",
+    "rcept_dt": "2026-10-20",
+    "quote": "컨테이너선 2척 | 2. 계약내역 | 계약금액(원) | 479,900,000,000",
+    "text_group": "20261020800229#2",
+    "cause": "target_unnamed",
+    "twin": {
+     "chunk_id": "20261020800226#2",
+     "quote": "컨테이너선 6척 | 2. 계약내역 | 계약금액(원) | 1,439,700,000,000"
+    },
+    "applied": true
+   },
+   {
+    "qid": "dwc-4",
+    "chunk_id": "20261027800048#2",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "2026.3Q 실적표의 신규수주(누적).",
+    "report_nm": "연결재무제표기준영업(잠정)실적(공정공시)",
+    "rcept_dt": "2026-10-27",
+    "quote": "신규수주(누적) | 124,782",
+    "text_group": "20261027800048#2"
+   },
+   {
+    "qid": "sol-4",
+    "chunk_id": "20261102800404#2",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "3Q'26 영업이익 당해실적.",
+    "report_nm": "연결재무제표기준영업(잠정)실적(공정공시)",
+    "rcept_dt": "2026-11-02",
+    "quote": "영업이익 | 당해실적 | 1,406,653",
+    "text_group": "20261102800404#2"
+   },
+   {
+    "qid": "sol-4",
+    "chunk_id": "20261116000262#104",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "제52기 3분기 3개월 영업이익.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-16",
+    "quote": "영업이익(손실) | 1,406,653",
+    "text_group": "20261116000262#104"
+   },
+   {
+    "qid": "ksoe-2",
+    "chunk_id": "20261028800202#3",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "자회사명은 없으나 범위 안 자회사 잠정실적 공시는 현대삼호 것뿐이고, '26.3Q 분기 실적은 이 공시 하나다.",
+    "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+    "rcept_dt": "2026-10-28",
+    "quote": "영업이익 | 당해실적 | 4,790",
+    "text_group": "20261028800202#3"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260828000001#6",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "8/28 최초 결정 공시의 예정발행가.",
+    "report_nm": "주요사항보고서(유상증자결정)",
+    "rcept_dt": "2026-08-28",
+    "quote": "예정발행가 | 보통주식 (원) | 1,322,000",
+    "text_group": "20260828000001#6"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260828001676#23",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "1차 발행가 확정(10/1) 전에 낸 공시이고 공시 안의 모집가액이 이 값 하나라 접수일로 처음 값임을 알 수 있다.",
+    "report_nm": "증권신고서(지분증권)",
+    "rcept_dt": "2026-08-28",
+    "quote": "보통주 | 2,270,000 | 2,500 | 1,322,000",
+    "text_group": "20260828001676#23"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260911000480#187",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "1차 발행가 확정(10/1) 전에 낸 공시이고 공시 안의 모집가액이 이 값 하나라 접수일로 처음 값임을 알 수 있다.",
+    "report_nm": "[기재정정]증권신고서(지분증권)",
+    "rcept_dt": "2026-09-11",
+    "quote": "보통주 | 2,270,000 | 2,500 | 1,322,000",
+    "text_group": "20260828001676#23"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260914000001#22",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "1차 발행가 확정(10/1) 전에 낸 공시이고 공시 안의 모집가액이 이 값 하나라 접수일로 처음 값임을 알 수 있다.",
+    "report_nm": "투자설명서",
+    "rcept_dt": "2026-09-14",
+    "quote": "보통주 | 2,270,000 | 2,500 | 1,322,000",
+    "text_group": "20260828001676#23"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260828001676#36",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "1차 발행가 확정(10/1) 전에 낸 공시이고 공시 안의 모집가액이 이 값 하나라 접수일로 처음 값임을 알 수 있다.",
+    "report_nm": "증권신고서(지분증권)",
+    "rcept_dt": "2026-08-28",
+    "quote": "기명식 보통주 | 2,270,000 | 2,500 | 1,322,000",
+    "text_group": "20260828001676#36"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260911000480#200",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "1차 발행가 확정(10/1) 전에 낸 공시이고 공시 안의 모집가액이 이 값 하나라 접수일로 처음 값임을 알 수 있다.",
+    "report_nm": "[기재정정]증권신고서(지분증권)",
+    "rcept_dt": "2026-09-11",
+    "quote": "기명식 보통주 | 2,270,000 | 2,500 | 1,322,000",
+    "text_group": "20260828001676#36"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260914000001#35",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "1차 발행가 확정(10/1) 전에 낸 공시이고 공시 안의 모집가액이 이 값 하나라 접수일로 처음 값임을 알 수 있다.",
+    "report_nm": "투자설명서",
+    "rcept_dt": "2026-09-14",
+    "quote": "기명식 보통주 | 2,270,000 | 2,500 | 1,322,000",
+    "text_group": "20260828001676#36"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260828001676#39",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "모집예정가액 산식.",
+    "report_nm": "증권신고서(지분증권)",
+    "rcept_dt": "2026-08-28",
+    "quote": "모집예정가액 (1,322,000원)",
+    "text_group": "20260828001676#39"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260911000480#203",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "모집예정가액 산식.",
+    "report_nm": "[기재정정]증권신고서(지분증권)",
+    "rcept_dt": "2026-09-11",
+    "quote": "모집예정가액 (1,322,000원)",
+    "text_group": "20260828001676#39"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260914000001#38",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "모집예정가액 산식.",
+    "report_nm": "투자설명서",
+    "rcept_dt": "2026-09-14",
+    "quote": "모집예정가액 (1,322,000원)",
+    "text_group": "20260828001676#39"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260828001676#42",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "예정발행가액 산정표.",
+    "report_nm": "증권신고서(지분증권)",
+    "rcept_dt": "2026-08-28",
+    "quote": "예정발행가액 | 1,322,000",
+    "text_group": "20260828001676#42"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260911000480#206",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "예정발행가액 산정표.",
+    "report_nm": "[기재정정]증권신고서(지분증권)",
+    "rcept_dt": "2026-09-11",
+    "quote": "예정발행가액 | 1,322,000",
+    "text_group": "20260828001676#42"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260914000001#41",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "예정발행가액 산정표.",
+    "report_nm": "투자설명서",
+    "rcept_dt": "2026-09-14",
+    "quote": "예정발행가액 | 1,322,000",
+    "text_group": "20260828001676#42"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260828001676#63",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "1차 발행가 확정(10/1) 전 공시의 예정가액.",
+    "report_nm": "증권신고서(지분증권)",
+    "rcept_dt": "2026-08-28",
+    "quote": "주당 모집가액 또는 매출가액 | 예정가액 | 1,322,000",
+    "text_group": "20260828001676#63"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260911000480#227",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "1차 발행가 확정(10/1) 전 공시의 예정가액.",
+    "report_nm": "[기재정정]증권신고서(지분증권)",
+    "rcept_dt": "2026-09-11",
+    "quote": "주당 모집가액 또는 매출가액 | 예정가액 | 1,322,000",
+    "text_group": "20260828001676#63"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260914000001#62",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "1차 발행가 확정(10/1) 전 공시의 예정가액.",
+    "report_nm": "투자설명서",
+    "rcept_dt": "2026-09-14",
+    "quote": "주당 모집가액 또는 매출가액 | 예정가액 | 1,322,000",
+    "text_group": "20260828001676#63"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260828001676#647",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "예정발행가액 칸.",
+    "report_nm": "증권신고서(지분증권)",
+    "rcept_dt": "2026-08-28",
+    "quote": "예정발행가액 | 1,322,000원",
+    "text_group": "20260828001676#647"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260911000480#817",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "예정발행가액 칸.",
+    "report_nm": "[기재정정]증권신고서(지분증권)",
+    "rcept_dt": "2026-09-11",
+    "quote": "예정발행가액 | 1,322,000원",
+    "text_group": "20260828001676#647"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260914000001#652",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "예정발행가액 칸.",
+    "report_nm": "투자설명서",
+    "rcept_dt": "2026-09-14",
+    "quote": "예정발행가액 | 1,322,000원",
+    "text_group": "20260828001676#647"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20260914000001#1",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "투자설명서 표지의 예정 모집가액.",
+    "report_nm": "투자설명서",
+    "rcept_dt": "2026-09-14",
+    "quote": "모집가액 : | 1,322,000원 (예정)",
+    "text_group": "20260914000001#1"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20261001000477#38",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "산식 이름이 '모집예정가액'이라 같은 공시의 '1차 발행가액' 산식과 구별된다.",
+    "report_nm": "[발행조건확정]증권신고서(지분증권)",
+    "rcept_dt": "2026-10-01",
+    "quote": "모집예정가액 (1,322,000원)",
+    "text_group": "20260828001676#39"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20261001000485#39",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "산식 이름이 '모집예정가액'이라 같은 공시의 '1차 발행가액' 산식과 구별된다.",
+    "report_nm": "[기재정정]투자설명서",
+    "rcept_dt": "2026-10-01",
+    "quote": "모집예정가액 (1,322,000원)",
+    "text_group": "20260828001676#39"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20261001000477#41",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "칸 이름이 '예정발행가액'이라 같은 공시의 '1차 발행가액' 칸과 구별된다.",
+    "report_nm": "[발행조건확정]증권신고서(지분증권)",
+    "rcept_dt": "2026-10-01",
+    "quote": "예정발행가액 | 1,322,000",
+    "text_group": "20260828001676#42"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20261001000485#42",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "칸 이름이 '예정발행가액'이라 같은 공시의 '1차 발행가액' 칸과 구별된다.",
+    "report_nm": "[기재정정]투자설명서",
+    "rcept_dt": "2026-10-01",
+    "quote": "예정발행가액 | 1,322,000",
+    "text_group": "20260828001676#42"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20261001000477#69",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "칸 이름이 '예정발행가액'이고 기산일이 8/27이라 같은 공시의 '1차 발행가액' 표와 구별된다.",
+    "report_nm": "[발행조건확정]증권신고서(지분증권)",
+    "rcept_dt": "2026-10-01",
+    "quote": "예정발행가액 | 1,322,000원",
+    "text_group": "20260828001676#647"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20261001000485#70",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "칸 이름이 '예정발행가액'이고 기산일이 8/27이라 같은 공시의 '1차 발행가액' 표와 구별된다.",
+    "report_nm": "[기재정정]투자설명서",
+    "rcept_dt": "2026-10-01",
+    "quote": "예정발행가액 | 1,322,000원",
+    "text_group": "20260828001676#647"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20261001000485#7",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "정정표에 정정 전 1,322,000원(예정)과 정정 후 1,174,000원이 함께 있다.",
+    "report_nm": "[기재정정]투자설명서",
+    "rcept_dt": "2026-10-01",
+    "quote": "모집가액 : 1,322,000원 (예정)",
+    "text_group": "20261001000485#7"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20261116001659#1800",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "유상증자 경과에 예정발행가액과 이후 1차·확정 발행가액이 함께 있다.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-16",
+    "quote": "예정발행가액: 1,322,000원",
+    "text_group": "20261116001659#1800"
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20261001000449#8",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "정정 전 표지만 정정 전이라는 표시가 없다. 바로 다음 청크가 같은 표·같은 '예정발행가' 칸에 1,174,000원이다.",
+    "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+    "rcept_dt": "2026-10-01",
+    "quote": "예정발행가 | 보통주식 (원) | 1,322,000",
+    "text_group": "20261001000449#8",
+    "cause": "before_after_unmarked",
+    "twin": {
+     "chunk_id": "20261001000449#9",
+     "quote": "예정발행가 | 보통주식 (원) | 1,174,000"
+    },
+    "applied": true
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20261001000477#9",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "10/1 정정 공시의 정정 전 표인데 그 표시가 없다. 같은 공시에 같은 표가 1,174,000원으로 또 있어 처음 예정가인지 알 수 없다.",
+    "report_nm": "[발행조건확정]증권신고서(지분증권)",
+    "rcept_dt": "2026-10-01",
+    "quote": "보통주 | 2,270,000 | 2,500 | 1,322,000",
+    "text_group": "20260828001676#23",
+    "cause": "before_after_unmarked",
+    "twin": {
+     "chunk_id": "20261001000477#22",
+     "quote": "보통주 | 2,270,000 | 2,500 | 1,174,000"
+    },
+    "applied": true
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20261001000477#35",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "10/1 정정 공시의 정정 전 표인데 그 표시가 없다. 같은 공시에 같은 표가 1,174,000원으로 또 있어 처음 예정가인지 알 수 없다.",
+    "report_nm": "[발행조건확정]증권신고서(지분증권)",
+    "rcept_dt": "2026-10-01",
+    "quote": "기명식 보통주 | 2,270,000 | 2,500 | 1,322,000",
+    "text_group": "20260828001676#36",
+    "cause": "before_after_unmarked",
+    "twin": {
+     "chunk_id": "20261001000477#44",
+     "quote": "기명식 보통주 | 2,270,000 | 2,500 | 1,174,000"
+    },
+    "applied": true
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20261001000477#53",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "10/1 정정 공시의 정정 전 표인데 그 표시가 없다. 같은 공시에 같은 표가 1,174,000원으로 또 있어 처음 예정가인지 알 수 없다.",
+    "report_nm": "[발행조건확정]증권신고서(지분증권)",
+    "rcept_dt": "2026-10-01",
+    "quote": "주당 모집가액 또는 매출가액 | 예정가액 | 1,322,000",
+    "text_group": "20260828001676#63",
+    "cause": "before_after_unmarked",
+    "twin": {
+     "chunk_id": "20261001000477#59",
+     "quote": "주당 모집가액 또는 매출가액 | 예정가액 | 1,174,000"
+    },
+    "applied": true
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20261001000485#10",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "10/1 정정 공시의 정정 전 표인데 그 표시가 없다. 같은 공시에 같은 표가 1,174,000원으로 또 있어 처음 예정가인지 알 수 없다.",
+    "report_nm": "[기재정정]투자설명서",
+    "rcept_dt": "2026-10-01",
+    "quote": "보통주 | 2,270,000 | 2,500 | 1,322,000",
+    "text_group": "20260828001676#23",
+    "cause": "before_after_unmarked",
+    "twin": {
+     "chunk_id": "20261001000485#23",
+     "quote": "보통주 | 2,270,000 | 2,500 | 1,174,000"
+    },
+    "applied": true
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20261001000485#36",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "10/1 정정 공시의 정정 전 표인데 그 표시가 없다. 같은 공시에 같은 표가 1,174,000원으로 또 있어 처음 예정가인지 알 수 없다.",
+    "report_nm": "[기재정정]투자설명서",
+    "rcept_dt": "2026-10-01",
+    "quote": "기명식 보통주 | 2,270,000 | 2,500 | 1,322,000",
+    "text_group": "20260828001676#36",
+    "cause": "before_after_unmarked",
+    "twin": {
+     "chunk_id": "20261001000485#45",
+     "quote": "기명식 보통주 | 2,270,000 | 2,500 | 1,174,000"
+    },
+    "applied": true
+   },
+   {
+    "qid": "sbl-1",
+    "chunk_id": "20261001000485#54",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "10/1 정정 공시의 정정 전 표인데 그 표시가 없다. 같은 공시에 같은 표가 1,174,000원으로 또 있어 처음 예정가인지 알 수 없다.",
+    "report_nm": "[기재정정]투자설명서",
+    "rcept_dt": "2026-10-01",
+    "quote": "주당 모집가액 또는 매출가액 | 예정가액 | 1,322,000",
+    "text_group": "20260828001676#63",
+    "cause": "before_after_unmarked",
+    "twin": {
+     "chunk_id": "20261001000485#60",
+     "quote": "주당 모집가액 또는 매출가액 | 예정가액 | 1,174,000"
+    },
+    "applied": true
+   },
+   {
+    "qid": "dfc-5",
+    "chunk_id": "20261127800155#1",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "내포그린에너지 LTSA의 계약기간 종료일.",
+    "report_nm": "단일판매ㆍ공급계약체결",
+    "rcept_dt": "2026-11-27",
+    "quote": "종료일 | 2036-11-30",
+    "text_group": "20261127800155#1"
+   },
+   {
+    "qid": "sbl-3",
+    "chunk_id": "20260910800388#1",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "9월 계약금액(비교 질문의 절반).",
+    "report_nm": "단일판매ㆍ공급계약체결",
+    "rcept_dt": "2026-09-10",
+    "quote": "계약금액(원) | 350,773,297,800",
+    "text_group": "20260910800388#1"
+   },
+   {
+    "qid": "sbl-3",
+    "chunk_id": "20261103800043#1",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "11월 계약금액(비교 질문의 절반).",
+    "report_nm": "단일판매ㆍ공급계약체결",
+    "rcept_dt": "2026-11-03",
+    "quote": "계약금액(원) | 434,322,560,000",
+    "text_group": "20261103800043#1"
+   },
+   {
+    "qid": "ksoe-5",
+    "chunk_id": "20261020800226#2",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "자회사명 현대삼호와 자산총액비중이 함께 있다.",
+    "report_nm": "단일판매ㆍ공급계약체결(자회사의 주요경영사항)",
+    "rcept_dt": "2026-10-20",
+    "quote": "자회사명 : 에이치디현대삼호(주) - 자산총액비중 : 12.66%",
+    "text_group": "20261020800226#2"
+   },
+   {
+    "qid": "ksoe-5",
+    "chunk_id": "20261028800202#5",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "자회사명 현대삼호와 자산총액비중이 함께 있다.",
+    "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+    "rcept_dt": "2026-10-28",
+    "quote": "자회사명 : 에이치디현대삼호(주) - 자산총액비중 : 12.66%",
+    "text_group": "20261028800202#5"
+   },
+   {
+    "qid": "ksoe-5",
+    "chunk_id": "20261028800202#6",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "자회사명 현대삼호와 자산총액비중이 함께 있다.",
+    "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+    "rcept_dt": "2026-10-28",
+    "quote": "자회사명 : 에이치디현대삼호(주) - 자산총액비중 : 12.66%",
+    "text_group": "20261028800202#6"
+   },
+   {
+    "qid": "ksoe-5",
+    "chunk_id": "20260827800388#5",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "자회사명 현대삼호와 자산총액비중이 함께 있다.",
+    "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+    "rcept_dt": "2026-08-27",
+    "quote": "자회사명 : 에이치디현대삼호(주) - 자산총액비중 : 12.66%",
+    "text_group": "20260827800388#5"
+   },
+   {
+    "qid": "ksoe-5",
+    "chunk_id": "20260827800388#6",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "자회사명 현대삼호와 자산총액비중이 함께 있다.",
+    "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+    "rcept_dt": "2026-08-27",
+    "quote": "자회사명 : 에이치디현대삼호(주) - 자산총액비중 : 12.66%",
+    "text_group": "20260827800388#6"
+   },
+   {
+    "qid": "ksoe-5",
+    "chunk_id": "20260914800395#5",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "자회사명 현대삼호와 자산총액비중이 함께 있다.",
+    "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+    "rcept_dt": "2026-09-14",
+    "quote": "자회사명 : 에이치디현대삼호(주) - 자산총액비중 : 12.66%",
+    "text_group": "20260827800388#5"
+   },
+   {
+    "qid": "ksoe-5",
+    "chunk_id": "20260914800395#6",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "자회사명 현대삼호와 자산총액비중이 함께 있다.",
+    "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+    "rcept_dt": "2026-09-14",
+    "quote": "자회사명 : 에이치디현대삼호(주) - 자산총액비중 : 12.66%",
+    "text_group": "20260827800388#6"
+   },
+   {
+    "qid": "ksoe-5",
+    "chunk_id": "20261019800441#5",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "자회사명 현대삼호와 자산총액비중이 함께 있다.",
+    "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+    "rcept_dt": "2026-10-19",
+    "quote": "자회사명 : 에이치디현대삼호(주) - 자산총액비중 : 12.66%",
+    "text_group": "20260827800388#5"
+   },
+   {
+    "qid": "ksoe-5",
+    "chunk_id": "20261019800441#6",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "자회사명 현대삼호와 자산총액비중이 함께 있다.",
+    "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+    "rcept_dt": "2026-10-19",
+    "quote": "자회사명 : 에이치디현대삼호(주) - 자산총액비중 : 12.66%",
+    "text_group": "20260827800388#6"
+   },
+   {
+    "qid": "ksoe-5",
+    "chunk_id": "20261123800187#2",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "자회사명 현대삼호와 자산총액비중이 함께 있다.",
+    "report_nm": "단일판매ㆍ공급계약체결(자회사의 주요경영사항)",
+    "rcept_dt": "2026-11-23",
+    "quote": "자회사명 : 에이치디현대삼호(주) - 자산총액비중 : 12.66%",
+    "text_group": "20261123800187#2"
+   },
+   {
+    "qid": "ksoe-5",
+    "chunk_id": "20261124800666#5",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "자회사명 현대삼호와 자산총액비중이 함께 있다.",
+    "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+    "rcept_dt": "2026-11-24",
+    "quote": "자회사명 : 에이치디현대삼호(주) - 자산총액비중 : 12.66%",
+    "text_group": "20260827800388#5"
+   },
+   {
+    "qid": "ksoe-5",
+    "chunk_id": "20261124800666#6",
+    "label": "answer",
+    "verdict": "answer",
+    "reason": "자회사명 현대삼호와 자산총액비중이 함께 있다.",
+    "report_nm": "영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+    "rcept_dt": "2026-11-24",
+    "quote": "자회사명 : 에이치디현대삼호(주) - 자산총액비중 : 12.66%",
+    "text_group": "20260827800388#6"
+   }
+  ],
+  "same_cause": [
+   {
+    "qid": "ksi-3",
+    "chunk_id": "20260930000448#32",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "정정 후 표인데 그 표시가 없다. 같은 공시에 같은 표가 정정 전 값 1,440원으로 또 있다.",
+    "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-09-30",
+    "quote": "신규 발행 사채권 | 7,000,000,000 | 1,623",
+    "text_group": "20260930000448#32",
+    "cause": "before_after_unmarked",
+    "twin": {
+     "chunk_id": "20260930000448#29",
+     "quote": "신규 발행 사채권 | 7,000,000,000 | 1,440"
+    },
+    "applied": true
+   },
+   {
+    "qid": "ksi-3",
+    "chunk_id": "20260930000448#71",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "정정 후 표인데 그 표시가 없다. 같은 공시에 같은 표가 정정 전 값 1,440원으로 또 있다.",
+    "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+    "rcept_dt": "2026-09-30",
+    "quote": "신규 발행 사채권 | 7,000,000,000 | 1,623",
+    "text_group": "20260930000448#32",
+    "cause": "before_after_unmarked",
+    "twin": {
+     "chunk_id": "20260930000448#29",
+     "quote": "신규 발행 사채권 | 7,000,000,000 | 1,440"
+    },
+    "applied": true
+   },
+   {
+    "qid": "sbl-5",
+    "chunk_id": "20261116001659#143",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "당분기라는 표시가 앞 청크에만 있다. 같은 보고서에 같은 표가 전분기 값으로 또 있어 어느 해 3개월인지 알 수 없다.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-16",
+    "quote": "지역 합계 | 1,490,325,390,188",
+    "text_group": "20261116001659#143",
+    "cause": "before_after_unmarked",
+    "twin": {
+     "chunk_id": "20261116001659#146",
+     "quote": "지역 합계 | 1,257,483,432,534"
+    },
+    "applied": true
+   },
+   {
+    "qid": "sbl-5",
+    "chunk_id": "20261116001659#941",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "당분기라는 표시가 앞 청크에만 있다. 같은 보고서에 같은 표가 전분기 값으로 또 있어 어느 해 3개월인지 알 수 없다.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-16",
+    "quote": "지역 합계 | 1,490,325,390,188",
+    "text_group": "20261116001659#143",
+    "cause": "before_after_unmarked",
+    "twin": {
+     "chunk_id": "20261116001659#944",
+     "quote": "지역 합계 | 1,257,483,432,534"
+    },
+    "applied": true
+   },
+   {
+    "qid": "sbl-5",
+    "chunk_id": "20261116001659#550",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "당분기라는 표시가 앞 청크에만 있다. 같은 보고서에 같은 표가 전분기 값으로 또 있어 어느 해 3개월인지 알 수 없다.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-16",
+    "quote": "제품과 용역 합계 | 1,490,325,390,188",
+    "text_group": "20261116001659#550",
+    "cause": "before_after_unmarked",
+    "twin": {
+     "chunk_id": "20261116001659#553",
+     "quote": "제품과 용역 합계 | 1,257,483,432,534"
+    },
+    "applied": true
+   },
+   {
+    "qid": "sbl-5",
+    "chunk_id": "20261116001659#1325",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "당분기라는 표시가 앞 청크에만 있다. 같은 보고서에 같은 표가 전분기 값으로 또 있어 어느 해 3개월인지 알 수 없다.",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_dt": "2026-11-16",
+    "quote": "제품과 용역 합계 | 1,490,325,390,188",
+    "text_group": "20261116001659#1325",
+    "cause": "before_after_unmarked",
+    "twin": {
+     "chunk_id": "20261116001659#1328",
+     "quote": "제품과 용역 합계 | 1,257,483,432,534"
+    },
+    "applied": true
+   },
+   {
+    "qid": "ksi-4",
+    "chunk_id": "20261023000388#9",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "정정 공시인데 최초 결정일(10/15)이 없다. 10/2에 공시한 다른 증자의 정정 공시에 같은 표가 있어 어느 증자인지 알 수 없다.",
+    "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+    "rcept_dt": "2026-10-23",
+    "quote": "보통주식 (주) | 4,170,141",
+    "text_group": "20261023000388#9",
+    "cause": "target_unnamed",
+    "twin": {
+     "chunk_id": "20261030000683#15",
+     "quote": "보통주식 (주) | 3,117,692"
+    },
+    "applied": true
+   },
+   {
+    "qid": "ksi-4",
+    "chunk_id": "20261102000212#9",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "정정 공시인데 최초 결정일(10/15)이 없다. 10/2에 공시한 다른 증자의 정정 공시에 같은 표가 있어 어느 증자인지 알 수 없다.",
+    "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+    "rcept_dt": "2026-11-02",
+    "quote": "보통주식 (주) | 4,170,141",
+    "text_group": "20261023000388#9",
+    "cause": "target_unnamed",
+    "twin": {
+     "chunk_id": "20261030000683#15",
+     "quote": "보통주식 (주) | 3,117,692"
+    },
+    "applied": true
+   },
+   {
+    "qid": "ksi-4",
+    "chunk_id": "20261110000317#9",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "정정 공시인데 최초 결정일(10/15)이 없다. 10/2에 공시한 다른 증자의 정정 공시에 같은 표가 있어 어느 증자인지 알 수 없다.",
+    "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+    "rcept_dt": "2026-11-10",
+    "quote": "보통주식 (주) | 4,170,141",
+    "text_group": "20261023000388#9",
+    "cause": "target_unnamed",
+    "twin": {
+     "chunk_id": "20261030000683#15",
+     "quote": "보통주식 (주) | 3,117,692"
+    },
+    "applied": true
+   },
+   {
+    "qid": "ksi-4",
+    "chunk_id": "20261118000231#9",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "정정 공시인데 최초 결정일(10/15)이 없다. 10/2에 공시한 다른 증자의 정정 공시에 같은 표가 있어 어느 증자인지 알 수 없다.",
+    "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+    "rcept_dt": "2026-11-18",
+    "quote": "보통주식 (주) | 4,170,141",
+    "text_group": "20261023000388#9",
+    "cause": "target_unnamed",
+    "twin": {
+     "chunk_id": "20261030000683#15",
+     "quote": "보통주식 (주) | 3,117,692"
+    },
+    "applied": true
+   },
+   {
+    "qid": "ksi-4",
+    "chunk_id": "20261126000859#9",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "정정 공시인데 최초 결정일(10/15)이 없다. 10/2에 공시한 다른 증자의 정정 공시에 같은 표가 있어 어느 증자인지 알 수 없다.",
+    "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+    "rcept_dt": "2026-11-26",
+    "quote": "보통주식 (주) | 4,170,141",
+    "text_group": "20261023000388#9",
+    "cause": "target_unnamed",
+    "twin": {
+     "chunk_id": "20261030000683#15",
+     "quote": "보통주식 (주) | 3,117,692"
+    },
+    "applied": true
+   },
+   {
+    "qid": "nxd-5",
+    "chunk_id": "20260824000324#10",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "1년 예탁 문구만 있고 시원이노텍·9/15·주식 수가 없다. 다른 증자 공시(9/9)에 같은 문장이 있다.",
+    "report_nm": "주요사항보고서(유상증자결정)",
+    "rcept_dt": "2026-08-24",
+    "quote": "그 예탁일부터 1년간",
+    "text_group": "20260824000324#10",
+    "cause": "target_unnamed",
+    "twin": {
+     "chunk_id": "20260909000002#10",
+     "quote": "그 예탁일부터 1년간"
+    },
+    "applied": true
+   },
+   {
+    "qid": "hmx-6",
+    "chunk_id": "20261105000443#28",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "비율 25.77만 있고 누구의 보유분인지 없다. 이전 보고서에 같은 표가 15.17로 있다.",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_dt": "2026-11-05",
+    "quote": "7,524,831 | - | 25.77",
+    "text_group": "20261105000443#28",
+    "cause": "target_unnamed",
+    "twin": {
+     "chunk_id": "20261028000476#73",
+     "quote": "6,584,982 | - | 15.17"
+    },
+    "applied": true
+   },
+   {
+    "qid": "wjb-3",
+    "chunk_id": "20261117000256#6",
+    "label": "answer",
+    "verdict": "ignore_partial",
+    "reason": "납입일은 있으나 60만 주라는 표시가 없다. 같은 날 낸 220만 주 증자 공시에 같은 표가 다른 납입일로 있다.",
+    "report_nm": "주요사항보고서(유상증자결정)",
+    "rcept_dt": "2026-11-17",
+    "quote": "납입일 | 2027년 01월 29일",
+    "text_group": "20261117000256#6",
+    "cause": "target_unnamed",
+    "twin": {
+     "chunk_id": "20261117000231#6",
+     "quote": "납입일 | 2026년 11월 25일"
+    },
+    "applied": false
+   }
+  ]
+ }
 }
