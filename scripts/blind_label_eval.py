@@ -15,7 +15,7 @@ Usage (Windows; Linux/macOS: ./.venv/bin/python):
       print the union with the stored vector/keyword candidates.
   .venv\\Scripts\\python.exe scripts\\blind_label_eval.py compare --check
       Compare blind answer_chunk_ids with retrieval_benchmark.json answer_chunks (as of
-      blind_labels.json metadata.git_commit, read with git show) and check the result equals
+      blind_labels.json metadata.git_commit, data/eval/snapshots) and check the result equals
       blind_labels.json "comparison". --write stores it instead.
   .venv\\Scripts\\python.exe scripts\\blind_label_eval.py adjudication --check
       Rebuild data/eval/adjudication_input.md from blind_labels.json and check it is
@@ -200,11 +200,7 @@ def base_benchmark(data):
 
     The file was rebuilt after adjudication, so the comparison is checked against that snapshot.
     """
-    import subprocess
-
-    out = subprocess.run(["git", "show", f"{data['metadata']['git_commit']}:data/eval/retrieval_benchmark.json"],
-                         cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True).stdout
-    return json.loads(out)
+    return load(EVAL / "snapshots" / f"retrieval_benchmark_{data['metadata']['git_commit'][:7]}.json")
 
 
 def cmd_compare(args):

@@ -26,14 +26,13 @@ import json
 from pathlib import Path
 import random
 import re
-import subprocess
 import sys
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts import sample_review_retrieval as review
-from scripts.blind_label_eval import BLIND, EVAL, SAMPLE_SEED, SAMPLE_SIZE, compact, conn, load
+from scripts.blind_label_eval import BLIND, EVAL, SAMPLE_SEED, SAMPLE_SIZE, base_benchmark, compact, conn, load
 from scripts.build_retrieval_benchmark import DELETED
 
 OUT = EVAL / "adjudication.json"
@@ -588,16 +587,10 @@ def derived(L):
             **{f"{q.replace('-', '')}_blind_answers": len(L[q]["answer_chunk_ids"]) for q in ("sbl-2", "hmx-2", "usr-3")}}
 
 
-def git_show(path, commit):
-    out = subprocess.run(["git", "show", f"{commit}:{path}"], capture_output=True, text=True, encoding="utf-8",
-                         check=True).stdout
-    return json.loads(out)
-
-
 def build():
     blind = load(BLIND)
     cmp = {r["id"]: r for r in blind["comparison"]["per_question"]}
-    base = {q["id"]: q for q in git_show("data/eval/retrieval_benchmark.json", BASE_COMMIT)["questions"]}
+    base = {q["id"]: q for q in base_benchmark(blind)["questions"]}
     questions = {}
 
     def put(qid, k, verdict, reason, evidence, side):

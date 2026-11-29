@@ -5,6 +5,7 @@ number (as random_sample.wrong_chunks once was) fails. No database or GPU is nee
 """
 
 from collections import Counter
+import hashlib
 import json
 from pathlib import Path
 import random
@@ -38,6 +39,14 @@ def tally(side):
 
 def ids(rows):
     return [f"{r['rcept_no']}#{r['chunk_no']}" for r in rows]
+
+
+def test_base_snapshot_is_the_committed_blob():
+    """The labels compared by blind_labels.json, kept as a file: the commit itself is not in main's history."""
+    assert BLIND["metadata"]["git_commit"] == adjudicate.BASE_COMMIT
+    data = (EVAL / "snapshots" / "retrieval_benchmark_ea0f50e.json").read_bytes().replace(b"\r\n", b"\n")
+    blob = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+    assert blob == "1dcf761dbcfab0c941be833e2cf365c288b3219c"  # git rev-parse ea0f50e:data/eval/retrieval_benchmark.json
 
 
 def test_blind_agreement():
