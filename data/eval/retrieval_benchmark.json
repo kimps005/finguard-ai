@@ -1,7 +1,7 @@
 {
  "metadata": {
-  "created_at": "2026-11-29T10:56:29+00:00",
-  "git_commit": "11c829116f4e088e759b930589588ee7546321ba",
+  "created_at": "2026-11-29T11:21:01+00:00",
+  "git_commit": "435f21c84395e75cb8c1a2c4df50e5b585f0ee29",
   "git_dirty_paths": [
    ".claude/launch.json",
    "data/eval/retrieval_benchmark.json",
@@ -46,11 +46,11 @@
    "dtype": "float16",
    "normalize": true
   },
-  "labelling": "parts[].patterns를 모두 포함하는 청크를 corp_code 범위 전체에서 찾아 정답으로 표시(user_style 질문은 blind_labels.json의 answer_chunk_ids). 그다음 data/eval/adjudication.json의 제3자 판정을 적용(answer 추가, not_answer 제거, ignore_* 는 ignore_chunks로 이동)하고, blind_labels.json의 partial_chunk_ids·superseded_chunk_ids를 ignore_chunks로 보냄. rcept_no가 질문의 대상 공시와 같으면 primary, 다르면 repeated.",
+  "labelling": "parts[].patterns를 모두 포함하는 청크를 corp_code 범위 전체에서 찾아 정답으로 표시(user_style 질문은 blind_labels.json의 answer_chunk_ids). 그다음 data/eval/adjudication.json의 제3자 판정을 적용(answer 추가, not_answer 제거, ignore_* 는 ignore_chunks로 이동)하고, sample_review의 정정(applied)이 같은 청크의 앞선 판정을 대신하며, blind_labels.json의 partial_chunk_ids·superseded_chunk_ids를 ignore_chunks로 보냄. rcept_no가 질문의 대상 공시와 같으면 primary, 다르면 repeated.",
   "chunk_id": "rcept_no#chunk_no; sha256은 chunk_text(UTF-8)의 해시",
   "fields": {
    "answer_chunks": "정답 청크. 순위 지표(recall@k, MRR 등)의 정답 집합.",
-   "ignore_chunks": "정답도 오답도 아닌 청크. 평가할 때 검색 결과에서 먼저 빼고 남은 결과로 순위를 다시 매긴다(정답 수에도, 오답에도 넣지 않음). kind=superseded: 정정 공시로 바뀌기 전 값을 담은 청크. kind=partial: 답과 관련 있으나 청크만으로 질문 대상을 특정할 수 없는 청크. ignore_from: blind_superseded·blind_partial(blind_labels.json) 또는 adjudication(제3자 판정).",
+   "ignore_chunks": "정답도 오답도 아닌 청크. 평가할 때 검색 결과에서 먼저 빼고 남은 결과로 순위를 다시 매긴다(정답 수에도, 오답에도 넣지 않음). kind=superseded: 정정 공시로 바뀌기 전 값을 담은 청크. kind=partial: 답과 관련 있으나 청크만으로 질문 대상을 특정할 수 없는 청크. ignore_from: blind_superseded·blind_partial(blind_labels.json), adjudication(제3자 판정), sample_review(무작위 표본 검사와 같은 원인 정정).",
    "user_style": "true면 기존 질문·청크를 보기 전에 공시 기업명·제목·날짜만 보고 투자자 말투로 쓴 질문(blind_labels.json).",
    "revision": "판정 단계에서 문구를 고친 질문의 원래 문구와 이유."
   },
@@ -212,6 +212,128 @@
       "hits_not_labelled": []
      }
     }
+   },
+   "sample_review": {
+    "seed": 20261129,
+    "size": 10,
+    "population": [
+     "dfc-3",
+     "dfc-5",
+     "dwc-4",
+     "ksoe-2",
+     "ksoe-3",
+     "ksoe-5",
+     "lnf-4",
+     "nxd-4",
+     "sbl-1",
+     "sbl-3",
+     "sbl-4",
+     "sol-4"
+    ],
+    "questions": [
+     "dfc-3",
+     "lnf-4",
+     "ksoe-3",
+     "dwc-4",
+     "sol-4",
+     "ksoe-2",
+     "sbl-1",
+     "dfc-5",
+     "sbl-3",
+     "ksoe-5"
+    ],
+    "draw": "random.Random(20261129).sample(sorted(완전 일치이면서 남아 있는 질문 id), 10), scripts/sample_review_retrieval.py draw()",
+    "chunks_judged": 63,
+    "label_counts": {
+     "answer": 63,
+     "ignore": 0
+    },
+    "verdicts": {
+     "answer": 54,
+     "ignore_partial": 9
+    },
+    "wrong_chunks": 9,
+    "error_rate_percent": 14.3,
+    "wrong_chunks_by_cause": {
+     "before_after_unmarked": 7,
+     "target_unnamed": 2
+    },
+    "questions_with_errors": [
+     "ksoe-3",
+     "lnf-4",
+     "sbl-1"
+    ],
+    "distinct_texts": 32,
+    "distinct_texts_with_errors": 6,
+    "per_question": {
+     "dfc-3": {
+      "chunks": 6,
+      "wrong": 0
+     },
+     "lnf-4": {
+      "chunks": 1,
+      "wrong": 1
+     },
+     "ksoe-3": {
+      "chunks": 2,
+      "wrong": 1
+     },
+     "dwc-4": {
+      "chunks": 1,
+      "wrong": 0
+     },
+     "sol-4": {
+      "chunks": 2,
+      "wrong": 0
+     },
+     "ksoe-2": {
+      "chunks": 1,
+      "wrong": 0
+     },
+     "sbl-1": {
+      "chunks": 35,
+      "wrong": 7
+     },
+     "dfc-5": {
+      "chunks": 1,
+      "wrong": 0
+     },
+     "sbl-3": {
+      "chunks": 2,
+      "wrong": 0
+     },
+     "ksoe-5": {
+      "chunks": 12,
+      "wrong": 0
+     }
+    },
+    "same_cause": {
+     "found": 14,
+     "by_cause": {
+      "before_after_unmarked": 6,
+      "target_unnamed": 8
+     },
+     "per_question": {
+      "ksi-3": 2,
+      "sbl-5": 4,
+      "ksi-4": 5,
+      "nxd-5": 1,
+      "hmx-6": 1,
+      "wjb-3": 1
+     }
+    },
+    "labels_fixed": 21,
+    "labels_pending": 2,
+    "pending": {
+     "lnf-4": "정답 청크가 하나뿐이라 ignore로 옮기면 정답이 없어진다. 질문 문구 수정 또는 삭제 결정이 필요하다.",
+     "wjb-3": "정답 청크가 하나뿐이라 ignore로 옮기면 정답이 없어진다. 질문 문구 수정 또는 삭제 결정이 필요하다."
+    },
+    "causes": {
+     "before_after_unmarked": "같은 공시 안에 정정 전·후(또는 당분기·전분기) 표가 같은 모양으로 있는데, 어느 쪽인지 알려 주는 머리글이 다른 청크로 잘려 이 청크에는 없다.",
+     "target_unnamed": "질문이 지정한 상대방·자회사·증자·보고자가 이 청크에 없고, 같은 틀로 쓴 다른 대상의 청크가 범위 안에 있다."
+    },
+    "judge": "Claude Opus 5.5, 라벨·판정 작업에 참여하지 않은 세션(같은 모델 계열)",
+    "note": "오류율은 표본 청크 단위. 모집단이 작아 이전 값 확인 표본과 겹치는 질문이 있다. 표본 문항에 ignore 청크가 없어 ignore 라벨의 오류율은 측정하지 못했다. 정답으로 표시되지 않은 청크(누락)는 이 검사 대상이 아니다. 판정 때 현재 라벨이 '정답'이라는 것을 알고 있었다. 같은 원인 검사는 숫자를 가린 글이 같은 청크 짝에 한정되고, 그 밖에는 공급계약·실적·전환 조건 질문 일부의 정답 청크만 읽었다."
    },
    "derived_counts": {
     "sbl2_regex_candidates": 147,
@@ -2799,7 +2921,7 @@
   {
    "id": "dfc-5",
    "question": "두산퓨얼셀 충남 내포 쪽 사후관리 일감은 언제까지 가?",
-   "reference_answer": "내포그린에너지와 10년간 LTSA(장기유지보수계약), 480억원이다.",
+   "reference_answer": "2036-11-30까지다(내포그린에너지와 10년간 LTSA(장기유지보수계약), 480억원).",
    "user_style": false,
    "corp_code": "01412725",
    "corp_name": "두산퓨얼셀",
@@ -3490,12 +3612,11 @@
    ],
    "label_source": "answer_patterns + adjudication",
    "candidate_count": 26831,
-   "answer_chunk_count": 35,
+   "answer_chunk_count": 28,
    "primary_chunk_count": 1,
-   "repeated_chunk_count": 34,
-   "ignore_chunk_count": 0,
-   "confidence": "low",
-   "confidence_reason": "정답 청크가 35개로 많아 표시 범위를 검수해야 한다.",
+   "repeated_chunk_count": 27,
+   "ignore_chunk_count": 7,
+   "confidence": "high",
    "lexical_overlap": 0.429,
    "lexical_overlap_idf": 0.233,
    "answer_chunks": [
@@ -3700,36 +3821,6 @@
      "preview": "| 구분 | 내용 | 비고 | | --- | --- | --- | | 모집예정주식수 | 2,270,000주 | 보통주 | | 현재 발행주식총수 | 46,290,951주 | 보통주 "
     },
     {
-     "rcept_no": "20261001000449",
-     "chunk_no": 8,
-     "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
-     "rcept_dt": "2026-10-01",
-     "source": "repeated",
-     "source_kind": "정정공시",
-     "sha256": "526eef12de1df71fc5d8f4c346ac492ea8be2180717a35caefa567b9b19e79ed",
-     "preview": "| 확정발행가 | 보통주식 (원) | - | - | - | | --- | --- | --- | --- | --- | | 확정발행가 | 기타주식 (원) | - | - | - | | "
-    },
-    {
-     "rcept_no": "20261001000477",
-     "chunk_no": 9,
-     "report_nm": "[발행조건확정]증권신고서(지분증권)",
-     "rcept_dt": "2026-10-01",
-     "source": "repeated",
-     "source_kind": "증권신고서",
-     "sha256": "343686a47a10542e3f8270c4c96f05b2fa0aa2134415c0a8560445a0da02839e",
-     "preview": "| 증권의종류 | 증권수량 | 액면가액 | 모집(매출)가액 | 모집(매출)총액 | 모집(매출)방법 | | --- | --- | --- | --- | --- | --- | | 보통주"
-    },
-    {
-     "rcept_no": "20261001000477",
-     "chunk_no": 35,
-     "report_nm": "[발행조건확정]증권신고서(지분증권)",
-     "rcept_dt": "2026-10-01",
-     "source": "repeated",
-     "source_kind": "증권신고서",
-     "sha256": "bbc408aceb796514ea0e0ee372d8b76711bd3dddfeece5f90100bc7959bc6090",
-     "preview": "| 주식의 종류 | 주식의 수 | 액면가액 | 모집(매출)가액 | 모집총액 | 모집(매출)방법 | | --- | --- | --- | --- | --- | --- | | 기명식 보"
-    },
-    {
      "rcept_no": "20261001000477",
      "chunk_no": 38,
      "report_nm": "[발행조건확정]증권신고서(지분증권)",
@@ -3748,16 +3839,6 @@
      "source_kind": "증권신고서",
      "sha256": "3e0bd2741504c8c43cfee370868a9ae2e8684a09b78b272fbd44061bed0d3c1a",
      "preview": "| 일수 | 일 자 | 종 가 | 거 래 량 | 거래대금 | | --- | --- | --- | --- | --- | | 예정발행가액 | 예정발행가액 | 1,322,000 | 기준"
-    },
-    {
-     "rcept_no": "20261001000477",
-     "chunk_no": 53,
-     "report_nm": "[발행조건확정]증권신고서(지분증권)",
-     "rcept_dt": "2026-10-01",
-     "source": "repeated",
-     "source_kind": "증권신고서",
-     "sha256": "c71d3cceab30d40f8d5d682003e4af78d97020e1cf6d874d4ac8db6329211ad1",
-     "preview": "| 항 목 | 항 목 | 내 용 | | --- | --- | --- | | 모집 또는 매출주식의 수 | 모집 또는 매출주식의 수 | 2,270,000 | | 주당 모집가액 또는 매"
     },
     {
      "rcept_no": "20261001000477",
@@ -3781,26 +3862,6 @@
     },
     {
      "rcept_no": "20261001000485",
-     "chunk_no": 10,
-     "report_nm": "[기재정정]투자설명서",
-     "rcept_dt": "2026-10-01",
-     "source": "repeated",
-     "source_kind": "투자설명서",
-     "sha256": "343686a47a10542e3f8270c4c96f05b2fa0aa2134415c0a8560445a0da02839e",
-     "preview": "| 증권의종류 | 증권수량 | 액면가액 | 모집(매출)가액 | 모집(매출)총액 | 모집(매출)방법 | | --- | --- | --- | --- | --- | --- | | 보통주"
-    },
-    {
-     "rcept_no": "20261001000485",
-     "chunk_no": 36,
-     "report_nm": "[기재정정]투자설명서",
-     "rcept_dt": "2026-10-01",
-     "source": "repeated",
-     "source_kind": "투자설명서",
-     "sha256": "bbc408aceb796514ea0e0ee372d8b76711bd3dddfeece5f90100bc7959bc6090",
-     "preview": "| 주식의 종류 | 주식의 수 | 액면가액 | 모집(매출)가액 | 모집총액 | 모집(매출)방법 | | --- | --- | --- | --- | --- | --- | | 기명식 보"
-    },
-    {
-     "rcept_no": "20261001000485",
      "chunk_no": 39,
      "report_nm": "[기재정정]투자설명서",
      "rcept_dt": "2026-10-01",
@@ -3818,16 +3879,6 @@
      "source_kind": "투자설명서",
      "sha256": "3e0bd2741504c8c43cfee370868a9ae2e8684a09b78b272fbd44061bed0d3c1a",
      "preview": "| 일수 | 일 자 | 종 가 | 거 래 량 | 거래대금 | | --- | --- | --- | --- | --- | | 예정발행가액 | 예정발행가액 | 1,322,000 | 기준"
-    },
-    {
-     "rcept_no": "20261001000485",
-     "chunk_no": 54,
-     "report_nm": "[기재정정]투자설명서",
-     "rcept_dt": "2026-10-01",
-     "source": "repeated",
-     "source_kind": "투자설명서",
-     "sha256": "c71d3cceab30d40f8d5d682003e4af78d97020e1cf6d874d4ac8db6329211ad1",
-     "preview": "| 항 목 | 항 목 | 내 용 | | --- | --- | --- | | 모집 또는 매출주식의 수 | 모집 또는 매출주식의 수 | 2,270,000 | | 주당 모집가액 또는 매"
     },
     {
      "rcept_no": "20261001000485",
@@ -3850,7 +3901,99 @@
      "preview": "| 신고일자 | 제 목 | 신 고 내 용 | 신고사항의 진행상황 | | --- | --- | --- | --- | | '23.10.25 | 장래사업ㆍ경영 계획 | o 제2바이오캠퍼"
     }
    ],
-   "ignore_chunks": []
+   "ignore_chunks": [
+    {
+     "rcept_no": "20261001000449",
+     "chunk_no": 8,
+     "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-10-01",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "정정 전 표지만 정정 전이라는 표시가 없다. 바로 다음 청크가 같은 표·같은 '예정발행가' 칸에 1,174,000원이다.",
+     "sha256": "526eef12de1df71fc5d8f4c346ac492ea8be2180717a35caefa567b9b19e79ed",
+     "preview": "| 확정발행가 | 보통주식 (원) | - | - | - | | --- | --- | --- | --- | --- | | 확정발행가 | 기타주식 (원) | - | - | - | | "
+    },
+    {
+     "rcept_no": "20261001000477",
+     "chunk_no": 9,
+     "report_nm": "[발행조건확정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-01",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "10/1 정정 공시의 정정 전 표인데 그 표시가 없다. 같은 공시에 같은 표가 1,174,000원으로 또 있어 처음 예정가인지 알 수 없다.",
+     "sha256": "343686a47a10542e3f8270c4c96f05b2fa0aa2134415c0a8560445a0da02839e",
+     "preview": "| 증권의종류 | 증권수량 | 액면가액 | 모집(매출)가액 | 모집(매출)총액 | 모집(매출)방법 | | --- | --- | --- | --- | --- | --- | | 보통주"
+    },
+    {
+     "rcept_no": "20261001000477",
+     "chunk_no": 35,
+     "report_nm": "[발행조건확정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-01",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "10/1 정정 공시의 정정 전 표인데 그 표시가 없다. 같은 공시에 같은 표가 1,174,000원으로 또 있어 처음 예정가인지 알 수 없다.",
+     "sha256": "bbc408aceb796514ea0e0ee372d8b76711bd3dddfeece5f90100bc7959bc6090",
+     "preview": "| 주식의 종류 | 주식의 수 | 액면가액 | 모집(매출)가액 | 모집총액 | 모집(매출)방법 | | --- | --- | --- | --- | --- | --- | | 기명식 보"
+    },
+    {
+     "rcept_no": "20261001000477",
+     "chunk_no": 53,
+     "report_nm": "[발행조건확정]증권신고서(지분증권)",
+     "rcept_dt": "2026-10-01",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "10/1 정정 공시의 정정 전 표인데 그 표시가 없다. 같은 공시에 같은 표가 1,174,000원으로 또 있어 처음 예정가인지 알 수 없다.",
+     "sha256": "c71d3cceab30d40f8d5d682003e4af78d97020e1cf6d874d4ac8db6329211ad1",
+     "preview": "| 항 목 | 항 목 | 내 용 | | --- | --- | --- | | 모집 또는 매출주식의 수 | 모집 또는 매출주식의 수 | 2,270,000 | | 주당 모집가액 또는 매"
+    },
+    {
+     "rcept_no": "20261001000485",
+     "chunk_no": 10,
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "10/1 정정 공시의 정정 전 표인데 그 표시가 없다. 같은 공시에 같은 표가 1,174,000원으로 또 있어 처음 예정가인지 알 수 없다.",
+     "sha256": "343686a47a10542e3f8270c4c96f05b2fa0aa2134415c0a8560445a0da02839e",
+     "preview": "| 증권의종류 | 증권수량 | 액면가액 | 모집(매출)가액 | 모집(매출)총액 | 모집(매출)방법 | | --- | --- | --- | --- | --- | --- | | 보통주"
+    },
+    {
+     "rcept_no": "20261001000485",
+     "chunk_no": 36,
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "10/1 정정 공시의 정정 전 표인데 그 표시가 없다. 같은 공시에 같은 표가 1,174,000원으로 또 있어 처음 예정가인지 알 수 없다.",
+     "sha256": "bbc408aceb796514ea0e0ee372d8b76711bd3dddfeece5f90100bc7959bc6090",
+     "preview": "| 주식의 종류 | 주식의 수 | 액면가액 | 모집(매출)가액 | 모집총액 | 모집(매출)방법 | | --- | --- | --- | --- | --- | --- | | 기명식 보"
+    },
+    {
+     "rcept_no": "20261001000485",
+     "chunk_no": 54,
+     "report_nm": "[기재정정]투자설명서",
+     "rcept_dt": "2026-10-01",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "10/1 정정 공시의 정정 전 표인데 그 표시가 없다. 같은 공시에 같은 표가 1,174,000원으로 또 있어 처음 예정가인지 알 수 없다.",
+     "sha256": "c71d3cceab30d40f8d5d682003e4af78d97020e1cf6d874d4ac8db6329211ad1",
+     "preview": "| 항 목 | 항 목 | 내 용 | | --- | --- | --- | | 모집 또는 매출주식의 수 | 모집 또는 매출주식의 수 | 2,270,000 | | 주당 모집가액 또는 매"
+    }
+   ]
   },
   {
    "id": "sbl-3",
@@ -3999,10 +4142,10 @@
    ],
    "label_source": "answer_patterns + adjudication",
    "candidate_count": 26831,
-   "answer_chunk_count": 7,
+   "answer_chunk_count": 3,
    "primary_chunk_count": 1,
-   "repeated_chunk_count": 6,
-   "ignore_chunk_count": 0,
+   "repeated_chunk_count": 2,
+   "ignore_chunk_count": 4,
    "confidence": "high",
    "lexical_overlap": 0.0,
    "lexical_overlap_idf": 0.0,
@@ -4029,11 +4172,26 @@
     },
     {
      "rcept_no": "20261116001659",
-     "chunk_no": 143,
+     "chunk_no": 909,
      "report_nm": "분기보고서 (2026.09)",
      "rcept_dt": "2026-11-16",
      "source": "repeated",
      "source_kind": "정기보고서",
+     "sha256": "ef95f7b8c6f2ed2869c50cb3444b6da001a7485925a1495a3b3733a298005216",
+     "preview": "| | 제 16 기 3분기 / 3개월 | 제 16 기 3분기 / 누적 | 제 15 기 3분기 / 3개월 | 제 15 기 3분기 / 누적 | | --- | --- | --- | --"
+    }
+   ],
+   "ignore_chunks": [
+    {
+     "rcept_no": "20261116001659",
+     "chunk_no": 143,
+     "report_nm": "분기보고서 (2026.09)",
+     "rcept_dt": "2026-11-16",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "당분기라는 표시가 앞 청크에만 있다. 같은 보고서에 같은 표가 전분기 값으로 또 있어 어느 해 3개월인지 알 수 없다.",
      "sha256": "b2a3717ea5b838d8fd601bb0f80e668d121131aed838b94885b798fceff9bf46",
      "preview": "| | | | 매출액 / 3개월 | 매출액 / 누적 | | --- | --- | --- | --- | --- | | 지역 | 국내 | 국내 | 230,003,955,276 | 66"
     },
@@ -4042,28 +4200,24 @@
      "chunk_no": 550,
      "report_nm": "분기보고서 (2026.09)",
      "rcept_dt": "2026-11-16",
-     "source": "repeated",
-     "source_kind": "정기보고서",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "당분기라는 표시가 앞 청크에만 있다. 같은 보고서에 같은 표가 전분기 값으로 또 있어 어느 해 3개월인지 알 수 없다.",
      "sha256": "3588ed9a610579fe5a926a711270e04957eb87d91d221f102ffcbc463d264fc7",
      "preview": "| | | 매출 / 3개월 | 매출 / 누적 | 매출원가 / 3개월 | 매출원가 / 누적 | | --- | --- | --- | --- | --- | --- | | 제품과 용역 |"
-    },
-    {
-     "rcept_no": "20261116001659",
-     "chunk_no": 909,
-     "report_nm": "분기보고서 (2026.09)",
-     "rcept_dt": "2026-11-16",
-     "source": "repeated",
-     "source_kind": "정기보고서",
-     "sha256": "ef95f7b8c6f2ed2869c50cb3444b6da001a7485925a1495a3b3733a298005216",
-     "preview": "| | 제 16 기 3분기 / 3개월 | 제 16 기 3분기 / 누적 | 제 15 기 3분기 / 3개월 | 제 15 기 3분기 / 누적 | | --- | --- | --- | --"
     },
     {
      "rcept_no": "20261116001659",
      "chunk_no": 941,
      "report_nm": "분기보고서 (2026.09)",
      "rcept_dt": "2026-11-16",
-     "source": "repeated",
-     "source_kind": "정기보고서",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "당분기라는 표시가 앞 청크에만 있다. 같은 보고서에 같은 표가 전분기 값으로 또 있어 어느 해 3개월인지 알 수 없다.",
      "sha256": "b2a3717ea5b838d8fd601bb0f80e668d121131aed838b94885b798fceff9bf46",
      "preview": "| | | | 매출액 / 3개월 | 매출액 / 누적 | | --- | --- | --- | --- | --- | | 지역 | 국내 | 국내 | 230,003,955,276 | 66"
     },
@@ -4072,13 +4226,15 @@
      "chunk_no": 1325,
      "report_nm": "분기보고서 (2026.09)",
      "rcept_dt": "2026-11-16",
-     "source": "repeated",
-     "source_kind": "정기보고서",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "당분기라는 표시가 앞 청크에만 있다. 같은 보고서에 같은 표가 전분기 값으로 또 있어 어느 해 3개월인지 알 수 없다.",
      "sha256": "486a57a7d692d4ea6b1627505bdc11e55d73aeee87382d92b79d3cb5f926f3f5",
      "preview": "| | | 매출 / 3개월 | 매출 / 누적 | 매출원가 / 3개월 | 매출원가 / 누적 | | --- | --- | --- | --- | --- | --- | | 제품과 용역 |"
     }
-   ],
-   "ignore_chunks": []
+   ]
   },
   {
    "id": "dwc-1",
@@ -4667,10 +4823,10 @@
    ],
    "label_source": "answer_patterns + adjudication",
    "candidate_count": 3621,
-   "answer_chunk_count": 4,
-   "primary_chunk_count": 4,
+   "answer_chunk_count": 2,
+   "primary_chunk_count": 2,
    "repeated_chunk_count": 0,
-   "ignore_chunk_count": 0,
+   "ignore_chunk_count": 2,
    "confidence": "high",
    "lexical_overlap": 0.5,
    "lexical_overlap_idf": 0.387,
@@ -4687,16 +4843,6 @@
     },
     {
      "rcept_no": "20260930000448",
-     "chunk_no": 32,
-     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
-     "rcept_dt": "2026-09-30",
-     "source": "primary",
-     "source_kind": "정답 공시",
-     "sha256": "0f456ab47b539686672c856914f426978307d6577887aa4d7633e125f553f0fc",
-     "preview": "| 전환(행사)가능주식 | 기발행미상환사채권 | 종류 | 잔액(원) | 전환(행사)가액(원) | 전환(행사)가능주식수(주) | 전환(행사)가능주식수(주) | 전환(행사)가능기간 |"
-    },
-    {
-     "rcept_no": "20260930000448",
      "chunk_no": 38,
      "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
      "rcept_dt": "2026-09-30",
@@ -4704,19 +4850,36 @@
      "source_kind": "정답 공시",
      "sha256": "baf237a7e0dac27155844b25111ce4dc10beef9e700e115d7de927014f8cc450",
      "preview": "| 1. 사채의 종류 | 1. 사채의 종류 | 1. 사채의 종류 | 1. 사채의 종류 | 회차 | 19 | 종류 | 무기명식 이권부 무보증 사모 전환사채 | 무기명식 이권부 무보증"
+    }
+   ],
+   "ignore_chunks": [
+    {
+     "rcept_no": "20260930000448",
+     "chunk_no": 32,
+     "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
+     "rcept_dt": "2026-09-30",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "정정 후 표인데 그 표시가 없다. 같은 공시에 같은 표가 정정 전 값 1,440원으로 또 있다.",
+     "sha256": "0f456ab47b539686672c856914f426978307d6577887aa4d7633e125f553f0fc",
+     "preview": "| 전환(행사)가능주식 | 기발행미상환사채권 | 종류 | 잔액(원) | 전환(행사)가액(원) | 전환(행사)가능주식수(주) | 전환(행사)가능주식수(주) | 전환(행사)가능기간 |"
     },
     {
      "rcept_no": "20260930000448",
      "chunk_no": 71,
      "report_nm": "[기재정정]주요사항보고서(전환사채권발행결정)",
      "rcept_dt": "2026-09-30",
-     "source": "primary",
-     "source_kind": "정답 공시",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "정정 후 표인데 그 표시가 없다. 같은 공시에 같은 표가 정정 전 값 1,440원으로 또 있다.",
      "sha256": "0f456ab47b539686672c856914f426978307d6577887aa4d7633e125f553f0fc",
      "preview": "| 전환(행사)가능주식 | 기발행미상환사채권 | 종류 | 잔액(원) | 전환(행사)가액(원) | 전환(행사)가능주식수(주) | 전환(행사)가능주식수(주) | 전환(행사)가능기간 |"
     }
-   ],
-   "ignore_chunks": []
+   ]
   },
   {
    "id": "ksi-4",
@@ -4749,10 +4912,10 @@
    ],
    "label_source": "answer_patterns + adjudication",
    "candidate_count": 3621,
-   "answer_chunk_count": 6,
+   "answer_chunk_count": 1,
    "primary_chunk_count": 1,
-   "repeated_chunk_count": 5,
-   "ignore_chunk_count": 0,
+   "repeated_chunk_count": 0,
+   "ignore_chunk_count": 5,
    "confidence": "high",
    "lexical_overlap": 0.1,
    "lexical_overlap_idf": 0.062,
@@ -4766,14 +4929,19 @@
      "source_kind": "정답 공시",
      "sha256": "aa80bcdce2913f97f3c82ae28b745b1749b80bc6a49192f4e89bcf1d6e3fdd64",
      "preview": "| 1. 신주의 종류와 수 | 보통주식 (주) | 4,170,141 | | --- | --- | --- | | 1. 신주의 종류와 수 | 기타주식 (주) | - | | 2. 1주당"
-    },
+    }
+   ],
+   "ignore_chunks": [
     {
      "rcept_no": "20261023000388",
      "chunk_no": 9,
      "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
      "rcept_dt": "2026-10-23",
-     "source": "repeated",
-     "source_kind": "정정공시",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "정정 공시인데 최초 결정일(10/15)이 없다. 10/2에 공시한 다른 증자의 정정 공시에 같은 표가 있어 어느 증자인지 알 수 없다.",
      "sha256": "aa80bcdce2913f97f3c82ae28b745b1749b80bc6a49192f4e89bcf1d6e3fdd64",
      "preview": "| 1. 신주의 종류와 수 | 보통주식 (주) | 4,170,141 | | --- | --- | --- | | 1. 신주의 종류와 수 | 기타주식 (주) | - | | 2. 1주당"
     },
@@ -4782,8 +4950,11 @@
      "chunk_no": 9,
      "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
      "rcept_dt": "2026-11-02",
-     "source": "repeated",
-     "source_kind": "정정공시",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "정정 공시인데 최초 결정일(10/15)이 없다. 10/2에 공시한 다른 증자의 정정 공시에 같은 표가 있어 어느 증자인지 알 수 없다.",
      "sha256": "aa80bcdce2913f97f3c82ae28b745b1749b80bc6a49192f4e89bcf1d6e3fdd64",
      "preview": "| 1. 신주의 종류와 수 | 보통주식 (주) | 4,170,141 | | --- | --- | --- | | 1. 신주의 종류와 수 | 기타주식 (주) | - | | 2. 1주당"
     },
@@ -4792,8 +4963,11 @@
      "chunk_no": 9,
      "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
      "rcept_dt": "2026-11-10",
-     "source": "repeated",
-     "source_kind": "정정공시",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "정정 공시인데 최초 결정일(10/15)이 없다. 10/2에 공시한 다른 증자의 정정 공시에 같은 표가 있어 어느 증자인지 알 수 없다.",
      "sha256": "aa80bcdce2913f97f3c82ae28b745b1749b80bc6a49192f4e89bcf1d6e3fdd64",
      "preview": "| 1. 신주의 종류와 수 | 보통주식 (주) | 4,170,141 | | --- | --- | --- | | 1. 신주의 종류와 수 | 기타주식 (주) | - | | 2. 1주당"
     },
@@ -4802,8 +4976,11 @@
      "chunk_no": 9,
      "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
      "rcept_dt": "2026-11-18",
-     "source": "repeated",
-     "source_kind": "정정공시",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "정정 공시인데 최초 결정일(10/15)이 없다. 10/2에 공시한 다른 증자의 정정 공시에 같은 표가 있어 어느 증자인지 알 수 없다.",
      "sha256": "aa80bcdce2913f97f3c82ae28b745b1749b80bc6a49192f4e89bcf1d6e3fdd64",
      "preview": "| 1. 신주의 종류와 수 | 보통주식 (주) | 4,170,141 | | --- | --- | --- | | 1. 신주의 종류와 수 | 기타주식 (주) | - | | 2. 1주당"
     },
@@ -4812,13 +4989,15 @@
      "chunk_no": 9,
      "report_nm": "[기재정정]주요사항보고서(유상증자결정)",
      "rcept_dt": "2026-11-26",
-     "source": "repeated",
-     "source_kind": "정정공시",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "정정 공시인데 최초 결정일(10/15)이 없다. 10/2에 공시한 다른 증자의 정정 공시에 같은 표가 있어 어느 증자인지 알 수 없다.",
      "sha256": "aa80bcdce2913f97f3c82ae28b745b1749b80bc6a49192f4e89bcf1d6e3fdd64",
      "preview": "| 1. 신주의 종류와 수 | 보통주식 (주) | 4,170,141 | | --- | --- | --- | | 1. 신주의 종류와 수 | 기타주식 (주) | - | | 2. 1주당"
     }
-   ],
-   "ignore_chunks": []
+   ]
   },
   {
    "id": "ksi-5",
@@ -6836,10 +7015,10 @@
    ],
    "label_source": "answer_patterns + adjudication",
    "candidate_count": 25626,
-   "answer_chunk_count": 4,
+   "answer_chunk_count": 3,
    "primary_chunk_count": 1,
-   "repeated_chunk_count": 3,
-   "ignore_chunk_count": 0,
+   "repeated_chunk_count": 2,
+   "ignore_chunk_count": 1,
    "confidence": "high",
    "lexical_overlap": 0.4,
    "lexical_overlap_idf": 0.27,
@@ -6873,19 +7052,23 @@
      "source_kind": "기타 공시",
      "sha256": "de3edaa112083d377d1279eac22f464a7b28129676af0c71ca69085bf5e20dac",
      "preview": "| | 보고서작성기준일 | 보고자 / 본인 성명 | 보고자 / 특별관계자수 | 주식등 / 주식등의 수(주) | 주식등 / 비율(%) | 주권 / 주식수(주) | 주권 / 비율(%)"
-    },
+    }
+   ],
+   "ignore_chunks": [
     {
      "rcept_no": "20261105000443",
      "chunk_no": 28,
      "report_nm": "주식등의대량보유상황보고서(일반)",
      "rcept_dt": "2026-11-05",
-     "source": "repeated",
-     "source_kind": "기타 공시",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "비율 25.77만 있고 누구의 보유분인지 없다. 이전 보고서에 같은 표가 15.17로 있다.",
      "sha256": "b3b7d89e9272196caf0f8f249eabc5abdb4736b866881bffd9d550e22d034fb7",
      "preview": "| 의결권있는발행주식 총수(I) | 보유잠재주식의 수(a1+a2+B+C+D+E+F+G=H) | 보유비율(%) / 주식등의 보유비율[A+H / I+H-(E+F+G)※] × 100 |"
     }
-   ],
-   "ignore_chunks": []
+   ]
   },
   {
    "id": "usr-6",
@@ -8456,10 +8639,10 @@
    ],
    "label_source": "answer_patterns + adjudication",
    "candidate_count": 7744,
-   "answer_chunk_count": 8,
+   "answer_chunk_count": 7,
    "primary_chunk_count": 2,
-   "repeated_chunk_count": 6,
-   "ignore_chunk_count": 0,
+   "repeated_chunk_count": 5,
+   "ignore_chunk_count": 1,
    "confidence": "high",
    "lexical_overlap": 0.714,
    "lexical_overlap_idf": 0.611,
@@ -8493,16 +8676,6 @@
      "source_kind": "기타 공시",
      "sha256": "107a8745cfcdd3e7a48341e320aaa9ac87dfcb92dfe110c2f70650646c35a6ba",
      "preview": "| 6. 신주 발행가액 | 보통주식 (원) | 1,041 | 1,041 | | --- | --- | --- | --- | | 6. 신주 발행가액 | 기타주식 (원) | - | - "
-    },
-    {
-     "rcept_no": "20260824000324",
-     "chunk_no": 10,
-     "report_nm": "주요사항보고서(유상증자결정)",
-     "rcept_dt": "2026-08-24",
-     "source": "repeated",
-     "source_kind": "기타 공시",
-     "sha256": "ec8b9afe25077f196c5cd8e6ba8b741e04126a9c3f3521bee1d571901923ada5",
-     "preview": "가. 발행가액 결정방법 \"증권의발행및공시등에관한규정\" 제5-18조 제2항에 따라 본 신주발행을 위한 이사회 결의일 전일을 기산일로 하여 과거 1개월간의 가중산술평균주가, 1주일간의"
     },
     {
      "rcept_no": "20260824900709",
@@ -8545,7 +8718,21 @@
      "preview": "| 주식의 종류 | 예수주식수 | 예수일 | 반환예정일 | 보호예수기간 | 보호예수사유 | 총발행주식수 | | --- | --- | --- | --- | --- | --- | --"
     }
    ],
-   "ignore_chunks": []
+   "ignore_chunks": [
+    {
+     "rcept_no": "20260824000324",
+     "chunk_no": 10,
+     "report_nm": "주요사항보고서(유상증자결정)",
+     "rcept_dt": "2026-08-24",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "1년 예탁 문구만 있고 시원이노텍·9/15·주식 수가 없다. 다른 증자 공시(9/9)에 같은 문장이 있다.",
+     "sha256": "ec8b9afe25077f196c5cd8e6ba8b741e04126a9c3f3521bee1d571901923ada5",
+     "preview": "가. 발행가액 결정방법 \"증권의발행및공시등에관한규정\" 제5-18조 제2항에 따라 본 신주발행을 위한 이사회 결의일 전일을 기산일로 하여 과거 1개월간의 가중산술평균주가, 1주일간의"
+    }
+   ]
   },
   {
    "id": "usr-8",
@@ -9324,10 +9511,10 @@
    ],
    "label_source": "answer_patterns + adjudication",
    "candidate_count": 6625,
-   "answer_chunk_count": 2,
-   "primary_chunk_count": 2,
+   "answer_chunk_count": 1,
+   "primary_chunk_count": 1,
    "repeated_chunk_count": 0,
-   "ignore_chunk_count": 0,
+   "ignore_chunk_count": 1,
    "confidence": "high",
    "lexical_overlap": 0.429,
    "lexical_overlap_idf": 0.484,
@@ -9341,19 +9528,23 @@
      "source_kind": "정답 공시",
      "sha256": "041375253b21ef4ff154be29e3d77c637967a05f742a3b3f2c86f28429f81352",
      "preview": "| 1. 판매ㆍ공급계약 구분 | 1. 판매ㆍ공급계약 구분 | 공사수주 | | --- | --- | --- | | - 체결계약명 | - 체결계약명 | 컨테이너선 6척 | | 2. 계"
-    },
+    }
+   ],
+   "ignore_chunks": [
     {
      "rcept_no": "20261020800229",
      "chunk_no": 2,
      "report_nm": "단일판매ㆍ공급계약체결(자회사의 주요경영사항)",
      "rcept_dt": "2026-10-20",
-     "source": "primary",
-     "source_kind": "정답 공시",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review"
+     ],
+     "reason": "HMM 2척 금액은 있으나 자회사명(현대중공업)이 없다. 자회사명은 앞 청크(#1)에만 있어 '현대중공업에 맡긴' 쪽인지 알 수 없다.",
      "sha256": "d09a607e69829cf702a00ed87bc7b812d1d8704a1ecc9754b55d89cd555d7059",
      "preview": "| 1. 판매ㆍ공급계약 구분 | 1. 판매ㆍ공급계약 구분 | 공사수주 | | --- | --- | --- | | - 체결계약명 | - 체결계약명 | 컨테이너선 2척 | | 2. 계"
     }
-   ],
-   "ignore_chunks": []
+   ]
   },
   {
    "id": "ksoe-5",

@@ -14,6 +14,7 @@ import pytest
 
 from scripts import adjudicate_retrieval_benchmark as adjudicate
 from scripts import build_retrieval_benchmark as build
+from scripts import sample_review_retrieval as review
 
 EVAL = Path(__file__).resolve().parents[1] / "data" / "eval"
 VERDICTS = ("answer", "not_answer", "ignore_superseded", "ignore_partial")
@@ -80,6 +81,58 @@ def test_random_sample():
     assert not any("verdict" in r for r in rows)
 
 
+def test_sample_review():
+    """The draw, every per-chunk verdict and the error rate, recomputed from the committed rows."""
+    got, sample, same = REVIEW["sample_review"], ADJ["sample_review"]["sample"], ADJ["sample_review"]["same_cause"]
+    assert got == SUMMARY["sample_review"]
+    bench = {q["id"]: q for q in BENCH["questions"]}
+    population = sorted(r["id"] for r in PER if r["exact"] and r["id"] in bench)
+    drawn = random.Random(got["seed"]).sample(population, got["size"])
+    assert got["population"] == population and got["questions"] == drawn
+    assert got["seed"] != REVIEW["random_sample"]["seed"]
+    # Every answer and ignore chunk of the drawn questions has exactly one verdict with a quote.
+    assert sorted((r["qid"], r["chunk_id"]) for r in sample) == sorted(
+        (q, k) for q in drawn for k in ids(bench[q]["answer_chunks"] + bench[q]["ignore_chunks"]))
+    for r in sample:
+        assert r["label"] == ("answer" if r["chunk_id"] in LABELS[r["qid"]]["answer_chunk_ids"] else "ignore")
+    for r in sample + same:
+        assert r["verdict"] in VERDICTS and r["reason"] and r["quote"]
+    errors = [r for r in sample if (r["label"] == "answer") != (r["verdict"] == "answer")
+              or r["verdict"] == "not_answer"]
+    assert got["chunks_judged"] == len(sample) and got["wrong_chunks"] == len(errors)
+    assert got["error_rate_percent"] == round(len(errors) / len(sample) * 100, 1)
+    assert got["verdicts"] == Counter(r["verdict"] for r in sample)
+    assert got["label_counts"] == {k: sum(r["label"] == k for r in sample) for k in ("answer", "ignore")}
+    assert got["wrong_chunks_by_cause"] == Counter(r["cause"] for r in errors)
+    assert got["questions_with_errors"] == sorted({r["qid"] for r in errors})
+    assert got["distinct_texts"] == len({(r["qid"], r["text_group"]) for r in sample})
+    assert got["distinct_texts_with_errors"] == len({(r["qid"], r["text_group"]) for r in errors})
+    assert got["per_question"] == {q: {"chunks": sum(r["qid"] == q for r in sample),
+                                       "wrong": sum(r["qid"] == q for r in errors)} for q in drawn}
+    assert got["same_cause"] == {"found": len(same), "by_cause": Counter(r["cause"] for r in same),
+                                 "per_question": Counter(r["qid"] for r in same)}
+    # Each wrong label is either moved to ignore_chunks or waits for a decision; no other row changes a label.
+    fixed = [r for r in errors + same if r["applied"]]
+    pending = [r for r in errors + same if not r["applied"]]
+    assert got["labels_fixed"] == len(fixed) and got["labels_pending"] == len(pending)
+    assert set(got["pending"]) == {r["qid"] for r in pending}
+    assert not any("applied" in r for r in sample if r not in errors)
+    moved = {(q, f"{c['rcept_no']}#{c['chunk_no']}") for q in bench for c in bench[q]["ignore_chunks"]
+             if "sample_review" in c["ignore_from"]}
+    assert moved == {(r["qid"], r["chunk_id"]) for r in fixed}
+    for r in pending:
+        assert ids(bench[r["qid"]]["answer_chunks"]) == [r["chunk_id"]]  # moving it would leave no answer
+    for r in errors + same:
+        assert r["twin"]["chunk_id"] != r["chunk_id"] and r["twin"]["quote"] and r["cause"] in got["causes"]
+
+
+@pytest.mark.parametrize("label,verdict,expected", [
+    ("answer", "answer", False), ("answer", "ignore_partial", True), ("answer", "not_answer", True),
+    ("ignore", "ignore_superseded", False), ("ignore", "answer", True), ("ignore", "not_answer", True)])
+def test_sample_review_wrong_rule(label, verdict, expected):
+    assert review.wrong({"label": label, "verdict": verdict}) is expected
+
+
 def test_missing_answer_searches():
     got = REVIEW["matched_search"]
     assert got["found"] == tally("search") and got["method"] and "다른 표현" in got["limitation"]
@@ -136,7 +189,7 @@ def test_question_counts(item):
     assert not set(answers) & set(ignores)
     sources = Counter(a["source"] for a in item["answer_chunks"])
     assert (item["primary_chunk_count"], item["repeated_chunk_count"]) == (sources["primary"], sources["repeated"])
-    verdicts = {r["chunk_id"]: r["verdict"] for r in ROWS if r["qid"] == item["id"]}
+    verdicts = {v["chunk_id"]: v["verdict"] for v in build.reviewed_verdicts(ADJ, item["id"])}
     assert {k for k, v in verdicts.items() if v == "answer"} <= set(answers)
     assert {k for k, v in verdicts.items() if v.startswith("ignore")} <= set(ignores)
     assert not {k for k, v in verdicts.items() if v == "not_answer"} & set(answers + ignores)
