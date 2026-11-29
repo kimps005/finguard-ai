@@ -131,7 +131,7 @@ QUESTIONS = [
          q="심텍 이번 영구채들 처음 이자는 1년에 몇 퍼센트 줘?",
          a="두 사채 모두 최초 표면이자율 3.0%, 만기이자율 3.0%다.",
          orig="심텍 이번 영구채들 이자는 1년에 몇 퍼센트 줘?",
-         rev="시점: 이자지급방법에 '제10호에 따라 조정된 표면이자율'이 있어 이율이 나중에 바뀔 수 있음(제10호 본문은 청크에 없음). "
+         rev="시점: 이자지급방법에 '제10호에 따라 조정된 표면이자율'이 있어 이율이 나중에 바뀔 수 있음(2029-12-04부터 4.00%p 가산, 20261126000700#8). "
              "'처음'을 넣어 최초 이율로 한정.",
          parts=[P("20261126000689", r"표면이자율 \(%\) \| 3\.0", round_no(11)),
                 P("20261126000721", r"표면이자율 \(%\) \| 3\.0", round_no(12))]),
@@ -695,6 +695,7 @@ def review_meta(blind, adjudication, items, effects):
         "random_sample": {k: adj["random_sample"][k] for k in
                           ("seed", "size", "draw", "questions", "chunks_checked", "wrong_chunks", "wrong_rate",
                            "note", "missing_search")},
+        "matched_search": adj["matched_search"],
         "user_style_adjudication": adj["user_style"],
         "limitations": adjudication["metadata"]["limitations"],
         "question_changes": {
