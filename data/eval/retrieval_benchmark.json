@@ -1,13 +1,10 @@
 {
  "metadata": {
-  "created_at": "2026-11-29T13:04:18+00:00",
-  "git_commit": "06fe44c2505893d99b85acded5feffeccae0b07c",
+  "created_at": "2026-11-29T13:11:15+00:00",
+  "git_commit": "d03de509b46baf426fefd36c4253fdd0812b0dcc",
   "git_dirty_paths": [
    ".claude/launch.json",
-   ".gitignore",
-   "data/eval/adjudication.json",
-   "data/eval/retrieval_benchmark.json",
-   "data/eval/review.md"
+   "tests/test_retrieval_summary.py"
   ],
   "corpus": {
    "source": "OpenDART list.json (corp_code, bgn_de, end_de; 유형 필터 없음 = dart_etl._ingest와 동일)",
@@ -51,7 +48,7 @@
   "chunk_id": "rcept_no#chunk_no; sha256은 chunk_text(UTF-8)의 해시",
   "fields": {
    "answer_chunks": "정답 청크. 순위 지표(recall@k, MRR 등)의 정답 집합.",
-   "ignore_chunks": "정답도 오답도 아닌 청크. 평가할 때 검색 결과에서 먼저 빼고 남은 결과로 순위를 다시 매긴다(정답 수에도, 오답에도 넣지 않음). kind=superseded: 정정 공시로 바뀌기 전 값을 담은 청크. kind=partial: 답과 관련 있으나 청크만으로 질문 대상을 특정할 수 없는 청크. ignore_from: blind_superseded·blind_partial(blind_labels.json), adjudication(제3자 판정), sample_review(무작위 표본 검사와 같은 원인 정정).",
+   "ignore_chunks": "정답도 오답도 아닌 청크. 평가할 때 검색 결과에서 먼저 빼고 남은 결과로 순위를 다시 매긴다(정답 수에도, 오답에도 넣지 않음). kind=superseded: 정정 공시로 바뀌기 전 값을 담은 청크. kind=partial: 답과 관련 있으나 청크만으로 질문 대상을 특정할 수 없는 청크. ignore_from: blind_superseded·blind_partial(blind_labels.json), adjudication(제3자 판정), sample_review·sample_review_2(무작위 표본 검사의 정정).",
    "user_style": "true면 기존 질문·청크를 보기 전에 공시 기업명·제목·날짜만 보고 투자자 말투로 쓴 질문(blind_labels.json).",
    "revision": "판정 단계에서 문구를 고친 질문의 원래 문구와 이유."
   },
@@ -335,6 +332,181 @@
     },
     "judge": "Claude Opus 5.5, 라벨·판정 작업에 참여하지 않은 세션(같은 모델 계열)",
     "note": "오류율은 표본 청크 단위. 모집단이 작아 이전 값 확인 표본과 겹치는 질문이 있다. 표본 문항에 ignore 청크가 없어 ignore 라벨의 오류율은 측정하지 못했다. 정답으로 표시되지 않은 청크(누락)는 이 검사 대상이 아니다. 판정 때 현재 라벨이 '정답'이라는 것을 알고 있었다. 같은 원인 검사는 숫자를 가린 글이 같은 청크 짝에 한정되고, 그 밖에는 공급계약·실적·전환 조건 질문 일부의 정답 청크만 읽었다."
+   },
+   "sample_review_2": {
+    "seed": 20261130,
+    "size": 10,
+    "strata": {
+     "with_ignore": [
+      "dfc-2",
+      "dwc-5",
+      "hmx-1",
+      "hmx-3",
+      "hmx-5",
+      "hmx-6",
+      "ksi-2",
+      "ksi-3",
+      "ksi-4",
+      "lnf-1",
+      "lnf-6",
+      "nxd-2",
+      "nxd-3",
+      "nxd-5",
+      "sbl-5",
+      "usr-5",
+      "usr-6",
+      "usr-7",
+      "usr-9",
+      "wjb-1"
+     ],
+     "without_ignore": [
+      "dfc-1",
+      "dfc-4",
+      "dfc-6",
+      "dwc-1",
+      "dwc-2",
+      "dwc-3",
+      "hmx-4",
+      "ksi-5",
+      "ksoe-1",
+      "lnf-2",
+      "lnf-3",
+      "lnf-5",
+      "nxd-1",
+      "nxd-4",
+      "sbl-4",
+      "smt-1",
+      "smt-2",
+      "smt-3",
+      "smt-4",
+      "smt-5",
+      "sol-1",
+      "sol-3",
+      "usr-1",
+      "usr-10",
+      "usr-2",
+      "usr-4",
+      "usr-8",
+      "wjb-2",
+      "wjb-3",
+      "wjb-4",
+      "wjb-5"
+     ]
+    },
+    "questions": [
+     "hmx-5",
+     "usr-9",
+     "dwc-5",
+     "lnf-6",
+     "wjb-3",
+     "lnf-5",
+     "lnf-2",
+     "dfc-6",
+     "usr-10",
+     "sol-3"
+    ],
+    "questions_with_ignore": 4,
+    "draw": "1차 10문항을 뺀 질문을 ignore 청크 유무로 나누고 max(3, 비례 배분)으로 random.Random(20261130).sample, ignore 층 먼저. scripts/sample_review_retrieval.py draw2(), 층 기준 라벨은 data/eval/snapshots/sample2_labels.json",
+    "chunks_judged": 86,
+    "by_label": {
+     "answer": {
+      "chunks": 61,
+      "wrong": 1,
+      "error_rate_percent": 1.6,
+      "distinct_texts": 58,
+      "distinct_texts_with_errors": 1
+     },
+     "ignore": {
+      "chunks": 25,
+      "wrong": 3,
+      "error_rate_percent": 12.0,
+      "distinct_texts": 24,
+      "distinct_texts_with_errors": 3
+     }
+    },
+    "verdicts": {
+     "answer": 63,
+     "ignore_partial": 20,
+     "ignore_superseded": 3
+    },
+    "wrong_chunks": 4,
+    "wrong_chunks_by_cause": {
+     "direction_missing": 1,
+     "identified_but_ignored": 3
+    },
+    "questions_with_errors": [
+     "hmx-5",
+     "usr-9"
+    ],
+    "per_question": {
+     "hmx-5": {
+      "answer_chunks": 27,
+      "answer_wrong": 0,
+      "ignore_chunks": 6,
+      "ignore_wrong": 1
+     },
+     "usr-9": {
+      "answer_chunks": 14,
+      "answer_wrong": 1,
+      "ignore_chunks": 13,
+      "ignore_wrong": 2
+     },
+     "dwc-5": {
+      "answer_chunks": 1,
+      "answer_wrong": 0,
+      "ignore_chunks": 3,
+      "ignore_wrong": 0
+     },
+     "lnf-6": {
+      "answer_chunks": 5,
+      "answer_wrong": 0,
+      "ignore_chunks": 3,
+      "ignore_wrong": 0
+     },
+     "wjb-3": {
+      "answer_chunks": 1,
+      "answer_wrong": 0,
+      "ignore_chunks": 0,
+      "ignore_wrong": 0
+     },
+     "lnf-5": {
+      "answer_chunks": 2,
+      "answer_wrong": 0,
+      "ignore_chunks": 0,
+      "ignore_wrong": 0
+     },
+     "lnf-2": {
+      "answer_chunks": 6,
+      "answer_wrong": 0,
+      "ignore_chunks": 0,
+      "ignore_wrong": 0
+     },
+     "dfc-6": {
+      "answer_chunks": 2,
+      "answer_wrong": 0,
+      "ignore_chunks": 0,
+      "ignore_wrong": 0
+     },
+     "usr-10": {
+      "answer_chunks": 2,
+      "answer_wrong": 0,
+      "ignore_chunks": 0,
+      "ignore_wrong": 0
+     },
+     "sol-3": {
+      "answer_chunks": 1,
+      "answer_wrong": 0,
+      "ignore_chunks": 0,
+      "ignore_wrong": 0
+     }
+    },
+    "labels_fixed": 4,
+    "causes": {
+     "direction_missing": "계약 상대방·주식 수·비율만 있고 산 것인지 판 것인지, 보유 비율인지가 없다(기준 8).",
+     "identified_but_ignored": "공시 제목이나 보고사유로 대상이 특정되고 값도 맞는데 ignore에 들어 있었다(기준 2)."
+    },
+    "judge": "Claude Opus 5.5, 1차 표본을 판정하고 고친 세션(같은 모델 계열)",
+    "note": "판정 기준과 추출 코드를 뽑기 전에 커밋했다. 1차 표본에서 같은 원인을 찾으려고 일부 질문의 정답 청크를 이미 읽은 상태였으므로 완전히 새로운 판정은 아니다. 현재 라벨을 알고 판정했다. 누락된 정답은 검사 대상이 아니다."
    },
    "derived_counts": {
     "sbl2_regex_candidates": 147,
@@ -6635,10 +6807,10 @@
    ],
    "label_source": "answer_patterns + adjudication",
    "candidate_count": 25626,
-   "answer_chunk_count": 27,
+   "answer_chunk_count": 28,
    "primary_chunk_count": 5,
-   "repeated_chunk_count": 22,
-   "ignore_chunk_count": 6,
+   "repeated_chunk_count": 23,
+   "ignore_chunk_count": 5,
    "confidence": "high",
    "lexical_overlap": 1.0,
    "lexical_overlap_idf": 1.0,
@@ -6805,6 +6977,16 @@
     },
     {
      "rcept_no": "20261102000310",
+     "chunk_no": 2,
+     "report_nm": "주식등의대량보유상황보고서(약식)",
+     "rcept_dt": "2026-11-02",
+     "source": "repeated",
+     "source_kind": "기타 공시",
+     "sha256": "61ed710030a3365deb83e93c87cdba5f7b03bfd6842b084d836e90303157d98f",
+     "preview": "| 요약정보 | 요약정보 | 요약정보 | 요약정보 | | --- | --- | --- | --- | | 보고특례 적용전문투자자 구분 | - | - | - | | 발행회사명 | (주"
+    },
+    {
+     "rcept_no": "20261102000310",
      "chunk_no": 31,
      "report_nm": "주식등의대량보유상황보고서(약식)",
      "rcept_dt": "2026-11-02",
@@ -6915,19 +7097,6 @@
     }
    ],
    "ignore_chunks": [
-    {
-     "rcept_no": "20261102000310",
-     "chunk_no": 2,
-     "report_nm": "주식등의대량보유상황보고서(약식)",
-     "rcept_dt": "2026-11-02",
-     "kind": "partial",
-     "ignore_from": [
-      "adjudication"
-     ],
-     "reason": "(주)쏠리드 보유 939,849주(11.10%)만 있고 전환사채라는 표시가 이 청크에 없다.",
-     "sha256": "61ed710030a3365deb83e93c87cdba5f7b03bfd6842b084d836e90303157d98f",
-     "preview": "| 요약정보 | 요약정보 | 요약정보 | 요약정보 | | --- | --- | --- | --- | | 보고특례 적용전문투자자 구분 | - | - | - | | 발행회사명 | (주"
-    },
     {
      "rcept_no": "20261102000310",
      "chunk_no": 19,
@@ -9055,10 +9224,10 @@
    "answer_patterns": null,
    "label_source": "blind_labels.json answer_chunk_ids + adjudication",
    "candidate_count": 3112,
-   "answer_chunk_count": 14,
+   "answer_chunk_count": 15,
    "primary_chunk_count": 3,
-   "repeated_chunk_count": 11,
-   "ignore_chunk_count": 13,
+   "repeated_chunk_count": 12,
+   "ignore_chunk_count": 12,
    "confidence": "high",
    "lexical_overlap": 0.833,
    "lexical_overlap_idf": 0.648,
@@ -9092,6 +9261,26 @@
      "source_kind": "정답 공시",
      "sha256": "53dda96c3beb484d8d2eca7025c7dc91697876b9e10d3d0a2def35ebf6abdcb7",
      "preview": "| 성명(법인)명 | 관계 | 변경전 | 변경전 | 변경후 | 변경후 | 비고 | | --- | --- | --- | --- | --- | --- | --- | | 성명(법인)명 "
+    },
+    {
+     "rcept_no": "20261001800642",
+     "chunk_no": 5,
+     "report_nm": "최대주주등소유주식변동신고서(최대주주변경시)",
+     "rcept_dt": "2026-10-01",
+     "source": "repeated",
+     "source_kind": "기타 공시",
+     "sha256": "71d7781736386addeb0bd0fa1c21a04ed5641525128ad85990651a442d3f1a74",
+     "preview": "| 보고일자 | 보고일자 | 소유주식 | 소유주식 | 소유주식 | | --- | --- | --- | --- | --- | | 보고일자 | 보고일자 | 구분 | 주식수 | 비율 |"
+    },
+    {
+     "rcept_no": "20261001800642",
+     "chunk_no": 9,
+     "report_nm": "최대주주등소유주식변동신고서(최대주주변경시)",
+     "rcept_dt": "2026-10-01",
+     "source": "repeated",
+     "source_kind": "기타 공시",
+     "sha256": "8f92c3ba5f80c3f55fe97d884b623eb15065d90364f12846798371dc62c372db",
+     "preview": "| 보고일자 | 보고일자 | 소유주식 | 소유주식 | 소유주식 | | --- | --- | --- | --- | --- | | 보고일자 | 보고일자 | 구분 | 주식수 | 비율 |"
     },
     {
      "rcept_no": "20261001800642",
@@ -9142,16 +9331,6 @@
      "source_kind": "기타 공시",
      "sha256": "4dfe69f9357d2a70700ea6293f87fac8ffe0119c7f7cb4d9f0cdf62cf2d61b90",
      "preview": "| 관계 | 성명(명칭) | 생년월일또는사업자등록번호 등 | 소유에 준하는 보유(자본시장과 금융투자업에 관한 법률 시행령 제142조) 형태 / 제1호 | 소유에 준하는 보유(자본시"
-    },
-    {
-     "rcept_no": "20261002000274",
-     "chunk_no": 41,
-     "report_nm": "주식등의대량보유상황보고서(일반)",
-     "rcept_dt": "2026-10-02",
-     "source": "repeated",
-     "source_kind": "기타 공시",
-     "sha256": "913c0d4a3a922804d53a6c376fc661c9846e0ef829674c5d6c8ac9448a470385",
-     "preview": "| 연번 | 성명(명칭) | 보고자와의관계 | 생년월일 또는사업자등록번호 등 | 주식등의종류 | 주식등의수 | 계약 상대방 | 계약의종류 | 계약체결(변경)일 | 계약기간 | 비율"
     },
     {
      "rcept_no": "20261116000262",
@@ -9207,19 +9386,6 @@
    "ignore_chunks": [
     {
      "rcept_no": "20261001800642",
-     "chunk_no": 5,
-     "report_nm": "최대주주등소유주식변동신고서(최대주주변경시)",
-     "rcept_dt": "2026-10-01",
-     "kind": "partial",
-     "ignore_from": [
-      "adjudication"
-     ],
-     "reason": "비율은 있으나 누구의 현재 지분인지 청크로 알 수 없거나, 변경 전 최대주주의 지분이거나, 증감분이다.",
-     "sha256": "71d7781736386addeb0bd0fa1c21a04ed5641525128ad85990651a442d3f1a74",
-     "preview": "| 보고일자 | 보고일자 | 소유주식 | 소유주식 | 소유주식 | | --- | --- | --- | --- | --- | | 보고일자 | 보고일자 | 구분 | 주식수 | 비율 |"
-    },
-    {
-     "rcept_no": "20261001800642",
      "chunk_no": 7,
      "report_nm": "최대주주등소유주식변동신고서(최대주주변경시)",
      "rcept_dt": "2026-10-01",
@@ -9230,19 +9396,6 @@
      "reason": "비율은 있으나 누구의 현재 지분인지 청크로 알 수 없거나, 변경 전 최대주주의 지분이거나, 증감분이다.",
      "sha256": "419d648b00ccf81ecb373b4b4decec52a802948fa074f1c8b2f174dce8e2036b",
      "preview": "| 성명 | 생년월일 또는 사업자등록번호 | 생년월일 또는 사업자등록번호 | 성별 | 국내외 구분 | 국적 | 최대주주 및 발행회사와의 관계 | 겸직내용1 | 겸직내용2 | 보통주"
-    },
-    {
-     "rcept_no": "20261001800642",
-     "chunk_no": 9,
-     "report_nm": "최대주주등소유주식변동신고서(최대주주변경시)",
-     "rcept_dt": "2026-10-01",
-     "kind": "partial",
-     "ignore_from": [
-      "adjudication"
-     ],
-     "reason": "비율은 있으나 누구의 현재 지분인지 청크로 알 수 없거나, 변경 전 최대주주의 지분이거나, 증감분이다.",
-     "sha256": "8f92c3ba5f80c3f55fe97d884b623eb15065d90364f12846798371dc62c372db",
-     "preview": "| 보고일자 | 보고일자 | 소유주식 | 소유주식 | 소유주식 | | --- | --- | --- | --- | --- | | 보고일자 | 보고일자 | 구분 | 주식수 | 비율 |"
     },
     {
      "rcept_no": "20261001800642",
@@ -9308,6 +9461,19 @@
      "reason": "비율은 있으나 누구의 현재 지분인지 청크로 알 수 없거나, 변경 전 최대주주의 지분이거나, 증감분이다.",
      "sha256": "741095b37355fd0dcc28967829df114f9350654f6d5cb1c665508f6333a3e4ff",
      "preview": "| 의결권있는발행주식 총수(I) | 보유잠재주식의 수(a1+a2+B+C+D+E+F+G=H) | 보유비율(%) / 주식등의 보유비율[A+H / I+H-(E+F+G)※] × 100 |"
+    },
+    {
+     "rcept_no": "20261002000274",
+     "chunk_no": 41,
+     "report_nm": "주식등의대량보유상황보고서(일반)",
+     "rcept_dt": "2026-10-02",
+     "kind": "partial",
+     "ignore_from": [
+      "sample_review_2"
+     ],
+     "reason": "ADA·계약 상대방·63.41이 있으나 산 것인지 판 것인지와 보유 비율인지가 없다. 거울 청크 20261002000244#37은 ignore다.",
+     "sha256": "913c0d4a3a922804d53a6c376fc661c9846e0ef829674c5d6c8ac9448a470385",
+     "preview": "| 연번 | 성명(명칭) | 보고자와의관계 | 생년월일 또는사업자등록번호 등 | 주식등의종류 | 주식등의수 | 계약 상대방 | 계약의종류 | 계약체결(변경)일 | 계약기간 | 비율"
     },
     {
      "rcept_no": "20261002000274",

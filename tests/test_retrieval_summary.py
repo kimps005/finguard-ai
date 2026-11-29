@@ -136,6 +136,49 @@ def test_sample_review():
         assert r["twin"]["chunk_id"] != r["chunk_id"] and r["twin"]["quote"] and r["cause"] in got["causes"]
 
 
+def test_sample_review_2():
+    """Second sample: the stratified draw, the verdicts and both error rates, recomputed from the rows."""
+    got, sample = REVIEW["sample_review_2"], ADJ["sample_review_2"]["sample"]
+    labels = load("snapshots/sample2_labels.json")
+    bench = {q["id"]: q for q in BENCH["questions"]}
+    first = REVIEW["sample_review"]["questions"]
+    assert got == SUMMARY["sample_review_2"] and set(labels) == set(bench)
+    rest = sorted(set(labels) - set(first))
+    a, b = [q for q in rest if labels[q]["ignore"]], [q for q in rest if not labels[q]["ignore"]]
+    k = max(3, round(got["size"] * len(a) / len(rest)))
+    rng = random.Random(got["seed"])
+    drawn = rng.sample(a, k) + rng.sample(b, got["size"] - k)
+    assert got["strata"] == {"with_ignore": a, "without_ignore": b} and got["questions"] == drawn
+    assert got["questions_with_ignore"] == k and not set(drawn) & set(first)
+    assert got["seed"] not in (REVIEW["random_sample"]["seed"], REVIEW["sample_review"]["seed"])
+    # Every answer and ignore chunk of the drawn questions, as labelled before the draw, has one verdict.
+    assert sorted((r["qid"], r["label"], r["chunk_id"]) for r in sample) == sorted(
+        (q, side, c) for q in drawn for side in ("answer", "ignore") for c in labels[q][side])
+    assert all(r["verdict"] in VERDICTS and r["reason"] and r["quote"] for r in sample)
+    errors = [r for r in sample if (r["label"] == "answer") != (r["verdict"] == "answer")
+              or r["verdict"] == "not_answer"]
+    for side in ("answer", "ignore"):
+        rows, bad = [r for r in sample if r["label"] == side], [r for r in errors if r["label"] == side]
+        assert got["by_label"][side] == {
+            "chunks": len(rows), "wrong": len(bad), "error_rate_percent": round(len(bad) / len(rows) * 100, 1),
+            "distinct_texts": len({(r["qid"], r["text_group"]) for r in rows}),
+            "distinct_texts_with_errors": len({(r["qid"], r["text_group"]) for r in bad})}
+        for q in drawn:
+            assert got["per_question"][q][f"{side}_chunks"] == sum(r["qid"] == q for r in rows)
+            assert got["per_question"][q][f"{side}_wrong"] == sum(r["qid"] == q for r in bad)
+    assert set(got["per_question"]) == set(drawn)
+    assert got["chunks_judged"] == len(sample) and got["wrong_chunks"] == len(errors)
+    assert got["verdicts"] == Counter(r["verdict"] for r in sample)
+    assert got["wrong_chunks_by_cause"] == Counter(r["cause"] for r in errors)
+    assert got["questions_with_errors"] == sorted({r["qid"] for r in errors})
+    assert got["labels_fixed"] == sum(r["applied"] for r in errors) == len(errors)
+    for q in drawn:  # the fixed labels are the final ones, and nothing else in the question moved
+        answers = {r["chunk_id"] for r in sample if r["qid"] == q and r["verdict"] == "answer"}
+        assert set(ids(bench[q]["answer_chunks"])) == answers
+        assert set(ids(bench[q]["ignore_chunks"])) == {
+            r["chunk_id"] for r in sample if r["qid"] == q and r["verdict"].startswith("ignore")}
+
+
 @pytest.mark.parametrize("label,verdict,expected", [
     ("answer", "answer", False), ("answer", "ignore_partial", True), ("answer", "not_answer", True),
     ("ignore", "ignore_superseded", False), ("ignore", "answer", True), ("ignore", "not_answer", True)])
