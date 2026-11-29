@@ -311,7 +311,7 @@ USER = [
       r"계약상대 \| (오세아니아|중동|아프리카|아시아) 소재 선[사주]"),
 ]
 # Searches run over the whole scope on whitespace-normalised chunk_text, several spellings of the answer each:
-# (regex, earliest filing date, number of hits without a rule, all reviewed as no answer)
+# (regex, earliest filing date, pinned number of hits without a rule: a change stops the run)
 SEARCH = {
     "usr-1": (r"72,496", None, 0), "usr-2": (r"43,704", None, 4),
     "usr-4": (r"486,376|4,863|4,864|고잔연립5", None, 2), "usr-5": (r"이메디슨", None, 48),
@@ -323,19 +323,20 @@ SEARCH = {
 }
 
 # Matched-question random sample (same seed and draw as adjudication_input.md section 3):
-# verdict of the question's chunks, evidence, missing-answer search regex, hits reviewed as no answer.
+# value regex, missing-answer search regex, pinned number of hits outside the labels. No per-chunk verdict was
+# recorded when the sample was read, so only the presence of the value is computed, not an error rate.
 SAMPLE = {
-    "lnf-4": ("answer", r"USD 118,200,000",
+    "lnf-4": (r"USD 118,200,000",
               r"118,200,000|1\.182억|1억 ?1,?820만|161,7\d\d,|1,617|LFP.{0,40}(공급|판매) ?계약", 10),
-    "dfc-3": ("answer", r".{0,30}6,864,360", r"6,864,360|7\.74|686만", 0),
-    "dfc-5": ("answer", r"종료일 \| 2036-11-30", r"내포|2036-11-30|2036년 11월 30일", 1),
-    "sbl-1": ("answer", r".{0,40}1,322,000", r"1,322,000|132만|예정 ?발행가", 37),
-    "sbl-4": ("answer", r"USD 68,754,502", r"68,754,502|93,478,620,919|93,479|934\.8|6,875만", 0),
-    "dwc-4": ("answer", r"신규수주\(누적\) \| 124,782", r"124,782|12조 ?4,7|12\.4[78]조|12,478,|신규 ?수주.{0,40}누", 1),
-    "nxd-4": ("answer", r"USD ?1,150,000", r"1,150,000|115만|1,587,345", 1),
-    "sol-2": ("answer", r"ADA는 2025년 12월 15일.{0,40}", r"2025년 12월 15일|2025[-.]12[-.]15|설립일", 4),
-    "ksoe-3": ("answer", r"컨테이너선 [62]척 \| 2\. 계약내역 \| 계약금액\(원\) \| [\d,]+", r"HMM|1,439,7|14,397|479,9|4,799", 1),
-    "ksoe-5": ("answer", r"자산총액비중 : 12\.66%", r"12\.66|자산총액 ?비중.{0,12}12", 0),
+    "dfc-3": (r".{0,30}6,864,360", r"6,864,360|7\.74|686만", 0),
+    "dfc-5": (r"종료일 \| 2036-11-30", r"내포|2036-11-30|2036년 11월 30일", 1),
+    "sbl-1": (r".{0,40}1,322,000", r"1,322,000|132만|예정 ?발행가", 37),
+    "sbl-4": (r"USD 68,754,502", r"68,754,502|93,478,620,919|93,479|934\.8|6,875만", 0),
+    "dwc-4": (r"신규수주\(누적\) \| 124,782", r"124,782|12조 ?4,7|12\.4[78]조|12,478,|신규 ?수주.{0,40}누", 1),
+    "nxd-4": (r"USD ?1,150,000", r"1,150,000|115만|1,587,345", 1),
+    "sol-2": (r"ADA는 2025년 12월 15일.{0,40}", r"2025년 12월 15일|2025[-.]12[-.]15|설립일", 4),
+    "ksoe-3": (r"컨테이너선 [62]척 \| 2\. 계약내역 \| 계약금액\(원\) \| [\d,]+", r"HMM|1,439,7|14,397|479,9|4,799", 1),
+    "ksoe-5": (r"자산총액비중 : 12\.66%", r"12\.66|자산총액 ?비중.{0,12}12", 0),
 }
 
 # Answers and near-answers that both labels missed, found by MATCHED_SEARCH (the 44 questions that are
@@ -369,7 +370,7 @@ FOUND = [
       r"12,487,993주, 상장(예정)?일 '26\.10\.08"),
 ]
 
-# question: alternatives, each a list of regexes that must all match; then hits reviewed as no answer.
+# question: alternatives, each a list of regexes that must all match; then the pinned number of hits without a verdict.
 # Hits were read as excerpts around the matches, one per distinct excerpt.
 MATCHED_SEARCH = {
     "lnf-1": ([
@@ -529,7 +530,7 @@ MATCHED_SEARCH = {
     ], 3),
 }
 
-NOT_JUDGED = {"ksi-1": "사용자 지시로 삭제. 두 증자 납입일이 정정 6회로 계속 바뀌어 하나의 정답이 없으므로 청크 판정을 하지 않았다."}
+NOT_JUDGED = {"ksi-1": "사용자 지시로 삭제. 두 증자 납입일이 정정으로 계속 바뀌어 하나의 정답이 없으므로 청크 판정을 하지 않았다."}
 
 
 def chunk(k):
@@ -562,8 +563,27 @@ def search(corp, rx, since=None):
 def outside(qid, corp, rx, since, known, reviewed):
     extra = [k for k in search(corp, rx, since) if k not in known]
     if len(extra) != reviewed:
-        raise SystemExit(f"{qid}: 판정 밖 검색 청크 {len(extra)}개 (검토한 수 {reviewed}) {extra}")
+        raise SystemExit(f"{qid}: 판정 밖 검색 청크 {len(extra)}개 (고정한 수 {reviewed}) {extra}")
     return extra
+
+
+def derived(L):
+    """Counts quoted in question notes (build_retrieval_benchmark.DELETED, rev), taken from the database."""
+    rows = conn().execute("SELECT rcept_no, chunk_no, corp_code, report_nm FROM dart_chunks WHERE "
+                          "(corp_code = '00618410' AND report_nm ~ '정정.*유상증자결정') "
+                          "OR (corp_code = '00164830' AND report_nm ~ '단일판매' AND report_nm !~ '정정')").fetchall()
+    payment, ships = set(), set()
+    for rcept, no, corp, _ in rows:
+        text = chunk(f"{rcept}#{no}")[2]
+        if corp == "00618410":
+            if re.search(r"9\. 납입일 \| 납입일 변경에따른 정정 \| [^|]+\| [^|]+", text):
+                payment.add(rcept)
+        elif re.search(r"체결계약명 \| [^|]*\d+척", text):
+            ships.add(rcept)
+    sbl = conn().execute("SELECT rcept_no, chunk_no FROM dart_chunks WHERE corp_code = '00877059'").fetchall()
+    return {"sbl2_regex_candidates": sum(bool(re.search(SBL2_ANSWER, chunk(f"{a}#{b}")[2])) for a, b in sbl),
+            "ksi1_payment_corrections": len(payment), "usr10_ship_filings": len(ships),
+            **{f"{q.replace('-', '')}_blind_answers": len(L[q]["answer_chunk_ids"]) for q in ("sbl-2", "hmx-2", "usr-3")}}
 
 
 def git_show(path, commit):
@@ -635,7 +655,7 @@ def build():
         if lost or len(judged_ids) != len(set(judged_ids)):
             raise SystemExit(f"{qid}: 판정 누락·중복 {sorted(lost)}")
         user_search[qid] = {"regex": rx, "since": since,
-                            "reviewed_no_answer": outside(qid, L[qid]["corp_code"], rx, since, judged_ids, reviewed),
+                            "hits_not_labelled": outside(qid, L[qid]["corp_code"], rx, since, judged_ids, reviewed),
                             "missing_answers_found": sorted(x["chunk_id"] for x in questions[qid]["chunks"]
                                                             if x["label_side"] == "user_search"
                                                             and x["verdict"] == "answer")}
@@ -658,8 +678,8 @@ def build():
         hits = {k for alt in alternatives for k in set.intersection(*(set(search(q0["corp_code"], rx)) for rx in alt))}
         extra = sorted(hits - known)
         if len(extra) != reviewed:
-            raise SystemExit(f"{qid}: 판정 밖 검색 청크 {len(extra)}개 (검토한 수 {reviewed})")
-        matched[qid] = {"regex_alternatives": alternatives, "reviewed_no_answer": extra,
+            raise SystemExit(f"{qid}: 판정 밖 검색 청크 {len(extra)}개 (고정한 수 {reviewed})")
+        matched[qid] = {"regex_alternatives": alternatives, "hits_not_labelled": extra,
                         "missing_answers_found": sorted(x["chunk_id"] for x in judged_chunks
                                                         if x["label_side"] == "search" and x["verdict"] == "answer")}
 
@@ -670,13 +690,14 @@ def build():
         raise SystemExit(f"표본이 다릅니다 {sample}")
     sample_rows, sample_search = [], {}
     for qid in sample:
-        verdict, evidence, rx, reviewed = SAMPLE[qid]
-        sample_search[qid] = {"regex": rx, "reviewed_no_answer": outside(
+        evidence, rx, reviewed = SAMPLE[qid]
+        sample_search[qid] = {"regex": rx, "hits_not_labelled": outside(
             qid, L[qid]["corp_code"], rx, None, L[qid]["answer_chunk_ids"], reviewed)}
         for k in L[qid]["answer_chunk_ids"]:
-            nm, dt, _ = chunk(k)
-            sample_rows.append({"qid": qid, "chunk_id": k, "verdict": verdict, "report_nm": nm, "rcept_dt": dt,
-                                "quote": quote(k, evidence)})
+            nm, dt, text = chunk(k)
+            m = re.search(evidence, text)
+            sample_rows.append({"qid": qid, "chunk_id": k, "value_present": bool(m), "report_nm": nm, "rcept_dt": dt,
+                                "quote": m.group(0).strip(" |") if m else None})
 
     def tally(side_name):
         c = Counter(x["verdict"] for q in questions.values() for x in q["chunks"] if x["label_side"] == side_name)
@@ -694,18 +715,25 @@ def build():
         "random_sample": {"seed": SAMPLE_SEED, "size": SAMPLE_SIZE,
                           "draw": f"random.Random({SAMPLE_SEED}).sample(sorted(완전 일치 질문 id), {SAMPLE_SIZE})",
                           "questions": sample, "chunks_checked": len(sample_rows),
-                          "wrong_chunks": sum(x["verdict"] != "answer" for x in sample_rows),
+                          "value_present_chunks": sum(x["value_present"] for x in sample_rows),
                           "missing_search": sample_search,
-                          "note": "정답이 든 부분(긴 청크는 그 앞뒤)을 읽고 판정. 같은 텍스트가 반복되는 sbl-1·ksoe-5는 서로 다른 "
-                                  "텍스트마다 한 번 읽음. 기존·블라인드 라벨이 일치한 청크라는 것을 알고 판정해 독립 검증은 아님."},
-        "matched_search": {"questions": len(matched), "found": tally("search"),
-                           "reviewed_no_answer": sum(len(m["reviewed_no_answer"]) for m in matched.values()),
+                          "note": "청크별 판정을 기록하지 않아 오류율은 측정하지 않았다. value_present_chunks는 정답 값 정규식이 "
+                                  "맞은 청크 수일 뿐이다. 정답이 든 부분(긴 청크는 그 앞뒤)을 읽었다. 같은 텍스트가 반복되는 sbl-1·ksoe-5는 서로 다른 "
+                                  "텍스트마다 한 번 읽음. 기존·블라인드 라벨이 일치한 청크라는 것을 알고 읽어 독립 검증은 아님."},
+        "derived": derived(L),
+        "matched_search": {"method": "질문마다 정답 값의 여러 표기를 정규식으로 만들어 같은 기업 범위 전체의 chunk_text(공백 정규화)를 "
+                                     "검색하고, 기존·블라인드 라벨과 이미 판정한 청크를 뺀 후보를 읽음. 대상은 user_style과 무작위 "
+                                     "표본이 아닌 질문(이후 삭제한 sol-5 포함).",
+                           "limitation": "정규식으로 찾은 것에 한정되며 다른 표현으로 쓴 정답은 남아 있을 수 있다. 후보는 맞은 부분 "
+                                         "앞뒤 발췌를 같은 발췌끼리 묶어 읽었고 청크별 '정답 아님' 판정은 기록하지 않았다. "
+                                         "hits_not_labelled는 검색됐지만 정답·ignore로 넣지 않은 청크이며, 판정을 통과했다는 뜻이 아니다.",
+                           "questions": len(matched), "found": tally("search"),
+                           "hits_not_labelled": sum(len(m["hits_not_labelled"]) for m in matched.values()),
                            "per_question": matched},
         "user_style": {"questions": len(SEARCH), "blind_answer": tally("user_blind_answer"),
                        "blind_partial": tally("user_blind_partial"), "found_by_search": tally("user_search"),
                        "search": user_search},
     }
-    summary["random_sample"]["wrong_rate"] = round(summary["random_sample"]["wrong_chunks"] / len(sample_rows), 4)
     return {
         "metadata": {
             "method": "LLM 교차검증(독립 재라벨링 + 제3자 판정), 사람 검수 없음",
@@ -720,7 +748,7 @@ def build():
                 "다른 불일치 청크와 user_style 청크도 긴 것은 잘린 본문이나 핵심 단어 앞뒤만 읽었다.",
                 "불일치 판정 때 어느 쪽 라벨인지와 블라인드 메모를 본 상태였으므로 블라인드 라벨과 독립된 판정이 아니다. "
                 "user_style도 앞 단계에서 라벨과 메모를 본 같은 세션이 판정했다.",
-                "누락 검색은 남은 62문항 모두에 했으나 정규식으로 찾은 것에 한정되고, 후보는 맞은 부분 앞뒤 발췌를 "
+                "누락 검색은 남은 질문 모두에 했으나 정규식으로 찾은 것에 한정되고, 후보는 맞은 부분 앞뒤 발췌를 "
                 "같은 발췌끼리 묶어 읽었다. 다른 말로 쓴 정답은 남아 있을 수 있다.",
                 "근거 인용은 정규식이 맞은 부분일 뿐이며 판정의 옳음을 증명하지 않는다.",
             ],

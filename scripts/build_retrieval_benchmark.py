@@ -302,13 +302,6 @@ QUESTIONS = [
          q="에쓰오일 3분기 영업이익 얼마야?",
          a="3분기 영업이익은 1,406,653백만원이다.",
          parts=[P("20261102800404", num("1,406,653"))]),
-    dict(id="sol-5", corp="00138279", types=["reason"], dtype=["MAJOR_HOLDER"],
-         q="에쓰오일 지분 넘겨받으면서 ADA는 대금을 뭘로 치렀어?",
-         a="SAOC가 발행한 채권(Promissory Note)을 주식 이전 대가로 지급했다(대량보유보고서의 총 매매금액은 USD 9,387,000,000).",
-         parts=[P("20261001800285", r"Promissory Note|채권을 주식이전의 대가")],
-         orig="에쓰오일 지분 넘겨받으면서 ADA는 현금 대신 뭘 줬어?",
-         rev="대상: 최대주주변경 공시는 채권 양도, 대량보유보고서는 매매대금 USD 93.87억·자기자금으로 적어 '현금 대신' 전제가 "
-             "한쪽 공시에만 맞음. 전제를 빼고 지급 수단을 묻게 함. 매매금액만 있는 청크는 ignore."),
 
     # HD한국조선해양 00164830
     dict(id="ksoe-1", corp="00164830", types=["number"], dtype=["EARNINGS"],
@@ -337,19 +330,21 @@ DELETED = [
     dict(id="sbl-2", q="삼성바이오 유상증자로 3조 모아서 대부분 어디에 쓰는 거야?",
          reason="정답 50개 초과·시점: '3조'는 예정가 기준이고 1차 발행가 확정 뒤 2.66조·시설자금 0으로 바뀜(정정 여러 번). "
                 "전제를 빼도 자금 사용 목적 표와 'PolyPeptide 인수' 문장이 증권신고서·투자설명서 정정본마다 반복돼 "
-                "정규식으로 센 정답 후보가 133청크(블라인드 라벨로는 81청크). 질문을 좁혀도 같은 서술이 남아 줄지 않음."),
+                "정규식으로 센 정답 후보가 {sbl2_regex_candidates}청크(블라인드 라벨로는 {sbl2_blind_answers}청크). 질문을 좁혀도 같은 서술이 남아 줄지 않음."),
     dict(id="ksi-1", q="KS인더스트리 10월에 결정한 유상증자 두 건, 돈 들어오는 날이 각각 언제야?",
-         reason="시점(지시에 따른 삭제): 두 증자 납입일이 정정 6회로 계속 바뀌어(10/12→10/20→10/28, "
+         reason="시점(지시에 따른 삭제): 두 증자 납입일이 정정 {ksi1_payment_corrections}회로 계속 바뀌어(10/12→10/20→10/28, "
                 "10/23→11/2→11/10→11/18→11/26→2027-01-15) 하나의 정답이 없음."),
     dict(id="hmx-2", q="휴맥스가 휴맥스홀딩스 합칠 때 홀딩스 주식 1주에 휴맥스 주식 몇 주 줬어?",
-         reason="정답 50개 초과: 합병비율이 합병 증권신고서·정정본·투자설명서에 반복돼 블라인드 라벨 기준 정답 163청크. "
+         reason="정답 50개 초과: 합병비율이 합병 증권신고서·정정본·투자설명서에 반복돼 블라인드 라벨 기준 정답 {hmx2_blind_answers}청크. "
                 "비율은 바뀌지 않아 질문을 좁혀도 정답 수가 줄지 않음."),
     dict(id="sol-2", q="에쓰오일 지분 넘겨받은 아람코 계열사는 생긴 지 얼마나 됐어?",
          reason="실제 투자자가 하지 않을 질문(지시에 따른 삭제): 최대주주 계열사의 설립 시기."),
     dict(id="ksoe-4", q="현대삼호 컨테이너선 계약금액은 환율 얼마로 계산한 거야?",
          reason="실제 투자자가 하지 않을 질문(지시에 따른 삭제): 계약금액 환산 환율."),
+    dict(id="sol-5", q="에쓰오일 지분 넘겨받으면서 ADA는 대금을 뭘로 치렀어?",
+         reason="정답이 하나가 아님: 최대주주변경 공시는 채권 양도(Promissory Note), 대량보유보고서는 자기자금으로 적음."),
     dict(id="usr-3", q="삼바 유증한다던데 주식 몇 주나 새로 찍는 거야?", user_style=True,
-         reason="정답 50개 초과: 신주 2,270,000주가 결정 공시·증권신고서·투자설명서·정정본·청약/발행 결과에 반복돼 블라인드 라벨 기준 정답 165청크. "
+         reason="정답 50개 초과: 신주 2,270,000주가 결정 공시·증권신고서·투자설명서·정정본·청약/발행 결과에 반복돼 블라인드 라벨 기준 정답 {usr3_blind_answers}청크. "
                 "주식 수가 끝까지 바뀌지 않아 질문을 좁혀도 정답 수가 줄지 않음."),
 ]
 
@@ -381,7 +376,7 @@ USER_STYLE = {
     "usr-10": dict(types=["number", "compare"], dtype=["SUPPLY"],
                    q="HD한국조선해양 자회사 HMM한테 배 수주한 거 몇 척이고 얼마짜리야",
                    a="10/20 HMM 컨테이너선: HD현대삼호 6척 1조 4,397억원, HD현대중공업 2척 4,799억원이다.",
-                   rev="대상: 자회사 선박 수주 공시가 범위 안에 7건. 발주처를 넣어 10/20 HMM 두 건으로 특정."),
+                   rev="대상: 자회사 선박 수주 공시가 범위 안에 {usr10_ship_filings}건. 발주처를 넣어 10/20 HMM 두 건으로 특정."),
 }
 
 
@@ -598,7 +593,8 @@ def build(args):
                 items.append({
                     "id": q["id"], "question": q["q"], "reference_answer": q["a"],
                     "user_style": bool(q.get("user_style")),
-                    **({"revision": {"original_question": q["orig"], "reason": q["rev"]}} if "orig" in q else {}),
+                    **({"revision": {"original_question": q["orig"],
+                                     "reason": q["rev"].format(**adjudication["summary"]["derived"])}} if "orig" in q else {}),
                     "corp_code": corp, "corp_name": issuers[corp]["corp_name"],
                     "scope": {"corp_code": corp, "rcept_dt_from": receipts["period"][0],
                               "rcept_dt_to": receipts["period"][1]},
@@ -688,13 +684,14 @@ def review_meta(blind, adjudication, items, effects):
             "existing_only_verdicts": adj["existing_only"],
             "blind_only_verdicts": adj["blind_only"],
             "extra_chunks_judged": adj["extra_chunks"],
-            "note": "판정 수에는 이후 삭제한 sbl-2·hmx-2의 청크도 들어 있다.",
+            "note": "판정 수에는 이후 삭제한 질문의 청크도 들어 있다.",
             "applied": {k: sum(e[k] for e in effects.values()) for k in
                         ("adjudication_added", "adjudication_kept", "adjudication_removed", "ignore_overrode_answer")},
         },
         "random_sample": {k: adj["random_sample"][k] for k in
-                          ("seed", "size", "draw", "questions", "chunks_checked", "wrong_chunks", "wrong_rate",
+                          ("seed", "size", "draw", "questions", "chunks_checked", "value_present_chunks",
                            "note", "missing_search")},
+        "derived_counts": adj["derived"],
         "matched_search": adj["matched_search"],
         "user_style_adjudication": adj["user_style"],
         "limitations": adjudication["metadata"]["limitations"],
@@ -704,7 +701,7 @@ def review_meta(blind, adjudication, items, effects):
             "deleted_count": len(DELETED),
             "rewritten_count": len(rewritten),
             "deleted": [{"id": d["id"], "question": d["q"], "user_style": bool(d.get("user_style")),
-                         "reason": d["reason"]} for d in DELETED],
+                         "reason": d["reason"].format(**adj["derived"])} for d in DELETED],
             "rewritten": rewritten,
             "criteria": "정답이 하나로 정해지고 시점에 따라 바뀌지 않을 것. 실제 투자자가 할 질문일 것. 정답 50청크 이하. "
                         "user_style 질문은 말투를 유지하고 대상을 특정하는 단어만 넣음.",
