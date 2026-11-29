@@ -120,17 +120,18 @@ def test_sample_review():
                                        "wrong": sum(r["qid"] == q for r in errors)} for q in drawn}
     assert got["same_cause"] == {"found": len(same), "by_cause": Counter(r["cause"] for r in same),
                                  "per_question": Counter(r["qid"] for r in same)}
-    # Each wrong label is either moved to ignore_chunks or waits for a decision; no other row changes a label.
+    # Each wrong label is moved to ignore_chunks or fixed by rewording; no other row changes a label.
     fixed = [r for r in errors + same if r["applied"]]
     pending = [r for r in errors + same if not r["applied"]]
-    assert got["labels_fixed"] == len(fixed) and got["labels_pending"] == len(pending)
-    assert set(got["pending"]) == {r["qid"] for r in pending}
+    assert got["labels_fixed"] == len(fixed) and got["fixed_by_rewording"] == len(pending)
+    assert set(got["reworded"]) == {r["qid"] for r in pending}
     assert not any("applied" in r for r in sample if r not in errors)
     moved = {(q, f"{c['rcept_no']}#{c['chunk_no']}") for q in bench for c in bench[q]["ignore_chunks"]
              if "sample_review" in c["ignore_from"]}
     assert moved == {(r["qid"], r["chunk_id"]) for r in fixed}
     for r in pending:
         assert ids(bench[r["qid"]]["answer_chunks"]) == [r["chunk_id"]]  # moving it would leave no answer
+        assert bench[r["qid"]]["question"] != LABELS[r["qid"]]["question"]
     for r in errors + same:
         assert r["twin"]["chunk_id"] != r["chunk_id"] and r["twin"]["quote"] and r["cause"] in got["causes"]
 

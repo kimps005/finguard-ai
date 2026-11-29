@@ -134,10 +134,10 @@ SAME_CAUSE = [
       r"납입일 \| 2027년 01월 29일", "target_unnamed", ("20261117000231#6", r"납입일 \| 2026년 11월 25일")),
 ]
 
-# Applying the verdict would leave no answer chunk in the target filing, so the question has to be reworded or
-# deleted. That is the developer's decision: the verdict counts as an error but the label is not changed yet.
-PENDING_REASON = "정답 청크가 하나뿐이라 ignore로 옮기면 정답이 없어진다. 질문 문구 수정 또는 삭제 결정이 필요하다."
-PENDING = {"lnf-4": PENDING_REASON, "wjb-3": PENDING_REASON}
+# The only answer chunk of these questions was wrong for the old wording. The developer chose to reword the
+# question so that the chunk identifies its target; the verdict above still counts as an error.
+REASON = "정답 청크가 하나뿐이라 ignore로 옮기는 대신 그 청크가 대상을 특정하도록 질문 문구를 고쳤다."
+REWORDED = {"lnf-4": REASON, "wjb-3": REASON}
 
 
 def rows(rules, label_of, chunk, quote, text_group):
@@ -151,7 +151,7 @@ def rows(rules, label_of, chunk, quote, text_group):
             if rule["cause"]:
                 t, rx = rule["twin"]
                 row |= {"cause": rule["cause"], "twin": {"chunk_id": t, "quote": quote(t, rx)},
-                        "applied": rule["qid"] not in PENDING}
+                        "applied": rule["qid"] not in REWORDED}
             out.append(row)
     if len({(r["qid"], r["chunk_id"]) for r in out}) != len(out):
         raise SystemExit("표본 판정 중복")
@@ -183,8 +183,8 @@ def summarize(sample, same_cause, population, questions):
         "same_cause": {"found": len(same_cause),
                        "by_cause": dict(sorted(Counter(r["cause"] for r in same_cause).items())),
                        "per_question": dict(Counter(r["qid"] for r in same_cause))},
-        "labels_fixed": len(fixed), "labels_pending": len(errors) + len(same_cause) - len(fixed),
-        "pending": PENDING, "causes": CAUSES,
+        "labels_fixed": len(fixed), "fixed_by_rewording": len(errors) + len(same_cause) - len(fixed),
+        "reworded": REWORDED, "causes": CAUSES,
         "judge": "Claude Opus 5.5, 라벨·판정 작업에 참여하지 않은 세션(같은 모델 계열)",
         "note": "오류율은 표본 청크 단위. 모집단이 작아 이전 값 확인 표본과 겹치는 질문이 있다. 표본 문항에 ignore 청크가 "
                 "없어 ignore 라벨의 오류율은 측정하지 못했다. 정답으로 표시되지 않은 청크(누락)는 이 검사 대상이 아니다. "
