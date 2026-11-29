@@ -1,12 +1,13 @@
 {
  "metadata": {
-  "created_at": "2026-11-29T11:21:01+00:00",
-  "git_commit": "435f21c84395e75cb8c1a2c4df50e5b585f0ee29",
+  "created_at": "2026-11-29T13:04:18+00:00",
+  "git_commit": "06fe44c2505893d99b85acded5feffeccae0b07c",
   "git_dirty_paths": [
    ".claude/launch.json",
+   ".gitignore",
+   "data/eval/adjudication.json",
    "data/eval/retrieval_benchmark.json",
-   "data/eval/review.md",
-   "tests/test_retrieval_summary.py"
+   "data/eval/review.md"
   ],
   "corpus": {
    "source": "OpenDART list.json (corp_code, bgn_de, end_de; 유형 필터 없음 = dart_etl._ingest와 동일)",
@@ -86,7 +87,7 @@
      "ignore_superseded": 0,
      "ignore_partial": 10
     },
-    "extra_chunks_judged": 15,
+    "extra_chunks_judged": 16,
     "note": "판정 수에는 이후 삭제한 질문의 청크도 들어 있다."
    },
    "random_sample": {
@@ -323,10 +324,10 @@
      }
     },
     "labels_fixed": 21,
-    "labels_pending": 2,
-    "pending": {
-     "lnf-4": "정답 청크가 하나뿐이라 ignore로 옮기면 정답이 없어진다. 질문 문구 수정 또는 삭제 결정이 필요하다.",
-     "wjb-3": "정답 청크가 하나뿐이라 ignore로 옮기면 정답이 없어진다. 질문 문구 수정 또는 삭제 결정이 필요하다."
+    "fixed_by_rewording": 2,
+    "reworded": {
+     "lnf-4": "정답 청크가 하나뿐이라 ignore로 옮기는 대신 그 청크가 대상을 특정하도록 질문 문구를 고쳤다.",
+     "wjb-3": "정답 청크가 하나뿐이라 ignore로 옮기는 대신 그 청크가 대상을 특정하도록 질문 문구를 고쳤다."
     },
     "causes": {
      "before_after_unmarked": "같은 공시 안에 정정 전·후(또는 당분기·전분기) 표가 같은 모양으로 있는데, 어느 쪽인지 알려 주는 머리글이 다른 청크로 잘려 이 청크에는 없다.",
@@ -1546,7 +1547,7 @@
     "before": 68,
     "after": 61,
     "deleted_count": 7,
-    "rewritten_count": 16,
+    "rewritten_count": 18,
     "deleted": [
      {
       "id": "sbl-2",
@@ -1599,6 +1600,12 @@
       "reason": "시점: 만기상환율이 11/26 기재정정으로 242.7262%→245.1357%로 바뀜(정정 1회). 정정 기준을 질문에 넣음."
      },
      {
+      "id": "lnf-4",
+      "before": "엘앤에프가 SK온 쪽에 LFP 양극재 대는 계약, 달러로 치면 얼마짜리야?",
+      "after": "엘앤에프가 9월 17일에 공시한 LFP 양극재 공급계약, 달러로 치면 얼마짜리야?",
+      "reason": "대상: 달러 금액이 있는 청크에 상대방 이름이 없고 LG에너지솔루션 계약(11/3)에 같은 문장이 있음. 공시일로 특정."
+     },
+     {
       "id": "usr-1",
       "before": "엘앤에프 11월 말에 전환사채 또 냈던데 전환가 얼마로 잡혔음?",
       "after": "엘앤에프 11월 26일에 전환사채 또 냈던데 전환가 얼마로 잡혔음?",
@@ -1649,8 +1656,8 @@
      {
       "id": "wjb-3",
       "before": "우진비앤지 유상증자 돈은 언제 들어와?",
-      "after": "우진비앤지 60만 주짜리 유상증자 돈은 언제 들어와?",
-      "reason": "대상: 11/17에 증자 두 건(2,200,000주 11/25 납입 완료, 600,000주 2027-01-29 예정). 주식 수로 특정."
+      "after": "우진비앤지가 11월에 정한 유상증자 중에 내년에 납입하는 건 정확히 며칠에 돈이 들어와?",
+      "reason": "대상: 11/17에 증자 두 건(2,200,000주 11/25 납입 완료, 600,000주 2027-01-29 예정). 납입일이 있는 청크에 주식 수가 없어 납입 연도로 특정(2027년 납입 유상증자는 하나)."
      },
      {
       "id": "wjb-4",
@@ -1675,6 +1682,12 @@
       "before": "에쓰오일이 이수화학에 등유 파는 계약 금액은 얼마야?",
       "after": "에쓰오일이 10월에 이수화학이랑 새로 맺은 등유 계약 금액은 얼마야?",
       "reason": "대상·시점: 이수화학 등유 계약이 10/20 신규 건과 10/19 실적 확정 정정한 직전 건(1조 7,408억) 두 건. 신규 건으로 특정."
+     },
+     {
+      "id": "ksoe-3",
+      "before": "HMM이 현대삼호랑 현대중공업에 맡긴 컨테이너선, 각각 몇 척에 얼마야?",
+      "after": "HMM이 현대삼호에 맡긴 컨테이너선, 몇 척에 얼마야?",
+      "reason": "대상: 현대중공업 계약 청크에 자회사명이 없어 어느 자회사인지 알 수 없음. 현대삼호로 특정."
      },
      {
       "id": "ksoe-5",
@@ -2092,9 +2105,13 @@
   },
   {
    "id": "lnf-4",
-   "question": "엘앤에프가 SK온 쪽에 LFP 양극재 대는 계약, 달러로 치면 얼마짜리야?",
+   "question": "엘앤에프가 9월 17일에 공시한 LFP 양극재 공급계약, 달러로 치면 얼마짜리야?",
    "reference_answer": "약 3년간 USD 118,200,000 규모(원화 약 1,617억원)다.",
    "user_style": false,
+   "revision": {
+    "original_question": "엘앤에프가 SK온 쪽에 LFP 양극재 대는 계약, 달러로 치면 얼마짜리야?",
+    "reason": "대상: 달러 금액이 있는 청크에 상대방 이름이 없고 LG에너지솔루션 계약(11/3)에 같은 문장이 있음. 공시일로 특정."
+   },
    "corp_code": "00398701",
    "corp_name": "엘앤에프",
    "scope": {
@@ -2126,8 +2143,8 @@
    "repeated_chunk_count": 0,
    "ignore_chunk_count": 0,
    "confidence": "high",
-   "lexical_overlap": 0.222,
-   "lexical_overlap_idf": 0.14,
+   "lexical_overlap": 0.818,
+   "lexical_overlap_idf": 0.655,
    "answer_chunks": [
     {
      "rcept_no": "20260917800658",
@@ -5888,10 +5905,10 @@
    ],
    "label_source": "answer_patterns + adjudication",
    "candidate_count": 25626,
-   "answer_chunk_count": 8,
+   "answer_chunk_count": 9,
    "primary_chunk_count": 3,
-   "repeated_chunk_count": 5,
-   "ignore_chunk_count": 40,
+   "repeated_chunk_count": 6,
+   "ignore_chunk_count": 39,
    "confidence": "high",
    "lexical_overlap": 0.5,
    "lexical_overlap_idf": 0.324,
@@ -5925,6 +5942,16 @@
      "source_kind": "정답 공시",
      "sha256": "53d57e69853e34a4197a85d925928781fec14c0dc4a1e1318f4866dc7512a0c4",
      "preview": "| 성명(법인명,조합명,기타단체명) | 관계 | 변경전 | 변경전 | 변경후 | 변경후 | 비고 | | --- | --- | --- | --- | --- | --- | --- | "
+    },
+    {
+     "rcept_no": "20261012000475",
+     "chunk_no": 11,
+     "report_nm": "주식등의대량보유상황보고서(일반)",
+     "rcept_dt": "2026-10-12",
+     "source": "repeated",
+     "source_kind": "기타 공시",
+     "sha256": "5435534be7ae7595fecf570fdc73197b6a83a52f47b1d8b54a56251d1c5b762c",
+     "preview": "| 연번 | 성 명(명칭) | 구분 | 보고자와의구체적 관계 | 생년월일또는사업자등록번호 등 | 국적 | 주 소(소재지) | 직 업(사업내용) | 발행회사와의 관계 | | --- "
     },
     {
      "rcept_no": "20261014000405",
@@ -6327,19 +6354,6 @@
      ],
      "reason": "블라인드 라벨 partial_chunk_ids",
      "sha256": "0671280018c1cdc558845925cf56c29e6206f6ba04222a1abb6fb11f8d23a1df",
-     "preview": "| 연번 | 성 명(명칭) | 구분 | 보고자와의구체적 관계 | 생년월일또는사업자등록번호 등 | 국적 | 주 소(소재지) | 직 업(사업내용) | 발행회사와의 관계 | | --- "
-    },
-    {
-     "rcept_no": "20261012000475",
-     "chunk_no": 11,
-     "report_nm": "주식등의대량보유상황보고서(일반)",
-     "rcept_dt": "2026-10-12",
-     "kind": "partial",
-     "ignore_from": [
-      "blind_partial"
-     ],
-     "reason": "블라인드 라벨 partial_chunk_ids",
-     "sha256": "5435534be7ae7595fecf570fdc73197b6a83a52f47b1d8b54a56251d1c5b762c",
      "preview": "| 연번 | 성 명(명칭) | 구분 | 보고자와의구체적 관계 | 생년월일또는사업자등록번호 등 | 국적 | 주 소(소재지) | 직 업(사업내용) | 발행회사와의 관계 | | --- "
     },
     {
@@ -7789,12 +7803,12 @@
   },
   {
    "id": "wjb-3",
-   "question": "우진비앤지 60만 주짜리 유상증자 돈은 언제 들어와?",
+   "question": "우진비앤지가 11월에 정한 유상증자 중에 내년에 납입하는 건 정확히 며칠에 돈이 들어와?",
    "reference_answer": "신주 600,000주 증자의 납입일은 2027-01-29다.",
    "user_style": false,
    "revision": {
     "original_question": "우진비앤지 유상증자 돈은 언제 들어와?",
-    "reason": "대상: 11/17에 증자 두 건(2,200,000주 11/25 납입 완료, 600,000주 2027-01-29 예정). 주식 수로 특정."
+    "reason": "대상: 11/17에 증자 두 건(2,200,000주 11/25 납입 완료, 600,000주 2027-01-29 예정). 납입일이 있는 청크에 주식 수가 없어 납입 연도로 특정(2027년 납입 유상증자는 하나)."
    },
    "corp_code": "00103547",
    "corp_name": "우진비앤지",
@@ -7828,8 +7842,8 @@
    "repeated_chunk_count": 0,
    "ignore_chunk_count": 0,
    "confidence": "high",
-   "lexical_overlap": 0.4,
-   "lexical_overlap_idf": 0.326,
+   "lexical_overlap": 0.6,
+   "lexical_overlap_idf": 0.379,
    "answer_chunks": [
     {
      "rcept_no": "20261117000256",
@@ -9477,9 +9491,13 @@
   },
   {
    "id": "ksoe-3",
-   "question": "HMM이 현대삼호랑 현대중공업에 맡긴 컨테이너선, 각각 몇 척에 얼마야?",
-   "reference_answer": "현대삼호 6척 1조 4,397억원, 현대중공업 2척 4,799억원이다.",
+   "question": "HMM이 현대삼호에 맡긴 컨테이너선, 몇 척에 얼마야?",
+   "reference_answer": "6척 1조 4,397억원이다.",
    "user_style": false,
+   "revision": {
+    "original_question": "HMM이 현대삼호랑 현대중공업에 맡긴 컨테이너선, 각각 몇 척에 얼마야?",
+    "reason": "대상: 현대중공업 계약 청크에 자회사명이 없어 어느 자회사인지 알 수 없음. 현대삼호로 특정."
+   },
    "corp_code": "00164830",
    "corp_name": "HD한국조선해양",
    "scope": {
@@ -9493,20 +9511,15 @@
     ],
     "question_type": [
      "number",
-     "compare",
      "name"
     ]
    },
    "target_rcept_nos": [
-    "20261020800226",
-    "20261020800229"
+    "20261020800226"
    ],
    "answer_patterns": [
     [
      "(?<![\\d,.])1,439,700,000,000(?![\\d,]|\\.\\d)"
-    ],
-    [
-     "(?<![\\d,.])479,900,000,000(?![\\d,]|\\.\\d)"
     ]
    ],
    "label_source": "answer_patterns + adjudication",
@@ -9516,8 +9529,8 @@
    "repeated_chunk_count": 0,
    "ignore_chunk_count": 1,
    "confidence": "high",
-   "lexical_overlap": 0.429,
-   "lexical_overlap_idf": 0.484,
+   "lexical_overlap": 0.6,
+   "lexical_overlap_idf": 0.556,
    "answer_chunks": [
     {
      "rcept_no": "20261020800226",
