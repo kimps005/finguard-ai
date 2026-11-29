@@ -430,10 +430,8 @@ def finalize(question, scope, verdicts, blind_q):
     else:
         keys = [f"{a['rcept_no']}#{a['chunk_no']}" for a in label(question, scope)]
     answers = dict.fromkeys(keys)
-    # The adjudicated verdict wins over the blind lists when it says a chunk is wrong, and for the
-    # user_style questions also when it says a chunk answers.
-    settled = {v["chunk_id"] for v in verdicts if v["verdict"] == "not_answer"
-               or (question.get("user_style") and v["verdict"] == "answer")}
+    # The adjudicated verdict wins over the blind lists when it says a chunk is wrong or answers.
+    settled = {v["chunk_id"] for v in verdicts if v["verdict"] in ("not_answer", "answer")}
     ignores, log = {}, Counter()
     for v in verdicts:
         k = v["chunk_id"]
