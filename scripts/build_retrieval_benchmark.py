@@ -231,11 +231,11 @@ QUESTIONS = [
          parts=[P("20261014000405", num("939,849"), r"신주의 종류와 수"),
                 P("20261022000365", num("939,849"), round_no(27))]),
     dict(id="hmx-6", corp="00787057", types=["number"], dtype=["MAJOR_HOLDER"],
-         q="휴맥스 두 번째로 최대주주 바뀐 뒤에 제이투비랑 특수관계인 합친 지분이 몇 퍼센트야?",
+         q="휴맥스 두 번째로 최대주주 바뀐 뒤에 제이투비 지분이 특수관계인 포함 몇 퍼센트야?",
          a="제이투비 외 7명 1,938,924주, 25.77%다(제이투비 단독 13.82%).",
          parts=[P("20261028900680", num("25.77"))],
          orig="휴맥스 두 번째로 최대주주 바뀐 뒤에 제이투비 쪽 지분이 몇 퍼센트야?",
-         rev="대상: '제이투비 쪽'이 특수관계인 합산(25.77%)인지 단독(13.82%)인지 불명확. 합산으로 명시."),
+         rev="대상: '제이투비 쪽'이 특수관계인 합산(25.77%)인지 단독(13.82%)인지 불명확. '특수관계인 포함'으로 명시."),
 
     # 우진비앤지 00103547
     dict(id="wjb-1", corp="00103547", types=["name"], dtype=["MAJOR_HOLDER"],
@@ -253,11 +253,11 @@ QUESTIONS = [
          orig="우진비앤지 유상증자 돈은 언제 들어와?",
          rev="대상: 11/17에 증자 두 건(2,200,000주 11/25 납입 완료, 600,000주 2027-01-29 예정). 주식 수로 특정."),
     dict(id="wjb-4", corp="00103547", types=["number"], dtype=["MAJOR_HOLDER"],
-         q="우진비앤지 새 최대주주 제이글로벌신기술투자조합 혼자 가진 지분율이 몇 퍼센트야?",
+         q="우진비앤지 새 최대주주 제이글로벌신기술투자조합의 조합 단독 지분율이 몇 퍼센트야?",
          a="제이글로벌신기술투자조합 단독 2,200,000주, 24.09%다(특수관계인 포함 최대주주등 39.01%).",
          parts=[P("20261125900782", num("24.09"))],
          orig="우진비앤지 최대주주 바뀌고 나서 그쪽 지분율이 몇 퍼센트야?",
-         rev="대상: '그쪽'이 최대주주등 합산(39.01%)인지 조합 단독(24.09%)인지 불명확. 조합 단독으로 명시."),
+         rev="대상: '그쪽'이 최대주주등 합산(39.01%)인지 조합 단독(24.09%)인지 불명확. '조합 단독'으로 명시."),
     dict(id="wjb-5", corp="00103547", types=["number", "name"], dtype=["CB"],
          q="우진비앤지 6회차 전환사채 규모가 얼마야?",
          a="권면총액 60억원이다.",
@@ -337,19 +337,19 @@ DELETED = [
     dict(id="sbl-2", q="삼성바이오 유상증자로 3조 모아서 대부분 어디에 쓰는 거야?",
          reason="정답 50개 초과·시점: '3조'는 예정가 기준이고 1차 발행가 확정 뒤 2.66조·시설자금 0으로 바뀜(정정 여러 번). "
                 "전제를 빼도 자금 사용 목적 표와 'PolyPeptide 인수' 문장이 증권신고서·투자설명서 정정본마다 반복돼 "
-                "판정 기준 정답이 133청크. 질문을 좁혀도 같은 서술이 남아 줄지 않음."),
+                "정규식으로 센 정답 후보가 133청크(블라인드 라벨로는 81청크). 질문을 좁혀도 같은 서술이 남아 줄지 않음."),
     dict(id="ksi-1", q="KS인더스트리 10월에 결정한 유상증자 두 건, 돈 들어오는 날이 각각 언제야?",
          reason="시점(지시에 따른 삭제): 두 증자 납입일이 정정 6회로 계속 바뀌어(10/12→10/20→10/28, "
                 "10/23→11/2→11/10→11/18→11/26→2027-01-15) 하나의 정답이 없음."),
     dict(id="hmx-2", q="휴맥스가 휴맥스홀딩스 합칠 때 홀딩스 주식 1주에 휴맥스 주식 몇 주 줬어?",
-         reason="정답 50개 초과: 합병비율이 합병 증권신고서·정정본·투자설명서에 반복돼 정답 163청크. "
+         reason="정답 50개 초과: 합병비율이 합병 증권신고서·정정본·투자설명서에 반복돼 블라인드 라벨 기준 정답 163청크. "
                 "비율은 바뀌지 않아 질문을 좁혀도 정답 수가 줄지 않음."),
     dict(id="sol-2", q="에쓰오일 지분 넘겨받은 아람코 계열사는 생긴 지 얼마나 됐어?",
          reason="실제 투자자가 하지 않을 질문(지시에 따른 삭제): 최대주주 계열사의 설립 시기."),
     dict(id="ksoe-4", q="현대삼호 컨테이너선 계약금액은 환율 얼마로 계산한 거야?",
          reason="실제 투자자가 하지 않을 질문(지시에 따른 삭제): 계약금액 환산 환율."),
     dict(id="usr-3", q="삼바 유증한다던데 주식 몇 주나 새로 찍는 거야?", user_style=True,
-         reason="정답 50개 초과: 신주 2,270,000주가 결정 공시·증권신고서·투자설명서·정정본·청약/발행 결과에 반복돼 정답 165청크. "
+         reason="정답 50개 초과: 신주 2,270,000주가 결정 공시·증권신고서·투자설명서·정정본·청약/발행 결과에 반복돼 블라인드 라벨 기준 정답 165청크. "
                 "주식 수가 끝까지 바뀌지 않아 질문을 좁혀도 정답 수가 줄지 않음."),
 ]
 
@@ -370,7 +370,7 @@ USER_STYLE = {
                   a="제3자배정 유상증자이고 대상은 계열회사 (주)제이투비(939,849주)다."),
     "usr-7": dict(types=["number", "reason"], dtype=["CB"],
                   a="6회차 전환가는 2,734원이고, 시가가 떨어지면 정해진 조정일마다 전환가를 낮추는 조항이 있다"
-                    "(발행 당시 전환가액의 70% 이상)."),
+                    "(최저 조정가액 2,500원)."),
     "usr-8": dict(types=["name", "date"], dtype=["SUPPLY"],
                   q="넥사다이내믹스 9월 공급계약 상대방 어디야? 계약기간은 언제까지고",
                   a="상대방은 일본 AI 부속품 업체(실명 비공개), 계약기간은 2026-09-18부터 2027-09-18까지다.",
@@ -431,6 +431,10 @@ def finalize(question, scope, verdicts, blind_q):
     else:
         keys = [f"{a['rcept_no']}#{a['chunk_no']}" for a in label(question, scope)]
     answers = dict.fromkeys(keys)
+    # The adjudicated verdict wins over the blind lists when it says a chunk is wrong, and for the
+    # user_style questions also when it says a chunk answers.
+    settled = {v["chunk_id"] for v in verdicts if v["verdict"] == "not_answer"
+               or (question.get("user_style") and v["verdict"] == "answer")}
     ignores, log = {}, Counter()
     for v in verdicts:
         k = v["chunk_id"]
@@ -447,6 +451,8 @@ def finalize(question, scope, verdicts, blind_q):
                 ignores[k]["from"].append("adjudication")
     for field, kind in (("superseded_chunk_ids", "superseded"), ("partial_chunk_ids", "partial")):
         for k in (blind_q or {}).get(field, []):
+            if k in settled:
+                continue
             ignores.setdefault(k, {"kind": kind, "from": [], "reason": f"블라인드 라벨 {field}"})["from"].append(
                 f"blind_{kind}")
     for k in ignores:
@@ -688,7 +694,9 @@ def review_meta(blind, adjudication, items, effects):
         },
         "random_sample": {k: adj["random_sample"][k] for k in
                           ("seed", "size", "draw", "questions", "chunks_checked", "wrong_chunks", "wrong_rate",
-                           "missing_answer_chunks_found", "missing_check")},
+                           "note", "missing_search")},
+        "user_style_adjudication": adj["user_style"],
+        "limitations": adjudication["metadata"]["limitations"],
         "question_changes": {
             "before": cmp["questions"] + blind["metadata"]["user_style_questions"],
             "after": len(items),

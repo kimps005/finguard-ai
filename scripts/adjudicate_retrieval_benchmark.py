@@ -1,8 +1,9 @@
 """Third-party adjudication of the retrieval benchmark labels (data/eval/adjudication.json).
 
 The adjudicator made neither the existing labels (retrieval_benchmark.json at ea0f50e) nor the
-blind labels (blind_labels.json). Every verdict below was decided by reading the chunk text in the
-evaluation database; this script only stores the verdicts with a quote taken from that text.
+blind labels (blind_labels.json). Some verdicts were
+decided by regex groups or excerpts rather than full chunks, and the blind notes were visible: see
+metadata.limitations in the output. This script stores the verdicts with a quote taken from that text.
 Each verdict carries an evidence regex: the quote is the window around its first match in the
 chunk (table cells collapsed as in adjudication_input.md), and a regex that does not match stops
 the run, so a quote always comes from the chunk it judges.
@@ -54,8 +55,8 @@ MISMATCH = [
     J("lnf-1", ["20261126000724#42"], "ignore_partial",
       "신규 발행분 전환가 72,496원은 있으나 회차가 없다. 같은 날 낸 12회차 공시(731#36)도 같은 표·같은 전환가라 "
       "청크만으로 11회차를 특정할 수 없다.", r"신규 발행 사채권 \| 16,000,000,000 \| 72,496"),
-    J("lnf-2", ["20261119000285#5", "20261119000285#6", "20261119000288#9", "20261119000288#10"], "ignore_superseded",
-      "11/26 기재정정 전 만기상환율 242.7262%. 질문을 11/26 정정 기준으로 고쳐 구버전 값이 됐다.", r"만기상환율 242\.7262%"),
+    J("lnf-2", ["20261119000285#5", "20261119000285#6", "20261119000288#9", "20261119000288#10"], "not_answer",
+      "정정 전 만기상환율 242.7262%. 질문이 11/26 정정 기준이라 명확히 오답이다.", r"만기상환율 242\.7262%"),
     J("lnf-2", ["20261126000706#13", "20261126000706#14", "20261126000713#19", "20261126000713#20"], "answer",
       "10회차 머리글과 정정 후 만기상환율 245.1357%가 함께 있다.", r"만기상환율 245\.1357%"),
     J("lnf-3", ["20261119000274#3", "20261119000285#3", "20261119000288#3", "20261126000706#11", "20261126000713#13",
@@ -133,7 +134,7 @@ MISMATCH = [
     J("ksi-2", ["20261116001452#391", "20261116001452#619"], "answer",
       "분기보고서 보고기간 후 사건: 9/11 결의 증자 납입으로 최대주주가 이메디슨으로 변경.",
       r"최대주주가 (KSI 1호 성장투자조합|케이에스아이1호 성장투자조합)에서 주식회사 이메디슨으로 변경"),
-    J("ksi-3", ["20260911000607#5"], "ignore_superseded", "9/30 정정 전 전환가액 1,440원.", r"전환가액 \(원/주\) \| 1,440"),
+    J("ksi-3", ["20260911000607#5"], "not_answer", "정정 전 전환가액 1,440원. 질문이 9/30 정정 기준이라 명확히 오답이다.", r"전환가액 \(원/주\) \| 1,440"),
     J("ksi-3", ["20260930000448#38"], "answer", "19회차 머리글과 정정 후 전환가액 1,623원.", r"전환가액 \(원/주\) \| 1,623"),
     J("ksi-3", ["20260930000448#5"], "answer", "정정표: 전환가액 1,440원 → 1,623원.",
       r"전환가액\(원/주\) \| 납입일및납입대상자 변경에따른 정정 \| 1,440 \| 1,623"),
@@ -217,24 +218,124 @@ MISMATCH = [
       r"영업이익 \(주34\) \| 1,447,216"),
 ]
 
-# Chunks outside the mismatch lists that a rewritten question or a changed pattern now reaches.
+# Chunks outside the mismatch lists that a rewritten question or a later search reached.
 EXTRA = [
     J("lnf-2", ["20261126000706#5", "20261126000713#6"], "answer", "10회차 정정표: 만기상환율 242.7262% → 245.1357%.",
       r".{0,60}245\.1357%"),
     J("lnf-2", ["20261126000731#5", "20261126000731#6", "20261126000749#9", "20261126000749#10"], "not_answer",
       "같은 245.1357%지만 12회차(만기 2056-12-14) 조항이다.", r"만기일인 2056년 12월 14일"),
+    J("ksi-3", ["20260911000607#33", "20260930000448#29"], "not_answer",
+      "정정 전 전환가액 1,440원. 질문이 9/30 정정 기준이라 명확히 오답이다.", r"신규 발행 사채권 \| 7,000,000,000 \| 1,440"),
+    J("ksi-2", ["20260922000240#5"], "answer",
+      "정정표: 납입 시 최대주주가 (주)이메디슨으로 변경될 예정(usr-5 누락 검색에서 발견).",
+      r"최대주주는 케이에스아이1호성장투자에서 \(주\)이메디슨으로 변경될 예정"),
+    J("sol-1", ["20261001800642#5"], "answer",
+      "최대주주변경시 변동신고서: 보통주 63.43% → 63.43%, 증감 없음(usr-9 누락 검색에서 발견).",
+      r"이번보고서제출일 \| 2026-10-01 \| 보통주식 \| 71,411,335 \| 63\.43"),
     J("wjb-4", ["20261125900782#1"], "not_answer",
       "변경후 최대주주등(조합 외 1인) 합산 39.01%. 질문을 조합 단독 지분율로 특정했다.", r"소유비율\(%\) \| 39\.01"),
     J("sol-5", ["20261002000244#49", "20261002000260#16", "20261002000274#52", "20261002000281#15"], "ignore_partial",
       "총 매매금액 USD 9,387,000,000만 있고 대금을 무엇으로 치렀는지(채권 양도)는 없다.", r".{0,40}USD 9,387,000,000"),
 ]
 
-# Matched-question random sample (same seed and draw as adjudication_input.md section 3).
-SAMPLE_EVIDENCE = {
-    "lnf-4": r"USD 118,200,000", "dfc-3": r".{0,30}6,864,360", "dfc-5": r"종료일 \| 2036-11-30",
-    "sbl-1": r".{0,40}1,322,000", "sbl-4": r"USD 68,754,502", "dwc-4": r"신규수주\(누적\) \| 124,782",
-    "nxd-4": r"USD ?1,150,000", "sol-2": r"ADA는 2025년 12월 15일.{0,40}",
-    "ksoe-3": r"컨테이너선 [62]척 \| 2\. 계약내역 \| 계약금액\(원\) \| [\d,]+", "ksoe-5": r"자산총액비중 : 12\.66%",
+# user_style questions. Every blind answer/partial chunk is judged; a half of a two-part question counts
+# as an answer, as for the other multi-part questions. SEARCH hits without a rule were reviewed as no answer.
+R1, R2, R3 = "20261014000405", "20261028000375", "20261105000373"
+USER = [
+    J("usr-1", ["20261126000724#5", "20261126000731#6"], "answer", "11/26 전환사채(11·12회차)의 전환가액.",
+      r"전환가액 \(원/주\) \| 72,496"),
+    J("usr-1", ["20261126000724#42", "20261126000731#36"], "answer",
+      "11/26 공시의 신규 발행분 전환가(두 건이 같아 회차 구분 불필요).", r"신규 발행 사채권 \| [\d,]+ \| 72,496"),
+    J("usr-2", ["20261013000372#9", "20261111000278#18"], "answer", "신주인수권 행사가액.", r"행사가액 \(원/주\) \| 43,704"),
+    J("usr-2", ["20261013000372#37", "20261111000278#46"], "answer", "신주인수권부사채 공시의 신규 발행분 행사가액.",
+      r"신규 발행 사채권 \| 100,000,000,000 \| 43,704"),
+    J("usr-4", ["20261123800132#1"], "answer", "11/20 계약: 금액과 매출액대비 비율.",
+      r"계약금액\(원\) \| 486,376,055,660.{0,100}6\.04"),
+    J("usr-4", ["20261113001461#2604", "20260814002161#2683"], "not_answer",
+      "3월 시공자 선정 공시 요약. 11월 계약이 아니고 매출 대비 비율도 다르다.", r"고잔연립5구역 주택재건축정비사업 시공자 선정"),
+    J("usr-5", ["20261001900530#1"], "answer", "변경후 최대주주 (주)이메디슨.", r"변경후 \| 최대주주등 \| \(주\)이메디슨"),
+    J("usr-5", ["20261001900530#4"], "answer",
+      "변경 전후 표: 변경후 주식은 (주)이메디슨 49.30%(원문 관계 칸은 '변경전 최대주주'로 적혀 있음).",
+      r"\(주\)이메디슨 \| 변경전 최대주주 \| - \| 4,885,993 \| 49\.30"),
+    J("usr-5", ["20261116001452#22", "20261116001452#391", "20261116001452#619"], "answer",
+      "최대주주가 이메디슨으로 변경됐다는 문장.", r"최대주주가 [^.]{0,30}에서 (주식회사 |\(주\))이메디슨으로 변경"),
+    J("usr-5", ["20260922000240#23", "20260922000240#55", "20260922000240#5"], "answer",
+      "납입 시 최대주주가 (주)이메디슨으로 변경될 예정.", r"최대주주는 케이에스아이1호성장투자에서 \(주\)이메디슨으로 변경될 예정"),
+    J("usr-5", ["20260922000240#22", "20260922000240#54"], "ignore_partial",
+      "배정대상만 있고 최대주주가 된다는 말이 없다(ksi-2와 같은 판정).", r"\(주\)이메디슨 \| 해당사항 없음"),
+    J("usr-6", [R1 + "#21", R2 + "#35"], "answer", "제3자배정 대상자 표.", r"제3자배정 대상자.{0,140}주식회사 제이투비"),
+    J("usr-6", ["20261022000365#30", "20261028000399#36", "20261028000399#6"], "answer", "병행 증자 설명.",
+      r"주식회사 제이투비를 대상으로 하는 제3자배정 유상증자"),
+    J("usr-6", ["20261028900680#2", "20261028900680#3", R3 + "#2", R3 + "#23", R3 + "#25", "20261105000443#2",
+                "20261105000443#23", "20261113001167#950"], "answer", "제이투비와 제3자배정이 함께 적혀 있다.",
+      r"제이투비.{0,70}제3자배정.{0,20}유상증자"),
+    J("usr-6", ["20261105000443#25", "20261028900680#1", R3 + "#44", "20261105000443#48", "20261113001167#1002",
+                "20261113001167#460", "20261113001167#840"], "answer", "제3자배정 증자와 제이투비가 함께 적혀 있다.",
+      r"제3자 ?배정.{0,30}"),
+    J("usr-6", [R1 + "#3", R2 + "#17"], "answer", "증자방식 칸(질문의 절반인 배정 방식에 답한다).", r"증자방식 \| 제3자배정증자"),
+    J("usr-6", ["20261028900604#1", "20261105000464#14", "20261028000399#5"], "answer",
+      "이 증자가 제3자배정이라고 적혀 있다(배정 방식에 답한다).", r"제3자배정 ?유상증자"),
+    J("usr-6", [R1 + "#10", R2 + "#24", R1 + "#24", R2 + "#38"], "ignore_partial",
+      "제이투비만 있고 배정 방식·배정 사실이 없다.", r"주식회사 제이투비"),
+    J("usr-6", [f"{r}#{n}" for r, ns in ((R1, (6, 14, 15, 16, 20, 22)), (R2, (5, 20, 28, 29, 30, 34, 36))) for n in ns],
+      "ignore_partial", "제목·정관 근거·정정표에 '제3자배정'이라는 말만 있다.", r"제3자배정.{0,20}"),
+    J("usr-7", ["20261117000259#4", "20261117000265#12"], "answer", "6회차 전환가액.", r"전환가액 \(원/주\) \| 2,734"),
+    J("usr-7", ["20261117000259#37", "20261117000265#48"], "answer", "신규 발행분 전환가.",
+      r"신규 발행 사채권 \| 6,000,000,000 \| 2,734"),
+    J("usr-7", [f"{r}#{n}" for r, ns in (("20261117000259", (7, 8, 9, 11, 12)), ("20261117000265", (15, 16, 17, 19, 20)))
+                for n in ns], "answer", "매 6개월 하향 조정 조항.", r"낮은 가격을 새로운 전환가액으로 한다"),
+    J("usr-7", ["20261117000259#13", "20261117000265#21"], "answer", "시가하락에 따른 전환가액 조정: 최저 2,500원.",
+      r"시가하락에따른전환가액조정 \| 최저 조정가액 \(원\) \| 2,500"),
+    J("usr-7", [f"{r}#{n}" for r, ns in (("20261117000259", (14, 15, 16)), ("20261117000265", (22, 23, 24))) for n in ns],
+      "ignore_partial", "콜옵션 설명에 '전환가액 조정(액면가액 2,500원)'만 있고 주가 하락 조건이라는 말이 없다.",
+      r"전환가액 조정\(액면가액? ?2,500원\)"),
+    J("usr-8", ["20260918900615#1"], "answer", "상대방과 계약기간.", r"계약상대방 \| 일본 AI 부속품 업체"),
+    J("usr-9", ["20261001800285#1", "20261001800285#2", "20261001800285#4"], "answer", "최대주주변경 공시의 변경 내용·지분.",
+      r"63\.4[13]|지분율에는 변동이 없습니다"),
+    J("usr-9", ["20261116000262#10", "20261116000262#1180", "20261116000262#1190", "20261116000262#1058",
+                "20261116000262#597"], "answer", "변경 내용(AOC → ADA 양도)을 설명한다.",
+      r"2026년 10월 1일.{0,160}최대주주가.{0,60}변경"),
+    J("usr-9", ["20261002000274#26", "20261002000274#33", "20261002000274#36", "20261002000274#41", "20261001800642#14"],
+      "answer", "변경후 최대주주 ADA의 보유 비율.", r"ADA.{0,140}63\.4[13]"),
+    J("usr-9", ["20261002000274#2"], "answer", "발행회사와의 관계 '최대주주', 이번 보고서 63.43%.",
+      r"최대주주 .{0,160}71,410,588 \| 63\.43"),
+    J("usr-9", ["20261001800642#5", "20261001800642#7", "20261001800642#9", "20261002000274#34", "20261002000274#48",
+                "20261116000262#1177", "20261116000262#1179", "20261002000244#37"], "ignore_partial",
+      "비율은 있으나 누구의 현재 지분인지 청크로 알 수 없거나, 변경 전 최대주주의 지분이거나, 증감분이다.", r"63\.4[13]"),
+    J("usr-9", ["20261001800642#12", "20261002000244#27", "20261002000244#38", "20261002000274#42", "20261002000274#51"],
+      "ignore_partial", "주식 매매 사실만 있고 최대주주 변경·지분율을 말하지 않는다.", r"71,387,560"),
+    J("usr-10", ["20261020800226#2", "20261020800229#2"], "answer", "HMM 컨테이너선 척수·금액.",
+      r"컨테이너선 [26]척 \| 2\. 계약내역 \| 계약금액\(원\) \| [\d,]+"),
+    J("usr-10", ["20260824800125#2", "20261015800358#2", "20261106800323#2", "20261109800197#2", "20261123800187#2"],
+      "not_answer", "HMM이 아닌 선주의 계약. 질문을 HMM으로 특정해 명확히 오답이다.",
+      r"계약상대 \| (오세아니아|중동|아프리카|아시아) 소재 선[사주]"),
+]
+# Searches run over the whole scope on whitespace-normalised chunk_text, several spellings of the answer each:
+# (regex, earliest filing date, number of hits without a rule, all reviewed as no answer)
+SEARCH = {
+    "usr-1": (r"72,496", None, 0), "usr-2": (r"43,704", None, 4),
+    "usr-4": (r"486,376|4,863|4,864|고잔연립5", None, 2), "usr-5": (r"이메디슨", None, 48),
+    "usr-6": (r"제3자 ?배정", "2026-10-12", 1),
+    "usr-7": (r"2,734|시가.{0,30}하락|70% 이상|최저 조정가액|2,500원", None, 9),
+    "usr-8": (r"일본.{0,30}(업체|AI)|2027-09-18|2027년 0?9월 18일|1,587,345|1,587", None, 2),
+    "usr-9": (r"63\.4[13]?|ADA|Aramco Downstream", None, 20),
+    "usr-10": (r"HMM|1,439,7|14,397|479,9|4,799", None, 1),
+}
+
+# Matched-question random sample (same seed and draw as adjudication_input.md section 3):
+# verdict of the question's chunks, evidence, missing-answer search regex, hits reviewed as no answer.
+SAMPLE = {
+    "lnf-4": ("answer", r"USD 118,200,000",
+              r"118,200,000|1\.182억|1억 ?1,?820만|161,7\d\d,|1,617|LFP.{0,40}(공급|판매) ?계약", 10),
+    "dfc-3": ("answer", r".{0,30}6,864,360", r"6,864,360|7\.74|686만", 0),
+    "dfc-5": ("answer", r"종료일 \| 2036-11-30", r"내포|2036-11-30|2036년 11월 30일", 1),
+    "sbl-1": ("answer", r".{0,40}1,322,000", r"1,322,000|132만|예정 ?발행가", 37),
+    "sbl-4": ("answer", r"USD 68,754,502", r"68,754,502|93,478,620,919|93,479|934\.8|6,875만", 0),
+    "dwc-4": ("answer", r"신규수주\(누적\) \| 124,782", r"124,782|12조 ?4,7|12\.4[78]조|12,478,|신규 ?수주.{0,40}누", 1),
+    "nxd-4": ("answer", r"USD ?1,150,000", r"1,150,000|115만|1,587,345", 1),
+    "sol-2": ("answer", r"ADA는 2025년 12월 15일.{0,40}", r"2025년 12월 15일|2025[-.]12[-.]15|설립일", 4),
+    "ksoe-3": ("answer", r"컨테이너선 [62]척 \| 2\. 계약내역 \| 계약금액\(원\) \| [\d,]+", r"HMM|1,439,7|14,397|479,9|4,799", 1),
+    "ksoe-5": ("answer", r"자산총액비중 : 12\.66%", r"12\.66|자산총액 ?비중.{0,12}12", 0),
 }
 
 NOT_JUDGED = {"ksi-1": "사용자 지시로 삭제. 두 증자 납입일이 정정 6회로 계속 바뀌어 하나의 정답이 없으므로 청크 판정을 하지 않았다."}
@@ -255,6 +356,23 @@ def quote(k, evidence):
     if not m:
         raise SystemExit(f"{k}: 근거 정규식이 원문에 없습니다 {evidence}")
     return m.group(0).strip(" |")
+
+
+_scope = {}
+
+
+def search(corp, rx, since=None):
+    if corp not in _scope:
+        _scope[corp] = [(f"{a}#{b}", d.isoformat(), " ".join(t.split())) for a, b, d, t in conn().execute(
+            "SELECT rcept_no, chunk_no, rcept_dt, chunk_text FROM dart_chunks WHERE corp_code=%s", (corp,))]
+    return sorted(k for k, d, t in _scope[corp] if (not since or d >= since) and re.search(rx, t))
+
+
+def outside(qid, corp, rx, since, known, reviewed):
+    extra = [k for k in search(corp, rx, since) if k not in known]
+    if len(extra) != reviewed:
+        raise SystemExit(f"{qid}: 판정 밖 검색 청크 {len(extra)}개 (검토한 수 {reviewed}) {extra}")
+    return extra
 
 
 def git_show(path, commit):
@@ -313,18 +431,38 @@ def build():
         for k in rule["ids"]:
             put(rule["qid"], k, rule["verdict"], rule["reason"], rule["evidence"], side(rule["qid"], k))
 
+    L = {q["id"]: q for q in blind["questions"]}
+    for rule in USER:
+        blind_ids = L[rule["qid"]]["answer_chunk_ids"], L[rule["qid"]]["partial_chunk_ids"]
+        for k in rule["ids"]:
+            put(rule["qid"], k, rule["verdict"], rule["reason"], rule["evidence"],
+                "user_blind_answer" if k in blind_ids[0] else "user_blind_partial" if k in blind_ids[1] else "user_search")
+    user_search = {}
+    for qid, (rx, since, reviewed) in SEARCH.items():
+        judged_ids = [x["chunk_id"] for x in questions[qid]["chunks"]]
+        lost = set(L[qid]["answer_chunk_ids"] + L[qid]["partial_chunk_ids"]) - set(judged_ids)
+        if lost or len(judged_ids) != len(set(judged_ids)):
+            raise SystemExit(f"{qid}: 판정 누락·중복 {sorted(lost)}")
+        user_search[qid] = {"regex": rx, "since": since,
+                            "reviewed_no_answer": outside(qid, L[qid]["corp_code"], rx, since, judged_ids, reviewed),
+                            "missing_answers_found": sorted(x["chunk_id"] for x in questions[qid]["chunks"]
+                                                            if x["label_side"] == "user_search"
+                                                            and x["verdict"] == "answer")}
+
     order = [q["id"] for q in blind["questions"]]
     exact_ids = sorted(r["id"] for r in blind["comparison"]["per_question"] if r["exact"])
     sample = sorted(random.Random(SAMPLE_SEED).sample(exact_ids, min(SAMPLE_SIZE, len(exact_ids))), key=order.index)
-    if set(sample) != set(SAMPLE_EVIDENCE):
+    if set(sample) != set(SAMPLE):
         raise SystemExit(f"표본이 다릅니다 {sample}")
-    L = {q["id"]: q for q in blind["questions"]}
-    sample_rows = []
+    sample_rows, sample_search = [], {}
     for qid in sample:
+        verdict, evidence, rx, reviewed = SAMPLE[qid]
+        sample_search[qid] = {"regex": rx, "reviewed_no_answer": outside(
+            qid, L[qid]["corp_code"], rx, None, L[qid]["answer_chunk_ids"], reviewed)}
         for k in L[qid]["answer_chunk_ids"]:
             nm, dt, _ = chunk(k)
-            sample_rows.append({"qid": qid, "chunk_id": k, "verdict": "answer", "report_nm": nm, "rcept_dt": dt,
-                                "quote": quote(k, SAMPLE_EVIDENCE[qid])})
+            sample_rows.append({"qid": qid, "chunk_id": k, "verdict": verdict, "report_nm": nm, "rcept_dt": dt,
+                                "quote": quote(k, evidence)})
 
     def tally(side_name):
         c = Counter(x["verdict"] for q in questions.values() for x in q["chunks"] if x["label_side"] == side_name)
@@ -343,10 +481,12 @@ def build():
                           "draw": f"random.Random({SAMPLE_SEED}).sample(sorted(완전 일치 질문 id), {SAMPLE_SIZE})",
                           "questions": sample, "chunks_checked": len(sample_rows),
                           "wrong_chunks": sum(x["verdict"] != "answer" for x in sample_rows),
-                          "missing_answer_chunks_found": 0,
-                          "missing_check": "질문마다 정답 값 정규식으로 범위 전체 chunk_text를 검색해 라벨에 없는 청크를 확인. "
-                                           "nxd-4에서 1,150,000이 든 분기보고서 차입거래 표(20261116000087#773) 1개가 나왔으나 "
-                                           "USD 공급계약 금액이 아니라 정답 아님."},
+                          "missing_search": sample_search,
+                          "note": "정답이 든 부분(긴 청크는 그 앞뒤)을 읽고 판정. 같은 텍스트가 반복되는 sbl-1·ksoe-5는 서로 다른 "
+                                  "텍스트마다 한 번 읽음. 기존·블라인드 라벨이 일치한 청크라는 것을 알고 판정해 독립 검증은 아님."},
+        "user_style": {"questions": len(SEARCH), "blind_answer": tally("user_blind_answer"),
+                       "blind_partial": tally("user_blind_partial"), "found_by_search": tally("user_search"),
+                       "search": user_search},
     }
     summary["random_sample"]["wrong_rate"] = round(summary["random_sample"]["wrong_chunks"] / len(sample_rows), 4)
     return {
@@ -356,8 +496,17 @@ def build():
             "eval_database": "finguard_eval",
             "existing_labels": f"data/eval/retrieval_benchmark.json @ {BASE_COMMIT[:7]}",
             "blind_labels": "data/eval/blind_labels.json",
-            "rule": "청크 원문(공시 제목·접수일 포함)만 읽고 판정. 어느 라벨 쪽이 맞는지가 아니라 원문 기준. "
+            "rule": "청크 원문(공시 제목·접수일 포함)에 대상과 답이 있는지를 기준으로 판정. "
                     "질문을 고친 경우 고친 질문 기준으로 판정.",
+            "limitations": [
+                "sbl-2·hmx-2·hmx-5의 불일치 청크는 정규식으로 묶어 판정했고 청크마다 전문을 읽지 않았다.",
+                "다른 불일치 청크와 user_style 청크도 긴 것은 잘린 본문이나 핵심 단어 앞뒤만 읽었다.",
+                "불일치 판정 때 어느 쪽 라벨인지와 블라인드 메모를 본 상태였으므로 블라인드 라벨과 독립된 판정이 아니다. "
+                "user_style도 앞 단계에서 라벨과 메모를 본 같은 세션이 판정했다.",
+                "누락 검색은 user_style과 무작위 표본에만 했다. 나머지 질문에는 두 라벨이 모두 놓친 정답이 남아 있을 수 있다"
+                "(user_style 검색 중 ksi-2·sol-1에서 1개씩 발견해 추가).",
+                "근거 인용은 정규식이 맞은 부분일 뿐이며 판정의 옳음을 증명하지 않는다.",
+            ],
             "verdicts": {"answer": "청크만으로 질문의 대상(회사·회차·계약)이 식별되고 답이 들어 있음",
                          "not_answer": "질문에 답하지 않음(다른 대상·숫자 우연 일치 등)",
                          "ignore_superseded": "정정 공시로 바뀌기 전 값. 정답도 오답도 아님",

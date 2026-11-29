@@ -32,7 +32,7 @@ def test_adjudication_adds_removes_and_moves_to_ignore():
     assert log["adjudication_removed"] == 1 and log["adjudication_kept"] == 1 and log["adjudication_added"] == 0
 
 
-def test_blind_partial_and_superseded_always_ignore():
+def test_unjudged_blind_partial_and_superseded_are_ignored():
     blind = {"answer_chunk_ids": [], "partial_chunk_ids": ["20261103000003#4"],
              "superseded_chunk_ids": ["20261102000002#3"]}
     answers, ignores, log = bench.finalize(Q, SCOPE, [], blind)
@@ -48,3 +48,10 @@ def test_user_style_uses_blind_answer_ids_and_needs_a_target_chunk():
     assert ids(answers) == ["20261101000001#2"]
     with pytest.raises(SystemExit):
         bench.finalize(dict(q, parts=[bench.P("20261199999999")]), SCOPE, [], blind)
+
+
+def test_adjudicated_not_answer_beats_blind_ignore():
+    blind = {"answer_chunk_ids": [], "partial_chunk_ids": ["20261103000003#4"], "superseded_chunk_ids": []}
+    verdicts = [{"chunk_id": "20261103000003#4", "verdict": "not_answer", "reason": "다른 대상"}]
+    answers, ignores, _ = bench.finalize(Q, SCOPE, verdicts, blind)
+    assert "20261103000003#4" not in ids(answers) and not ignores
