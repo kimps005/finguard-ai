@@ -21,6 +21,10 @@ def env_file(tmp_path, monkeypatch):
     {"MODULE4_TEST_DSN": "host=127.0.0.1 port=55432 dbname=finguard"},
     {"MODULE4_TEST_DSN": "postgresql://u:p@localhost:55432/finguard"},
     {"MODULE4_TEST_DSN": "host=127.0.0.1 dbname=live_db"},
+    {"MODULE4_TEST_DSN": "host=127.0.0.1 port=55432 dbname=finguard_eval"},
+    {"MODULE4_TEST_DSN": "postgresql://u:p@localhost:55432/finguard_eval"},
+    {"MODULE4_TEST_DSN": "host=127.0.0.1 port=55432", "PGDATABASE": "finguard_eval"},
+    {"PGDATABASE": "finguard_eval"},
     {"MODULE4_TEST_DSN": "host=127.0.0.1 user=finguard"},  # libpq: dbname defaults to the user
     {"MODULE4_TEST_DSN": "host=127.0.0.1 port=55432", "PGDATABASE": "finguard"},  # the README command
     {"MODULE4_TEST_DSN": "host=127.0.0.1 dbname=test", "PGDATABASE": "live_db"},  # unmocked code would use it
@@ -47,9 +51,9 @@ def test_test_database_is_allowed(env, env_file, monkeypatch):
     db_guard.check_environment(env_file)
 
 
-def test_finguard_is_refused_without_an_env_file(env_file, tmp_path):
-    assert db_guard.protected_names(tmp_path / "missing") == {"finguard"}
-    assert db_guard.protected_names(env_file) == {"finguard", "live_db"}
+def test_fixed_names_are_refused_without_an_env_file(env_file, tmp_path):
+    assert db_guard.protected_names(tmp_path / "missing") == {"finguard", "finguard_eval"}
+    assert db_guard.protected_names(env_file) == {"finguard", "finguard_eval", "live_db"}
 
 
 def connection(name):
@@ -59,7 +63,7 @@ def connection(name):
     return conn
 
 
-@pytest.mark.parametrize("name", ["finguard", "live_db"])
+@pytest.mark.parametrize("name", ["finguard", "finguard_eval", "live_db"])
 def test_connected_database_is_refused_before_any_write(name, env_file):
     conn = connection(name)
     with pytest.raises(db_guard.OperatingDatabaseError):
@@ -78,8 +82,9 @@ def test_session_start_runs_the_check(env_file, monkeypatch):
         conftest.pytest_configure(None)
 
 
-def test_database_fixture_refuses_before_creating_a_schema(env_file, monkeypatch, tmp_path_factory):
-    conn = connection("finguard")
+@pytest.mark.parametrize("name", ["finguard", "finguard_eval"])
+def test_database_fixture_refuses_before_creating_a_schema(name, env_file, monkeypatch, tmp_path_factory):
+    conn = connection(name)
     context = MagicMock()
     context.__enter__.return_value = conn
     context.__exit__.return_value = False

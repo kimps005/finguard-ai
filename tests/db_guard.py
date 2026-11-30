@@ -1,4 +1,4 @@
-"""Refuse to run tests against the operating database (POSTGRES_DB in .env, or finguard)."""
+"""Refuse to run tests against the operating database (POSTGRES_DB, finguard) or the evaluation one."""
 
 import os
 from pathlib import Path
@@ -15,7 +15,7 @@ class OperatingDatabaseError(RuntimeError):
 
 
 def protected_names(env_file=ENV_FILE) -> set[str]:
-    names = {"finguard", os.getenv("POSTGRES_DB")}
+    names = {"finguard", "finguard_eval", os.getenv("POSTGRES_DB")}
     if env_file.exists():
         names.add(parse_env_file(env_file).get("POSTGRES_DB"))
     return names - {None, ""}
@@ -24,7 +24,7 @@ def protected_names(env_file=ENV_FILE) -> set[str]:
 def refuse(name, where, env_file=ENV_FILE):
     if name in protected_names(env_file):
         raise OperatingDatabaseError(
-            f"테스트를 거부합니다: {where}의 DB '{name}'은(는) 운영 DB입니다. "
+            f"테스트를 거부합니다: {where}의 DB '{name}'은(는) 운영 DB 또는 평가 DB입니다. "
             "이름이 다른 테스트 전용 DB를 MODULE4_TEST_DSN의 dbname에 지정하고 PGDATABASE·PGUSER를 비우세요.")
 
 
