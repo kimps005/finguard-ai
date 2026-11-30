@@ -7,6 +7,13 @@ node_modules/
 !/data/eval/
 /data/eval/*
 !/data/eval/ragas_benchmark_20.json
+!/data/eval/retrieval_benchmark.json
+!/data/eval/review.md
+!/data/eval/retrieval_receipts.json
+!/data/eval/blind_labels.json
+!/data/eval/adjudication_input.md
+!/data/eval/adjudication.json
+!/data/eval/snapshots/
 .pytest_cache/
 *.py[cod]
 /work/
