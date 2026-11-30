@@ -8,8 +8,18 @@ from uuid import uuid4
 import psycopg
 import pytest
 
+import db_guard
+
 
 MIGRATIONS = Path(__file__).resolve().parents[1] / "backend" / "migrations"
+
+
+def pytest_configure(config):
+    """Stop the whole run before any test can connect to the operating database."""
+    try:
+        db_guard.check_environment()
+    except db_guard.OperatingDatabaseError as exc:
+        raise pytest.UsageError(str(exc)) from None
 
 
 def pytest_collection_modifyitems(items):
@@ -22,6 +32,10 @@ def pytest_collection_modifyitems(items):
 @pytest.fixture(scope="session")
 def database(tmp_path_factory):
     """Use an ephemeral PostgreSQL or a supplied test DSN, in a private schema."""
+    yield from open_database(tmp_path_factory)
+
+
+def open_database(tmp_path_factory):
     dsn = os.getenv("MODULE4_TEST_DSN")
     schema = "test_db_" + uuid4().hex
     with ExitStack() as stack:
@@ -38,6 +52,7 @@ def database(tmp_path_factory):
                         "pgvector DB를 띄우고 MODULE4_TEST_DSN을 설정하세요.")
         dsn = dsn or pg.get_uri()
         with psycopg.connect(dsn, autocommit=True, prepare_threshold=None) as conn:
+            dsn = db_guard.check_connection(conn, dsn)
             conn.execute(f"CREATE SCHEMA {schema}")
             try:
                 conn.execute(f"SET search_path TO {schema}, public")
