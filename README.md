@@ -644,13 +644,29 @@ npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
-Module 4 통합 테스트는 기본적으로 내장 PostgreSQL(`embedded-postgres`)을 띄우고, 띄울 수 없으면 안내와 함께 건너뜁니다. Compose DB를 쓰려면 `db`와 `redis`를 루프백 포트로 띄우고 `PGDATABASE`, `PGUSER`, `PGPASSWORD`와 함께 `MODULE4_TEST_DSN`을 지정합니다. 테스트는 pgvector가 설치된 DB에 별도 스키마를 만들고 끝나면 삭제합니다.
+DB 통합 테스트는 기본적으로 내장 PostgreSQL 18(`embedded-postgres`)을 띄우고, 띄울 수 없으면 안내와 함께 건너뜁니다. `MODULE4_TEST_DSN`을 지정하면 그 DB에 별도 스키마를 만들고 끝나면 삭제합니다. 테스트가 `TRUNCATE`를 실행하므로 운영 DB(`.env`의 `POSTGRES_DB`, `finguard`)와 평가 DB(`finguard_eval`)로는 실행을 거부합니다([tests/db_guard.py](tests/db_guard.py)).
 
-로컬 기본은 내장 PostgreSQL 18(빠른 확인용)이고, 기준 버전은 CI와 compose가 함께 쓰는 PostgreSQL 15(`pgvector/pgvector:0.8.7-pg15`)입니다. PG15에서 로컬로 확인하려면 아래처럼 `MODULE4_TEST_DSN`을 compose DB로 지정합니다.
+기준 버전은 CI와 compose가 함께 쓰는 PostgreSQL 15(`pgvector/pgvector:0.8.7-pg15`)입니다. PG15에서 확인할 때는 compose DB 대신 일회용 컨테이너를 쓰는 것을 권장합니다. 데이터 볼륨이 없어 멈추면 사라지고, 포트와 DB 이름이 달라 운영·평가 DB와 섞이지 않습니다. 새 PowerShell 창에서 실행합니다(`PGDATABASE`·`PGUSER`가 `finguard`이면 거부됩니다).
 
 ```powershell
-$env:MODULE4_TEST_DSN = 'host=127.0.0.1 port=55432'
-.\.venv\Scripts\python.exe -m pytest tests/test_module4_rag.py
+docker run -d --rm --name finguard-pytest -e POSTGRES_USER=pytest -e POSTGRES_PASSWORD=pytest -e POSTGRES_DB=finguard_test -p 127.0.0.1:55499:5432 pgvector/pgvector:0.8.7-pg15
+```
+
+```powershell
+do { Start-Sleep 1; docker exec finguard-pytest pg_isready -q -h 127.0.0.1 -U pytest -d finguard_test } until ($LASTEXITCODE -eq 0)
+```
+
+```powershell
+$env:MODULE4_TEST_DSN = 'host=127.0.0.1 port=55499 user=pytest password=pytest dbname=finguard_test'
+```
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest
+```
+
+```powershell
+docker stop finguard-pytest
+Remove-Item Env:MODULE4_TEST_DSN
 ```
 
 최종 스모크는 스크립트가 임시 PIN과 포트를 지정합니다. Hugging Face 캐시가 이미 준비된 환경에서는 `HF_HUB_OFFLINE=1`을 추가할 수 있습니다.
