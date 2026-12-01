@@ -172,7 +172,8 @@ def build_graph(market: MarketData):
             if entry := inputs.get(row["stock_code"]):
                 row.update(asset_type=entry.stock.asset_type, corp_code=entry.stock.corp_code)
         mentioned = await find_mentions(state["user_query"], view["holdings"])
-        return {**view, "mentioned_codes": mentioned, "balance": balance, "as_of": on, "macro_context": macro, "score_inputs": inputs,
+        return {**view, "mentioned_codes": mentioned, "balance": balance, "as_of": on,
+                "macro_context": macro, "score_inputs": inputs,
                 "guardrail_warnings": state["guardrail_warnings"] + warnings}
 
     async def quant_scorecard_node(state):

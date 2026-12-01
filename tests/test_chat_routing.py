@@ -25,7 +25,8 @@ TOP = ["000002", "000004", "000003"]
 MASTER = [*ROWS, ("018880", "00161125", "KR7018880005", None, "한온시스템", "STOCK", "303", 1000, "KOSPI"),
           ("035420", "00266961", "KR7035420009", None, "NAVER", "STOCK", "631", 1000, "KOSPI"),
           ("034730", "00181712", "KR7034730002", None, "SK", "STOCK", "649", 1000, "KOSPI"),
-          ("001680", "00121941", "KR7001680008", None, "대상", "STOCK", "107", 1000, "KOSPI")]
+          ("001680", "00121941", "KR7001680008", None, "대상", "STOCK", "107", 1000, "KOSPI"),
+          ("228670", "00990819", "KR7228670006", None, "레이", "STOCK", "271", 1000, "KOSDAQ")]
 
 
 def targets(query, mentioned=(), selected=None, holdings=HOLDINGS):
@@ -82,6 +83,9 @@ def test_nothing_selected_or_mentioned_uses_the_heaviest_stocks():
     ("SK는 어때?", ["034730"]),
     ("상승대상 확인", []),
     ("대상은 어때?", ["001680"]),
+    ("레이저 장비 전망", []),
+    ("레이랑 대상", ["228670", "001680"]),
+    ("레이한테 호재야?", ["228670"]),
     ("오늘 왜 올라?", []),
     ("", [])])
 def test_mentioned_stocks_prefers_longer_names_in_question_order(db, query, codes):

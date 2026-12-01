@@ -19,11 +19,17 @@ async def fetch_stocks(codes: list[str]) -> dict[str, Stock]:
         return {row["stock_code"]: Stock(**row) for row in await cursor.fetchall()}
 
 
+# What may follow a short name; anything else continues an ordinary word ("레이저" is not "레이").
+PARTICLES = ("은|는|이|가|을|를|의|도|만|과|와|랑|이랑|하고|에|에서|한테|에게|보다|처럼|로|으로|부터|까지|"
+             "라고|라는|주가|주식")
+
+
 def match_labels(query: str, labels: list[tuple[str, str]]) -> list[str]:
     """Codes whose (label, code) occurs in the query, in order; of overlapping labels only the longest counts.
 
     Latin letters and digits never match inside a longer word or number. A name of two or fewer
-    characters must also start a word, because it is often the tail of an ordinary one.
+    characters must also be a whole word, optionally followed by a particle, because it is often
+    part of an ordinary one.
     """
     query, spans = query.lower(), []
     for label, code in labels:
@@ -31,6 +37,8 @@ def match_labels(query: str, labels: list[tuple[str, str]]) -> list[str]:
             continue
         before = r"(?<!\w)" if len(label) <= 2 else r"(?<![0-9a-z])" if label[0].isascii() else ""
         after = r"(?![0-9a-z])" if label[-1].isascii() else ""
+        if len(label) <= 2:
+            after += rf"(?=(?:{PARTICLES})?(?!\w))"
         if label.isdigit():
             after += "(?!원)"  # a six-digit amount, not a code
         spans += [(*found.span(), code) for found in re.finditer(before + re.escape(label) + after, query)]
