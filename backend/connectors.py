@@ -35,6 +35,8 @@ NAVER_DISPLAY = 100
 NEWS_DAYS = 30
 SEARCH_SECONDS = 5
 MOVES = {"급등", "급락", "상승", "하락"}
+# A title about the price itself is the likeliest to say why it moved.
+MOVE_TITLE = re.compile(r"특징주|급등|급락|폭등|폭락|강세|약세|상승|하락|돌파|신고가|신저가|거래량|순매수|순매도|[0-9]%")
 # Articles that list the whole market explain no single stock.
 ROUNDUP = re.compile(r"(?:주식|증시|장)\s?마감|마감\s?시황")
 # Long queries match almost no titles, so at most this many topics join the name.
@@ -269,7 +271,9 @@ class ExternalConnectors:
 
             def order(article):
                 roundup, unnamed = aside(article)
-                return roundup, article["published_at"] < since, unnamed, now - article["published_at"]
+                about_move = MOVE_TITLE.search(article["title"])
+                return (roundup, article["published_at"] < since, unnamed, not about_move,
+                        now - article["published_at"])
 
             return sorted(_unique_news(relevant + latest), key=order)[:limit]
         half = limit // 2

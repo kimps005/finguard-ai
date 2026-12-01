@@ -359,13 +359,13 @@ def hanon(question, rows=HANON_NEWS, now=HANON_NOW):
 def test_a_question_about_todays_move_reads_todays_named_articles_first():
     news = hanon("지금 한온시스템이 급등하는 이유가 뭐고 내가 지금 본전인데 언제 팔아야 해?")
     assert [at for at, _ in news] == [
-        "12-01 16:06", "12-01 14:12", "12-01 13:58", "12-01 11:40", "12-01 10:42",
+        "12-01 13:58", "12-01 11:40", "12-01 10:42", "12-01 16:06", "12-01 14:12",
         "11-06 06:00", "11-05 11:21", "11-05 09:30", "11-24 19:40", "11-17 19:40"]
 
 
 @pytest.mark.parametrize("word", ["급락", "왜 올랐어", "떨어져"])
 def test_every_move_word_orders_by_the_last_close(word):
-    assert hanon(f"한온시스템 {word}?")[4][0] == "12-01 10:42"
+    assert hanon(f"한온시스템 {word}?")[2][0] == "12-01 10:42"
 
 
 def test_the_boundary_is_the_close_before_the_latest_started_session():
