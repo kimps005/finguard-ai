@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal as D
 import json
 import re
+from time import perf_counter
 
 import pytest
 
@@ -153,7 +154,8 @@ def test_direction_forecast_is_kept():
     "당장 매도할 이유는 부족합니다.", "반드시 매도해야 하는 구간은 아닙니다.", "언제 매도해야 하는지는 거래량에 달렸습니다.",
     "지금 매도하면 본전입니다.", "외국인이 매도하고 있습니다.", "분할 매도를 검토할 만합니다.", "매수하라는 뜻은 아닙니다.",
     "팔아야 할지는 거래량이 가릅니다.", "변동성이 사라지면 봅니다.", "비중을 줄이는 시나리오입니다.",
-    "매도해야 한다는 뜻은 아닙니다.", "한 증권사가 매수를 추천했습니다."])
+    "매도해야 한다는 뜻은 아닙니다.", "한 증권사가 매수를 추천했습니다.",
+    "지금 3,050원이 깨지면 파는 편이 낫습니다.", "매도하는 편이 유리한 조건입니다."])
 def test_conditions_and_forecasts_are_not_orders(text):
     assert not gives_order(text)
 
@@ -161,7 +163,7 @@ def test_conditions_and_forecasts_are_not_orders(text):
 @pytest.mark.parametrize("text", [
     "지금 매도하세요.", "전량 팔아야 합니다.", "매도해야 합니다.", "분할 매도하시기 바랍니다.", "매도를 권합니다.",
     "매수를 추천합니다.", "손절하세요.", "비중을 줄이세요.", "익절하십시오.", "당장 매도할 이유는 없지만 내일 파세요.",
-    "당장 매도.", "꼭 사세요."])
+    "당장 매도.", "꼭 사세요.", "매수하시면 됩니다.", "지금 파는 것이 좋습니다.", "오늘 매도하는 게 낫습니다."])
 def test_orders_are_orders(text):
     assert gives_order(text)
 
@@ -237,6 +239,14 @@ def test_links_html_and_headings_are_removed(text):
     cleaned, = kept(fact(text))
     assert "보도입니다" in cleaned and "\n" not in cleaned and "](" not in cleaned
     assert not any(mark in cleaned for mark in ("evil.example", "<", "**", "##", "://"))
+
+
+def test_an_overlong_claim_is_malformed_and_cheap():
+    started = perf_counter()
+    for text in ("가" * 1001, "[" * 20000 + "a](" * 5000, "a@" + "a-" * 20000):
+        assert "형식이 잘못된 주장 1개를 제외했습니다." in check(fact(text), fact()).warnings
+        report(fact(), items=(ev("NEWS-1", title=text),))
+    assert perf_counter() - started < 1
 
 
 def test_a_leading_minus_is_not_a_list_marker():
