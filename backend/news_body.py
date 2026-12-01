@@ -3,7 +3,7 @@
 import asyncio
 from functools import cache
 import hashlib
-from ipaddress import ip_address, ip_network
+from ipaddress import IPv4Address, ip_address, ip_network
 import logging
 import re
 import socket
@@ -30,6 +30,8 @@ CACHE_TTL = 600
 REDIS_SECONDS = 0.3
 REDIRECTS = {301, 302, 303, 307, 308}
 IPV6_UNICAST = ip_network("2000::/3")
+# What a NAT64 network's DNS adds to every IPv4-only host.
+NAT64 = ip_network("64:ff9b::/96")
 # These carry an IPv4 address that the connection may end up at.
 IPV6_TUNNELS = (ip_network("2001::/32"), ip_network("2002::/16"))
 CHARSET = re.compile(r"charset\s*=\s*[\"']?([\w-]+)", re.IGNORECASE)
@@ -85,12 +87,20 @@ async def _address(url) -> str | None:
     host = url.raw_host.decode("ascii")
     try:
         ip_address(host)
-        addresses = [host]
+        return host if _public(host) else None
     except ValueError:
         addresses = await resolve(host, 443 if url.scheme == "https" else 80)
-    if not addresses or not all(_public(address) for address in addresses):
+    direct, inside = [], []
+    for address in addresses:
+        ip = ip_address(address)
+        if ip in NAT64:
+            # Judged by the IPv4 it leads to, but never connected to.
+            inside.append(str(IPv4Address(int(ip) & 0xFFFFFFFF)))
+        else:
+            direct.append(address)
+    if not direct or not all(_public(address) for address in direct + inside):
         return None
-    return min(addresses, key=lambda address: ":" in address)
+    return min(direct, key=lambda address: ":" in address)
 
 
 async def _get(http, url, accept, *, gate=None) -> tuple[int, httpx.Headers, bytes | None] | None:

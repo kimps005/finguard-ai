@@ -200,6 +200,32 @@ def test_blocked_addresses_are_never_requested(monkeypatch, ip):
         assert web.requests == []
 
 
+NAT64 = "64:ff9b::7355:b13c"  # 115.85.177.60
+
+
+@pytest.mark.parametrize("addresses", [
+    [NAT64, "64:ff9b::7643:8d64", PUBLIC, "118.67.141.100"], [PUBLIC, NAT64], [NAT64, PUBLIC]])
+def test_a_resolvers_nat64_answer_does_not_close_a_public_host(monkeypatch, addresses):
+    web = Web({URL: PAGE}, hosts={"news.example": addresses})
+    assert web.fetch(monkeypatch)
+    assert {r.url.host for r in web.requests} == {PUBLIC}
+
+
+def test_nat64_itself_is_never_connected_to(monkeypatch):
+    for url, hosts in ((URL, {"news.example": [NAT64]}), (f"http://[{NAT64}]/a", {})):
+        web = Web({URL: PAGE}, hosts=hosts)
+        assert web.fetch(monkeypatch, url) is None and web.requests == []
+
+
+@pytest.mark.parametrize("bad", [
+    "64:ff9b::7f00:1", "64:ff9b::a9fe:a9fe", "64:ff9b::a00:1", "64:ff9b::c0a8:1", "64:ff9b::e000:1", "64:ff9b::",
+    "64:ff9b:1::7355:b13c", "64:ff9b:0:0:0:1:7355:b13c", "2002:7355:b13c::", "2001:0:7355:b13c::", "::ffff:115.85.177.60"])
+def test_a_hidden_private_or_tunnelled_address_still_closes_the_host(monkeypatch, bad):
+    for addresses in ([bad, PUBLIC], [PUBLIC, bad], [NAT64, bad, PUBLIC]):
+        web = Web({URL: PAGE}, hosts={"news.example": addresses})
+        assert web.fetch(monkeypatch) is None and web.requests == []
+
+
 def test_a_host_with_any_blocked_address_is_refused(monkeypatch):
     web = Web({URL: PAGE}, hosts={"news.example": [PUBLIC, "10.0.0.1"]})
     assert web.fetch(monkeypatch) is None and web.requests == []
