@@ -19,8 +19,12 @@ from backend.sync_stock_master import Stock
 
 
 logger = logging.getLogger(__name__)
-# Cold-cache ingestion must leave room for the workers within the PRD's 25-second budget.
-INGEST_TIMEOUT = 15
+# The market phase and the workers' evidence run one after the other within evidence.COLLECT_SECONDS (15s),
+# so every optional source here ends by this deadline and leaves the rest to the workers.
+MARKET_SECONDS = 9
+INGEST_TIMEOUT = 6
+# Ingestion stops this long before the deadline: the events already stored still need one query.
+EVENT_RESERVE = 2
 
 
 @dataclass
@@ -80,10 +84,13 @@ class MarketData:
         now = self.broker.clock().astimezone(KST)
         on = now.date()
         warnings: list[str] = []
+        clock = asyncio.get_running_loop().time
+        deadline = clock() + MARKET_SECONDS
 
         async def optional(operation, warning, default=None):
             try:
-                return await operation
+                async with asyncio.timeout_at(deadline):
+                    return await operation
             except Exception as exc:  # CancelledError is not an Exception and still propagates.
                 logger.warning("Score input unavailable (%s)", type(exc).__name__)
                 warnings.append(warning)
@@ -93,7 +100,7 @@ class MarketData:
             # Module 4 owns the issuer lock, index and correction-safe event upserts. A timed-out
             # ingest keeps the receipts it finished; the next request resumes from there.
             async def ingest():
-                async with asyncio.timeout(INGEST_TIMEOUT):
+                async with asyncio.timeout_at(min(clock() + INGEST_TIMEOUT, deadline - EVENT_RESERVE)):
                     await self.etl.ingest_stock(stock.stock_code, on - timedelta(days=90), on)
 
             await optional(ingest(), f"{stock.corp_name} 최신 공시 적재가 끝나지 않아 저장된 공시로 분석했습니다.")
@@ -113,7 +120,10 @@ class MarketData:
                         self.broker.get_daily_bars(code, end - timedelta(days=60), end, asset_type=stock.asset_type),
                         f"{name} 일봉을 불러오지 못해 모멘텀 점수를 산정하지 않았습니다.", ()))
                     events = await issuer if issuer else None
-                    lockup = group.create_task(self.external.get_lockup(asdict(stock), as_of=on))
+                    lockup = group.create_task(optional(
+                        self.external.get_lockup(asdict(stock), as_of=on),
+                        f"{name} 보호예수 자료를 불러오지 못해 오버행 점수를 산정하지 않았습니다.",
+                        {"status": "unavailable"}))
             if flow.result() is None:
                 return None
             inputs = ScoreInputs(stock, flow.result())

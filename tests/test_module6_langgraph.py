@@ -613,3 +613,27 @@ def test_account_snapshot_starts_the_cards_a_portfolio_question_would_wait_on(mo
     assert asyncio.run(get_snapshot()).status_code == 200
     # Same order as target_codes for a question naming no holding: heaviest STOCK holdings, at most three.
     warm.assert_called_once_with(market, ["000002", "000004", "000001"])
+
+
+def test_market_phase_returns_what_it_has_when_sources_hang(monkeypatch):
+    market = setup_market(monkeypatch, [position("000001")])
+    monkeypatch.setattr(portfolio_market, "MARKET_SECONDS", 0.2)
+    monkeypatch.setattr(portfolio_market, "EVENT_RESERVE", 0.1)
+
+    async def stuck(*args, **kwargs):
+        await asyncio.sleep(60)
+
+    market.external.get_macro_context.side_effect = stuck
+    market.external.get_lockup.side_effect = stuck
+    market.etl.ingest_stock.side_effect = stuck
+    portfolio_market.financial_reports.side_effect = stuck
+    market.broker.get_daily_bars.side_effect = stuck
+    started = perf_counter()
+    balance, _, macro, inputs, warnings = asyncio.run(market.collect())
+    assert perf_counter() - started < 2
+    assert balance.holdings and macro is None
+    item = inputs["000001"]
+    assert item.flow.foreign_net_buy == D(5) and item.bars == () and item.reports is None and item.releases is None
+    assert item.events  # ingestion gives up early enough to read the events already stored
+    for word in ("환율·금리", "보호예수", "재무제표", "일봉", "최신 공시 적재"):
+        assert any(word in warning for warning in warnings), word
