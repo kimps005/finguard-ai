@@ -23,6 +23,19 @@ def confirmed_day(moment: datetime) -> date:
     return local.date() - timedelta(days=local.time() < CONFIRMATION_TIME)
 
 
+def session_close(session) -> datetime:
+    return krx_calendar().session_close(session).to_pydatetime().astimezone(KST)
+
+
+def previous_close(now: datetime) -> datetime:
+    """The close before the latest started session: that session's move began after it."""
+    calendar = krx_calendar()
+    session = calendar.date_to_session(now.date(), direction="previous")
+    if now < calendar.session_open(session):
+        session = calendar.previous_session(session)
+    return session_close(calendar.previous_session(session))
+
+
 def candle_poll_delay(now: datetime) -> int:
     """Seconds until intraday candles can change: 15s in session, else until the next open."""
     calendar = krx_calendar()

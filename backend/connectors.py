@@ -21,6 +21,7 @@ from backend import dart_rag, db, news_body
 from backend.broker import KST, RETRY_DELAYS, day_string, number, symbol
 from backend.finance_calc import CALC_CONTEXT, LockupRelease
 from backend.lockup_disclosures import disclosed_releases
+from backend.market_time import previous_close
 from backend.stock_master import PARTICLES
 
 
@@ -33,6 +34,9 @@ NAVER_DISPLAY = 100
 # Relevance ranking ignores dates; an older article says nothing about a question asked now.
 NEWS_DAYS = 30
 SEARCH_SECONDS = 5
+MOVES = {"급등", "급락", "상승", "하락"}
+# Articles that list the whole market explain no single stock.
+ROUNDUP = re.compile(r"(?:주식|증시|장)\s?마감|마감\s?시황")
 # Long queries match almost no titles, so at most this many topics join the name.
 MAX_KEYWORDS = 2
 # The only question words that leave the server: whatever else was typed (names, amounts, accounts) stays.
@@ -254,8 +258,23 @@ class ExternalConnectors:
             for search in searches:
                 search.cancel()
         latest, relevant = [*(s.result() if s.done() and not s.exception() else [] for s in searches), []][:2]
+        name = _whole_name(corp_name)
+
+        def aside(article):
+            return bool(ROUNDUP.search(article["title"])), not name.search(article["title"])
+
+        if MOVES.intersection(_topics(corp_name, question)):
+            now = self.clock().astimezone(KST)
+            since = previous_close(now)
+
+            def order(article):
+                roundup, unnamed = aside(article)
+                return roundup, article["published_at"] < since, unnamed, now - article["published_at"]
+
+            return sorted(_unique_news(relevant + latest), key=order)[:limit]
         half = limit // 2
-        return _unique_news(relevant[:half] + latest[:limit - half] + relevant[half:] + latest[limit - half:])[:limit]
+        merged = relevant[:half] + latest[:limit - half] + relevant[half:] + latest[limit - half:]
+        return sorted(_unique_news(merged)[:limit], key=aside)
 
     async def read_body(self, url: str) -> str | None:
         """An article's text, through a client that shares nothing with the broker's."""
@@ -264,7 +283,7 @@ class ExternalConnectors:
 
     async def _relevant_news(self, corp_name, keywords):
         since = self.clock().astimezone(KST) - timedelta(days=NEWS_DAYS)
-        name = re.compile(rf"(?<!\w){re.escape(corp_name)}(?:{PARTICLES})*(?!\w)", re.IGNORECASE)
+        name = _whole_name(corp_name)
         return _unique_news([a for a in await self._news_search(f"{corp_name} {keywords}", "sim")
                              if a["published_at"] >= since and name.search(f"{a['title']}\n{a['description']}")])
 
@@ -378,12 +397,20 @@ class ExternalConnectors:
         return {"lockup": lockup, "news": news, "macro_context": macro}
 
 
+def _whole_name(corp_name):
+    return re.compile(rf"(?<!\w){re.escape(corp_name)}(?:{PARTICLES})*(?!\w)", re.IGNORECASE)
+
+
 def search_keywords(corp_name: str, question: str) -> str:
+    return " ".join(_topics(corp_name, question)[:MAX_KEYWORDS])
+
+
+def _topics(corp_name, question):
     """The question's topics in the order asked, from the fixed list only."""
     # The stock's own name is no topic ("한미반도체").
     question = question.casefold().replace(corp_name.strip().casefold() or "\0", " ")
     found = sorted((match.start(), keyword) for pattern, keyword in TOPICS if (match := pattern.search(question)))
-    return " ".join([keyword for _, keyword in found][:MAX_KEYWORDS])
+    return [keyword for _, keyword in found]
 
 
 def _unique_news(articles):

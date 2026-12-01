@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 from backend import dart_rag, price_card
 from backend.citations import mask_receipts
-from backend.market_time import CONFIRMATION_TIME, KST, krx_calendar
+from backend.market_time import CONFIRMATION_TIME, KST, krx_calendar, previous_close, session_close
 from backend.news_body import BodyReader
 from backend.price_bands import pct
 from backend.report import won
@@ -97,18 +97,6 @@ def volume_multiple(today: Decimal, previous: Decimal) -> Decimal | None:
 
 def day_start(day: date) -> datetime:
     return datetime.combine(day, time(), KST)
-
-
-def session_close(session) -> datetime:
-    return krx_calendar().session_close(session).to_pydatetime().astimezone(KST)
-
-
-def previous_close(now) -> datetime:
-    calendar = krx_calendar()
-    session = calendar.date_to_session(now.date(), direction="previous")
-    if now < calendar.session_open(session):
-        session = calendar.previous_session(session)
-    return session_close(calendar.previous_session(session))
 
 
 def trading_now(now) -> bool:
