@@ -29,6 +29,9 @@ BASE_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
 QWEN_THINKING_BUDGET = {"analyst": 1024, "answer": 2048}
 # A Gemini call that follows a DashScope failure never waits longer than this.
 FALLBACK_TIMEOUT = 30
+# Hard limits of one chat answer: the first model, then the Gemini call that replaces a failed DashScope one.
+ANSWER_TIMEOUT = 30
+ANSWER_FALLBACK_TIMEOUT = 15
 logger = logging.getLogger(__name__)
 # DashScope clients per event loop and settings. LangChain gives every ChatOpenAI its own async HTTP pool, so a
 # client built per call paid a fresh TCP+TLS handshake (0.4-0.55s to dashscope-intl, measured 2026-11-26).
@@ -111,7 +114,7 @@ def log_failure(role, model, exc):
 
 
 async def invoke_gemini(role, model, messages, schema, *, timeout=30):
-    client = await asyncio.to_thread(gemini, model, timeout=60 if role == "answer" else timeout)
+    client = await asyncio.to_thread(gemini, model, timeout=timeout)
     options = {}
     if role == "answer":
         options["safety_settings"] = {
@@ -182,7 +185,14 @@ def fallback_error(exc):
 
 
 async def invoke(role: Role, instruction: str, context: str, schema, *, timeout: float = 30):
-    """Use the same structured schema and sanitized messages on both providers."""
+    """Use the same structured schema and sanitized messages on both providers.
+
+    An answer keeps its own time limits whatever `timeout` is, enforced here: a client's own timeout
+    restarts on its retries and between received bytes.
+    """
+    cap = None
+    if role == "answer":
+        timeout = cap = ANSWER_TIMEOUT
     messages = [("system", instruction), ("human", context)]
     key = os.getenv("DASHSCOPE_API_KEY", "").strip()
     model = model_name(role)
@@ -190,7 +200,8 @@ async def invoke(role: Role, instruction: str, context: str, schema, *, timeout:
         if not model.startswith("gemini") and key:
             try:
                 with timed("llm", role=role, model=model):
-                    result = await invoke_dashscope(role, model, key, messages, schema, timeout=timeout)
+                    async with asyncio.timeout(cap):
+                        result = await invoke_dashscope(role, model, key, messages, schema, timeout=timeout)
                 last_model.set(model)
                 return result
             except Exception as exc:
@@ -198,11 +209,15 @@ async def invoke(role: Role, instruction: str, context: str, schema, *, timeout:
                     raise
                 log_failure(role, model, exc)
             model = model_name("fallback")
-            timeout = min(timeout, FALLBACK_TIMEOUT)
+            if role == "answer":
+                timeout = cap = ANSWER_FALLBACK_TIMEOUT
+            else:
+                timeout = min(timeout, FALLBACK_TIMEOUT)
         elif not model.startswith("gemini"):
             model = model_name("fallback")
         with timed("llm", role=role, model=model):
-            result = await invoke_gemini(role, model, messages, schema, timeout=timeout)
+            async with asyncio.timeout(cap):
+                result = await invoke_gemini(role, model, messages, schema, timeout=timeout)
         last_model.set(model)
         return result
     except Exception as exc:

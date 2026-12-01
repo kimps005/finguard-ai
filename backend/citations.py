@@ -1,7 +1,8 @@
-"""DOC-N aliases for DART receipts, receipt masking and the number guard for LLM text."""
+"""DOC-N aliases for DART receipts, receipt masking and the number guards for LLM text."""
 
 from decimal import ROUND_HALF_UP, Decimal
 import re
+from typing import NamedTuple
 
 
 ALIAS = re.compile(r"DOC-[0-9]+")
@@ -148,3 +149,87 @@ def unlisted_number(text: str, allowed: set[Decimal], near=()) -> str | None:
     """
     listed = {abs(value) for value in allowed}
     return next((written for written, value in _figures(text, near) if value not in listed), None)
+
+
+# --- every number of a chat claim, with its unit -------------------------------------------------
+
+PERIOD = "기간"
+CODE = "code"
+COUNTS = ("개", "가지", "건", "곳", "명", "회", "번", "위", "차", "단계", "번째")
+_SCALE = {"십": 10, "백": 100, "천": 1000, "만": 10 ** 4, "억": 10 ** 8, "조": 10 ** 12}
+_DATE = re.compile(r"(?<![0-9])([0-9]{4})[-./]([0-9]{1,2})[-./]([0-9]{1,2})(?![0-9])"
+                   r"|(?<![0-9:])([0-9]{1,2}):([0-9]{2})(?![0-9])")
+_AMOUNT = re.compile(
+    r"(?:(?<![0-9A-Za-z.,%)])([+\-−△]))?(?<![0-9A-Za-z])([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)"
+    r"(?:\s?([십백천]?[만억조]|천|백))?"
+    r"(?:\s?(퍼센트\s?포인트|%\s?포인트|%p|%|퍼센트|원|배(?![당정포])|거래일|영업일|개월|분기|시간|주(?=년)|주|년|월|일"
+    r"|시(?!장)|분|초(?!과)|봉|가지|단계|번째|개|건|곳|명|회(?!사)|번|위|차|점|포인트|달러|엔|유로|위안|톤|대"
+    r"|[A-Za-z]{1,4}))?")
+_PERIODS = ("거래일", "영업일", "개월", "분기", "시간", "년", "월", "일", "시", "분", "초", "봉")
+_WEEKS = re.compile(r"간|일|차|봉|선|째|\s*(?:안에|뒤|이내|동안|사이|만에|연속|(?:후|내|전)(?:에|부터|까지|(?![가-힣]))|"
+                    r"신고가|신저가|최고가|최저가)")
+_MAX_WEEKS = 520  # more is a share count whatever follows it
+_RANGE = re.compile(r"\s*[~∼–−-]\s*")
+
+
+class Number(NamedTuple):
+    value: Decimal  # absolute
+    unit: str  # "" when none is written; percent points read as "%"
+    sign: str  # "+", "-" or ""
+
+
+def _scale(mult) -> Decimal:
+    scale = Decimal(1)
+    for char in mult or "":
+        scale *= _SCALE[char]
+    return scale
+
+
+def numbers(text: str) -> list[Number]:
+    """Every number in `text` with its unit and sign: amounts, multiples, percents, dates and counts.
+
+    "1조 2,200억원" is one number and "3~5만원" is two. Digits inside a word ("HBM4") and tags are not numbers.
+    """
+    text = TAG.sub(lambda m: " " * len(m[0]), text)
+    found = [Number(Decimal(part), PERIOD, "") for m in _DATE.finditer(text) for part in m.groups() if part]
+    # A date's separators must not read as signs or ranges.
+    text = _DATE.sub(lambda m: " " * len(m[0]), text)
+    parts = [(m, Decimal(m[2].replace(",", "")) * _scale(m[3]), _scale(m[3])) for m in _AMOUNT.finditer(text)]
+    i, later = 0, []
+    while i < len(parts):
+        first, value, scale = parts[i]
+        last = first
+        while (i + 1 < len(parts) and not last[4] and scale > 1 and not parts[i + 1][0][1]
+               and text[last.end():parts[i + 1][0].start()] in ("", " ") and parts[i + 1][1] < scale):
+            i += 1
+            last, part, scale = parts[i]
+            value += part
+        i += 1
+        unit, raw = re.sub(r"\s", "", last[4] or ""), first[2]
+        if unit.startswith(("%", "퍼센트")):
+            unit = "%"
+        elif unit in _PERIODS or unit == "주" and not first[3] and (raw == "2" or value <= _MAX_WEEKS and _WEEKS.match(text, last.end())):
+            unit = PERIOD
+        elif unit.isascii():
+            unit = unit.lower()
+        if not unit and not first[3] and re.fullmatch(r"0[0-9]{5}", raw):
+            unit = CODE
+        sign = {"+": "+", "-": "-", "−": "-", "△": "-"}.get(first[1] or "", "")
+        later.append((first, last, Number(value, unit, sign)))
+    for (_, last, number), following in zip(later, [*later[1:], None]):
+        # "3~5만원", "1~2주": the first end of a range takes the second one's scale and unit.
+        if following and not number.unit and _RANGE.fullmatch(text, last.end(), following[0].start()):
+            scale = _scale(following[0][3]) if not last[3] else 1
+            number = Number(number.value * scale, following[2].unit, number.sign)
+        found.append(number)
+    return found
+
+
+def listed(number: Number, pool) -> bool:
+    """True when `pool` has the same value with a compatible unit and no opposite sign.
+
+    A number written without a unit (a table cell, an account figure) stands for any unit.
+    """
+    return any(number.value == other.value and (not number.sign or not other.sign or number.sign == other.sign)
+               and (number.unit == other.unit or not other.unit or not number.unit and other.unit != PERIOD)
+               for other in pool)

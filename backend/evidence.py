@@ -61,6 +61,7 @@ class EvidenceBundle:
     missing: tuple[str, ...]
     # Close before the latest started session: older material cannot directly explain that session's move.
     previous_close_at: datetime | None
+    names: tuple[str, ...] = ()  # the stocks asked about and held
 
 
 @dataclass
@@ -402,7 +403,8 @@ def bundle(market, state, parts) -> EvidenceBundle:
         if key:
             seen[key] = len(items)
         items.append(replace(item, id=f"{prefix}-{counts[prefix]}"))
-    return EvidenceBundle(tuple(items), tuple(dict.fromkeys(missing)), previous_close(now))
+    names = [part.name for part in parts] + [holding["name"] for holding in state.get("holdings", [])]
+    return EvidenceBundle(tuple(items), tuple(dict.fromkeys(missing)), previous_close(now), tuple(dict.fromkeys(names)))
 
 
 async def collect_evidence(market, state, codes: list[str], question: str) -> EvidenceBundle:

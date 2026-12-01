@@ -1,4 +1,5 @@
 import asyncio
+from time import perf_counter
 from unittest.mock import AsyncMock, Mock, PropertyMock
 
 from httpx import ReadTimeout, Request, Response
@@ -95,7 +96,7 @@ def test_gemini_model_name_skips_dashscope(monkeypatch):
     assert asyncio.run(llm.invoke("answer", "진단", "공시", Analysis)).analysis_text == text
     dash.assert_not_called()
     assert request.await_args.kwargs["safety_settings"]
-    assert google.call_args.kwargs["timeout"] == 60
+    assert google.call_args.kwargs["timeout"] == llm.ANSWER_TIMEOUT
 
 
 def test_failure_log_redacts_keys(monkeypatch, caplog):
@@ -227,7 +228,58 @@ def test_dashscope_client_is_reused_within_an_event_loop(monkeypatch):
     async def mixed():
         await llm.invoke("answer", "진단", "공시", Analysis, timeout=30)
         await llm.invoke("analyst", "진단", "공시", Analysis, timeout=60)
-        await llm.invoke("answer", "진단", "공시", Analysis, timeout=60)
+        await llm.invoke("analyst", "진단", "공시", Analysis, timeout=30)
 
     asyncio.run(mixed())
     assert dash.call_count == 5  # budget, model and timeout each select their own client
+
+
+def slow_clients(monkeypatch):
+    """Both provider clients hang; neither honours its own timeout."""
+    clear_models(monkeypatch)
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "dash")
+    monkeypatch.setenv("GEMINI_API_KEY", "gem")
+
+    async def hang(*_, **__):
+        await asyncio.sleep(30)
+
+    dash, google = Mock(), Mock()
+    for client in (dash, google):
+        client.return_value.with_structured_output.return_value.ainvoke = AsyncMock(side_effect=hang)
+    monkeypatch.setattr(llm, "ChatOpenAI", dash)
+    monkeypatch.setattr(llm, "ChatGoogleGenerativeAI", google)
+    return dash, google
+
+
+def test_answer_time_is_capped_on_both_providers(monkeypatch):
+    assert (llm.ANSWER_TIMEOUT, llm.ANSWER_FALLBACK_TIMEOUT) == (30, 15)
+    dash, google = slow_clients(monkeypatch)
+    monkeypatch.setattr(llm, "ANSWER_TIMEOUT", 0.1)
+    monkeypatch.setattr(llm, "ANSWER_FALLBACK_TIMEOUT", 0.05)
+    started = perf_counter()
+    with pytest.raises(llm.LLMUnavailable) as failure:
+        asyncio.run(llm.invoke("answer", "진단", "공시", Analysis))
+    assert perf_counter() - started < 5 and failure.value.reason == "응답 시간초과"
+    assert dash.call_args.kwargs["timeout"] == 0.1 and google.call_args.kwargs["timeout"] == 0.05
+    assert dash.call_count == google.call_count == 1
+
+
+def test_answer_model_set_to_gemini_is_capped_too(monkeypatch):
+    _, google = slow_clients(monkeypatch)
+    monkeypatch.setenv("ANSWER_MODEL", "gemini-3.8-flash")
+    monkeypatch.setattr(llm, "ANSWER_TIMEOUT", 0.1)
+    with pytest.raises(llm.LLMUnavailable):
+        asyncio.run(llm.invoke("answer", "진단", "공시", Analysis))
+    assert google.call_args.kwargs["timeout"] == 0.1
+
+
+def test_answer_cap_does_not_bound_the_analyst(monkeypatch):
+    dash, _ = slow_clients(monkeypatch)
+    monkeypatch.setattr(llm, "ANSWER_TIMEOUT", 0.01)
+
+    async def slow(*_, **__):
+        await asyncio.sleep(0.1)
+        return Analysis(analysis_text="x", citations=[])
+
+    dash.return_value.with_structured_output.return_value.ainvoke = AsyncMock(side_effect=slow)
+    assert asyncio.run(llm.invoke("analyst", "진단", "공시", Analysis, timeout=60)).analysis_text == "x"
