@@ -292,7 +292,10 @@ async def collect_stock(market, state, code, question, deadline) -> StockEvidenc
         part.items += card_items(known, part.card, now)
 
     async def news():
-        articles = await market.external.get_news(name, limit=NEWS_LIMIT)
+        # Most of the time left, so one slow search still hands over the other's articles.
+        articles = await market.external.search_news(
+            name, mask_accounts(question, account_numbers(market.broker)), limit=NEWS_LIMIT,
+            timeout=remaining(deadline) * 2 / 3)
         part.items += news_items(known, articles, now)
         if not articles:
             part.missing.append(f"{name} 뉴스")

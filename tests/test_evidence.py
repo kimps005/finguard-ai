@@ -52,7 +52,7 @@ def filing(receipt="20261120000777", name="최대주주변경", has_document=Tru
 def market(monkeypatch):
     data = setup_market(monkeypatch, [position()])
     data.broker.get_candle_history.return_value = [candle(PREVIOUS, 2711597), candle(TODAY, 8453963)]
-    data.external.get_news.side_effect = lambda name, **_: [article(code=name)]
+    data.external.search_news.side_effect = lambda name, *_, **__: [article(code=name)]
     data.etl.unindexed_filings.return_value = []
     monkeypatch.setattr(evidence, "fetch_stocks", AsyncMock(side_effect=lambda codes: {
         s.stock_code: s for s in (HANON, SAMSUNG) if s.stock_code in codes}))
@@ -249,17 +249,27 @@ def test_etf_has_no_filings(market):
 
 
 def test_news_is_summary_only_with_a_safe_link(market):
-    market.external.get_news.side_effect = lambda *_, **__: [article(1), article(2, link="javascript:alert(1)")]
+    market.external.search_news.side_effect = lambda *_, **__: [article(1), article(2, link="javascript:alert(1)")]
     first, second = [i for i in collect(market).items if i.kind == "news"]
     assert first.partial and first.text == "요약 1" and first.source == "news.example"
     assert first.published_at == datetime(2026, 11, 20, 9, 1, tzinfo=KST)
     assert second.link is None and second.source == "뉴스"
 
 
+def test_news_is_searched_with_the_masked_question(market):
+    market.broker.settings = SimpleNamespace(live=SimpleNamespace(account_no="87654321"), virtual=None)
+    collect(market, question="계좌 12345678-01, 87654321 급등 이유?")
+    (name, question), kwargs = market.external.search_news.await_args
+    assert name == "한온시스템" and "급등 이유" in question
+    assert "12345678" not in question and "87654321" not in question
+    assert kwargs["limit"] == 10 and 0 < kwargs["timeout"] < evidence.COLLECT_SECONDS
+    market.external.get_news.assert_not_awaited()
+
+
 def test_numbers_are_global_unique_and_carry_no_private_number(market):
     account = "12345678-01"
     market.broker.settings = SimpleNamespace(live=SimpleNamespace(account_no="87654321"), virtual=None)
-    market.external.get_news.side_effect = lambda name, **_: [
+    market.external.search_news.side_effect = lambda name, *_, **__: [
         article(code=name, title=f"{name} {RECEIPT} {account}", description=f"계좌 87654321 {RECEIPT}")]
     dart_rag.search.side_effect = lambda corp, *_, **__: [
         chunk(RECEIPT[:-5] + corp[-5:], f"정정 {RECEIPT} 계좌 {account}", f"보고서 {RECEIPT}")]
@@ -277,7 +287,7 @@ def test_numbers_are_global_unique_and_carry_no_private_number(market):
 
 def test_one_number_per_filing_and_article(market):
     dart_rag.search.side_effect = lambda *_, **__: [chunk(text="첫 부분"), chunk(text="둘째 부분")]
-    market.external.get_news.side_effect = lambda *_, **__: [article()]
+    market.external.search_news.side_effect = lambda *_, **__: [article()]
     bundle = collect(market, ["018880", "005930"])
     item, = [i for i in bundle.items if i.kind == "filing"]
     assert "첫 부분" in item.text and item.text.count("둘째 부분") == 1
@@ -295,7 +305,7 @@ async def hang(*args, **kwargs):
 def test_one_stuck_source_never_holds_the_rest(market, monkeypatch, source, label, failure):
     monkeypatch.setattr(evidence, "COLLECT_SECONDS", 0.3)
     target = {"candles": market.broker.get_candle_history, "flow": market.broker.get_five_day_flow,
-              "news": market.external.get_news, "list": market.etl.unindexed_filings, "search": dart_rag.search,
+              "news": market.external.search_news, "list": market.etl.unindexed_filings, "search": dart_rag.search,
               "card": price_card.get_or_build_card}[source]
     target.side_effect = hang if failure == "hang" else RuntimeError("private-detail")
     started = perf_counter()
@@ -323,7 +333,7 @@ def test_a_source_that_resists_cancellation_cannot_hold_the_answer(market, monke
                 pass
         return []
 
-    market.external.get_news.side_effect = stubborn
+    market.external.search_news.side_effect = stubborn
 
     async def run():
         started = perf_counter()
@@ -396,7 +406,7 @@ def test_market_phase_and_workers_share_one_deadline(market, monkeypatch):
         return await collect_market()
 
     market.collect = slow_collect
-    for source in (market.broker.get_candle_history, market.external.get_news, dart_rag.search):
+    for source in (market.broker.get_candle_history, market.external.search_news, dart_rag.search):
         source.side_effect = hang
     started = perf_counter()
     result = run_graph(market)

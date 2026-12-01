@@ -73,7 +73,7 @@ def setup_market(monkeypatch, positions):
     external.get_macro_context.return_value = {
         "base_rate": {"date": DAY.isoformat(), "value": D("3.25"), "unit": "%"}}
     external.get_lockup.return_value = {"status": "ok", "releases": []}
-    external.get_news.return_value = [{"title": "종목 뉴스", "description": "배당 관련 보도"}]
+    external.search_news.return_value = [{"title": "종목 뉴스", "description": "배당 관련 보도"}]
     stocks = {h.stock_code: Stock(h.stock_code, h.corp_code, h.isin_cd, None, h.name, h.asset_type,
                                   "261", D(10000)) for h in positions}
     monkeypatch.setattr(portfolio_market, "fetch_stocks", AsyncMock(return_value=stocks))

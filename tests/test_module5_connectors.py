@@ -205,6 +205,118 @@ def test_naver_news_fetches_a_full_page_before_the_title_filter(monkeypatch):
     asyncio.run(run())
 
 
+NEWS_NOW = datetime(2026, 11, 20, 18, tzinfo=KST)
+
+
+def naver_row(title, n, *, summary="", pub="Fri, 20 Nov 2026 01:00:00 +0000"):
+    return {"title": title, "link": f"https://news.test/{n}", "description": summary, "pubDate": pub}
+
+
+def search_news(respond, question, name="삼성전자", **kwargs):
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
+            api = connectors.ExternalConnectors(http, MemoryRedis(), naver_id="id", naver_secret="secret",
+                                                clock=lambda: NEWS_NOW, sleep=AsyncMock())
+            return await api.search_news(name, question, **kwargs)
+
+    return asyncio.run(run())
+
+
+def test_search_news_merges_the_latest_and_the_question_search():
+    queries = []
+
+    def respond(request):
+        sort = request.url.params["sort"]
+        queries.append((request.url.params["query"], sort))
+        rows = ([naver_row("삼성전자 급등", 1), naver_row("삼성전자 관련", 2)] if sort == "sim" else
+                [naver_row("삼성전자 관련", 2), naver_row("삼성전자 최신", 3)])
+        return httpx.Response(200, json={"items": rows})
+
+    news = search_news(respond, "지금 삼성전자가 급등하는 이유가 뭐고 언제 팔아야 해?")
+    assert sorted(queries) == [("삼성전자", "date"), ("삼성전자 급등", "sim")]
+    assert [a["title"] for a in news] == ["삼성전자 급등", "삼성전자 관련", "삼성전자 최신"]
+    assert set(news[0]) == {"title", "description", "link", "naver_link", "published_at"}
+
+
+def test_search_news_keeps_ten_and_room_for_the_latest():
+    def respond(request):
+        sort = request.url.params["sort"]
+        return httpx.Response(200, json={"items": [naver_row(f"삼성전자 {sort} {n}", f"{sort}{n}") for n in range(20)]})
+
+    titles = [a["title"] for a in search_news(respond, "급등 이유?")]
+    assert titles == [f"삼성전자 sim {n}" for n in range(5)] + [f"삼성전자 date {n}" for n in range(5)]
+
+
+def test_search_news_fills_up_with_relevant_articles_when_few_are_new():
+    def respond(request):
+        sort = request.url.params["sort"]
+        count = 20 if sort == "sim" else 1
+        return httpx.Response(200, json={"items": [naver_row(f"삼성전자 {sort} {n}", f"{sort}{n}") for n in range(count)]})
+
+    assert len(search_news(respond, "급등 이유?")) == 10
+
+
+@pytest.mark.parametrize("question", [
+    "", "어떻게 생각해?", "나 홍길동인데 hong@example.com 평단 71,300원 120주 12345678-01 언제 팔아?", "분할매수 할까?"])
+def test_search_news_without_a_topic_searches_the_name_only(question):
+    queries = []
+
+    def respond(request):
+        queries.append(dict(request.url.params))
+        return httpx.Response(200, json={"items": [naver_row("삼성전자 최신", 1)]})
+
+    assert len(search_news(respond, question)) == 1
+    assert queries == [{"query": "삼성전자", "sort": "date", "display": "100"}]
+
+
+@pytest.mark.parametrize("question,keywords", [
+    ("홍길동인데 12345678-01 계좌 삼성전자 71,300원 120주 본전이야 왜 올랐어?", "상승"),
+    ("2차전지 배터리 수주랑 유상증자, 실적 알려줘", "배터리 수주"),
+    ("왜 폭락해? 유상증자 때문이야?", "급락 유상증자"),
+    ("삼성전자 떨어지는 이유", "하락"),
+])
+def test_only_listed_topic_words_leave_with_the_search(question, keywords):
+    assert connectors.search_keywords("삼성전자", question) == keywords
+
+
+def test_the_stocks_own_name_gives_no_keyword():
+    assert connectors.search_keywords("한미반도체", "한미반도체 왜 이래?") == ""
+
+
+@pytest.mark.parametrize("failing", ["date", "sim"])
+@pytest.mark.parametrize("how", ["error", "hang"])
+def test_one_failed_search_leaves_the_other(failing, how):
+    async def respond(request):
+        if request.url.params["sort"] == failing:
+            if how == "hang":
+                await asyncio.sleep(30)
+            return httpx.Response(401)
+        return httpx.Response(200, json={"items": [naver_row("삼성전자 기사", 1)]})
+
+    assert [a["title"] for a in search_news(respond, "급등?", timeout=0.2)] == ["삼성전자 기사"]
+
+
+def test_relevance_accepts_a_whole_name_in_the_summary_only():
+    rows = [naver_row("반도체 강세", 1, summary="이날 <b>삼성전자</b>는 올랐다"),
+            naver_row("우선주 강세", 2, summary="삼성전자우가 올랐다"),
+            naver_row("삼성전자우 급등", 3), naver_row("시장", 4, summary="코스피가 올랐다"),
+            naver_row("업종", 5, summary="삼성전자에도 호재"), naver_row("묶음", 6, summary="(삼성전자, 하이닉스)")]
+
+    def respond(request):
+        return httpx.Response(200, json={"items": rows if request.url.params["sort"] == "sim" else []})
+
+    assert [a["title"] for a in search_news(respond, "급등?")] == ["반도체 강세", "업종", "묶음"]
+
+
+def test_relevance_drops_old_articles():
+    rows = [naver_row("삼성전자 옛 급등", 1, pub="Mon, 19 Oct 2026 01:00:00 +0000"), naver_row("삼성전자 급등", 2)]
+
+    def respond(request):
+        return httpx.Response(200, json={"items": rows if request.url.params["sort"] == "sim" else []})
+
+    assert [a["title"] for a in search_news(respond, "급등?")] == ["삼성전자 급등"]
+
+
 def ecos_response():
     return httpx.Response(200, json={"StatisticSearch": {"row": [
         {"TIME": "20261120", "DATA_VALUE": "3.125"},
