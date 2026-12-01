@@ -311,6 +311,32 @@ def test_a_leftover_that_changes_meaning_drops_the_whole_claim(text):
     assert "인용한 근거에 없는 수치가 있는 주장 1개를 제외했습니다." in checked.warnings
 
 
+@pytest.mark.parametrize("text", [
+    "원/달러 환율이 1,350원 이상으로 재상승하면 판단이 바뀐다.", "환율이 1,300원 아래로 내려가면 판단이 바뀐다.",
+    "3,600원을 넘으면 더 오를 수 있다.", "거래량이 1,000만 주 아래로 줄면 판단이 바뀐다.", "하루 15% 넘게 오르면 과열이다.",
+    "거래량이 전일의 2배를 넘으면 좋다."])
+@pytest.mark.parametrize("section", ["conclusion", "change_conditions"])
+def test_a_threshold_the_model_made_up_is_still_dropped(text, section):
+    raw = GroundedAnswer.model_validate({"conclusion": [fact().model_dump()]})
+    getattr(raw, section).append(judgement(text, ["P-1", "NEWS-2"]))
+    checked = check_answer(raw, bundle(QUOTE, NEWS, NET_BUY), set())
+    assert [c.text for c in getattr(checked.answer, section)] == [fact().text] * (section == "conclusion")
+
+
+def test_a_threshold_from_the_evidence_is_kept():
+    texts = ["환율이 1,333.7원을 넘으면 판단이 바뀐다.", "3,560원을 넘으면 더 오를 수 있다."]
+    assert kept(*(judgement(text, ["P-1", "NEWS-2"]) for text in texts), items=(QUOTE, NET_BUY)) == texts
+
+
+def test_another_sources_price_the_wrong_sign_and_other_stocks_still_fail():
+    other = ev("P-2", "price", "삼성전자 현재가 71,200원, 전일 종가 대비 -2.34%", title="삼성전자 당일 시세", code="005930")
+    items = (QUOTE, NET_BUY, other)
+    for text in ("71,200원입니다.", "2.3% 내렸습니다.", "4만2,150원입니다.", "1,334원입니다."):
+        assert kept(judgement(text, ["P-1"]), items=items) == []
+    for text in ("+2.3%입니다.", "+2.34%입니다."):
+        assert kept(judgement(text, ["P-2"]), items=items) == []
+
+
 def test_other_rules_still_drop_the_whole_claim():
     for text in ("거래량이 늘었다. 지금 매도하세요.", f"거래량이 늘었다. 접수번호는 {RECEIPT}이다.", "거래량이 늘었다. [NEWS-9] 보도다."):
         assert kept(judgement(text)) == []
@@ -461,7 +487,7 @@ def test_account_carries_the_profit_the_model_must_not_compute(monkeypatch):
 
 
 def test_prompt_states_the_rules():
-    for rule in ("모든 부분", "먼저", "direct", "judgement", "지시", "missing", "now", "전망", "서로 다른 conclusion 주장"):
+    for rule in ("모든 부분", "먼저", "direct", "judgement", "지시", "missing", "now", "전망", "서로 다른 conclusion 주장", "조건의 기준값"):
         assert rule in ANSWER_PROMPT, rule
     assert len(ANSWER_PROMPT) < 1800
 
