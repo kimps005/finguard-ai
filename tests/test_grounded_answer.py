@@ -144,6 +144,25 @@ def test_general_concept_needs_no_basis():
     assert [c.text for c in checked.answer.conclusion] == [text] and checked.confidence is None
 
 
+@pytest.mark.parametrize("text", [
+    "전환사채가 주가에 안 좋은 이유는 전환 시 기존 주주 지분이 희석되기 때문이다. 전환가액이 현재 주가보다 낮으면 투자자는 "
+    "시세차익을 얻기 위해 전환 후 매도하므로, 주식 공급이 늘어나 주가 상방이 제한된다.",
+    "현재 주가가 전환가액보다 높으면 전환이 유리합니다.", "현재 주가가 전환가액을 웃도는 경우 전환이 늘어납니다.",
+    "행사가격이 현재 가격보다 높을 때는 행사하지 않습니다.", "현재가치는 미래 현금을 할인한 값입니다.",
+    "전환가액이 현재 주가보다 낮다면 희석 부담이 커집니다.", "현재 주가가 행사가격 아래이면 행사할 이유가 없습니다."])
+def test_concept_may_suppose_a_current_price(text):
+    assert kept(concept(text)) == [text]
+
+
+@pytest.mark.parametrize("text", [
+    "현재 주가는 하락 중이다.", "현재 주가가 하락 국면이다.", "현재 주가가 하락 중이며 반등하면 전환이 늘어난다.", "현재 주가보다 낮다.",
+    "전환가액이 현재 주가보다 낮은 상태다.", "현재 주가는 하락 중이고, 전환가액이 현재 주가보다 낮으면 희석된다.",
+    "현재 주가가 급락했지만 반등하면 좋다.", "현재 주가가 싼 측면이 있다.", "현재 시장은 강세이면 좋다.",
+    "현재 주가가 높으면 오늘 시장처럼 과열된다.", "현재 주가가 낮은 편이라 사면 이익이다."])
+def test_concept_may_not_describe_the_current_market(text):
+    assert kept(concept(text), fact()) == [fact().text]
+
+
 def test_direction_forecast_is_kept():
     text = "오늘 더 오르고 내일은 내릴 것 같습니다."
     assert kept(judgement(text)) == [text]

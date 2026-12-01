@@ -163,6 +163,10 @@ ORDER = re.compile(
     r"|(?:매수|매도|손절|익절)[를을]?\s*(?:권합니다|권해|권유합니다|권고합니다|권장합니다|추천합니다|추천드)")
 # A concept explains a general idea, never this stock, this account or this market.
 CONCEPT_SPECIFIC = re.compile(r"오늘|어제|내일|지금|최근|이번|현재(?!가치)|계좌|평단|보유하신|고객님|이\s*종목|해당\s*종목")
+# "전환가액이 현재 주가보다 낮으면 …" supposes a price; "현재 주가는 하락 중이다" describes the market.
+SUPPOSED_PRICE = re.compile(
+    r"현재\s*(?:주가|가격)(?:보다|가|이|를|을)\s+(?:(?!며|고\s|지만|는데|중\s|중이|했|았|었|은\s*편|는\s*편)[^.!?,\n]){0,24}?"
+    r"(?:(?:[가-힣]으|이|하|라|다|되|지)면|(?:[을를]|[가-힣]?[릴될할울])\s*때|[은는]\s*경우)(?=[는은에도]?[\s,])")
 FORECAST = re.compile(r"내일|모레|다음\s*주|앞으로|향후|전망|오를|내릴|상승할|하락할|것\s*같")
 
 
@@ -303,7 +307,7 @@ def _specific(text, bundle):
     compact = re.sub(r"\s", "", text)
     names = [re.sub(r"\s", "", name) for name in bundle.names]
     codes = {item.stock_code for item in bundle.items if item.stock_code}
-    return (bool(CONCEPT_SPECIFIC.search(text)) or any(len(name) > 1 and name in compact for name in names)
+    return (bool(CONCEPT_SPECIFIC.search(SUPPOSED_PRICE.sub(" ", text))) or any(len(name) > 1 and name in compact for name in names)
             or any(code in text for code in codes)
             or any(number.unit != PERIOD and number.unit not in COUNTS for number in numbers(text)))
 
