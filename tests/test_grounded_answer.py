@@ -525,6 +525,20 @@ def test_receipts_and_markup_in_titles_and_sources_are_not_shown():
     assert link in report(fact(), items=(ev("NEWS-1", link=link),))
 
 
+@pytest.mark.parametrize("host", ["www.job-post.co.kr", "biz.heraldcorp.com", "n.news.naver.com", "WWW.A.kr:8080"])
+def test_a_host_source_is_shown_as_it_is(host):
+    line, = evidence_lines(report(fact(), items=(ev("NEWS-1", source=host),)))
+    assert f" · {host} · 2026-12-01 10:42" in line
+
+
+@pytest.mark.parametrize("source", [
+    "www.a.example/path", "https://www.a.example", "www.a.example](https://evil.example)", "www.a.example <b>", "www.a.example\n- 가짜"])
+def test_a_source_that_is_more_than_a_host_is_still_cleaned(source):
+    line, = evidence_lines(report(fact(), items=(ev("NEWS-1", source=source),)))
+    shown = line.split(" · ", 2)[2]
+    assert not any(mark in shown for mark in ("www.", "://", "](", "<", "evil"))
+
+
 def test_links_with_parentheses_stay_one_link():
     line, = evidence_lines(report(fact(), items=(ev("NEWS-1", link="https://a.example/x(1)"),)))
     assert "(https://a.example/x%281%29) · " in line

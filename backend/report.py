@@ -82,6 +82,7 @@ SECTION_LABELS = {"facts": "확인된 사실", "other_views": "다른 가능성�
                   "change_conditions": "판단이 바뀌는 조건"}
 KIND_MARKS = {"fact": "", "judgement": " (판단)", "concept": " (일반 개념)"}
 MAX_TITLE = 300
+HOST = re.compile(r"(?=.{4,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?[.])+[A-Za-z][A-Za-z0-9-]+(?::[0-9]{1,5})?")
 FILING_LINK = re.compile(r"https://dart\.fss\.or\.kr/dsaf001/main\.do\?rcpNo=[0-9]{14}")
 
 
@@ -104,6 +105,8 @@ def source_line(item):
     """A cited source: tag, title, where and when. The body never reaches the screen."""
     link, at = safe_link(item), item.published_at
     title, source = (mask_receipts(plain_text(text[:MAX_TITLE])) for text in (item.title, item.source))
+    if HOST.fullmatch(item.source):  # plain_text reads "www.example.com" as a link and removes it
+        source = mask_receipts(item.source)
     parts = [f"[{item.id}]({link})", title] if link else [f"[{item.id}] {title}"]
     parts += [source or "출처 미상", "시각 미상" if at is None else f"{at:%Y-%m-%d %H:%M}".removesuffix(" 00:00")]
     if item.partial:
