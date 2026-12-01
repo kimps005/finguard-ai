@@ -18,6 +18,7 @@ from backend.broker import Balance
 from backend.citations import AliasBook
 from backend.evidence import EvidenceBundle, StockEvidence, account_numbers
 from backend.finance_calc import calculate_scorecard, simulate_purchase
+from backend.news_body import BodyReader
 from backend.portfolio_market import MarketData, ScoreInputs
 from backend.report import account_view, answer_report, diagnosis_report, quote_parts
 from backend.stock_master import match_labels, mentioned_stocks
@@ -116,7 +117,9 @@ def route_to_stock_workers(state: PortfolioState) -> str | list[Send]:
     if not codes:
         return "synthesizer_node"
     names = {h["stock_code"]: h["name"] for h in state["holdings"]}
-    return [Send("stock_worker", {"stock_code": code, "name": names.get(code), "state": state}) for code in codes]
+    bodies = BodyReader(len(codes))  # one question's article reads, shared by its workers
+    return [Send("stock_worker", {"stock_code": code, "name": names.get(code), "state": state, "bodies": bodies})
+            for code in codes]
 
 
 def worker_row(part: StockEvidence) -> dict:
@@ -128,7 +131,8 @@ def worker_row(part: StockEvidence) -> dict:
     book = AliasBook()
     docs = [{"alias": doc["source"], "title": doc["title"], "text": doc["text"], "receipt": row["rcept_no"]}
             for row, doc in ((row, book.document(row)) for row in part.chunks)]
-    news = [{"alias": f"NEWS-{i}", "title": item.title, "summary": item.text, "link": item.link or "",
+    news = [{"alias": f"NEWS-{i}", "title": item.title, "summary": part.summaries.get(item.link, item.text),
+             "link": item.link or "",
              "published_at": item.published_at.isoformat() if item.published_at else None}
             for i, item in enumerate((i for i in part.items if i.kind == "news"), 1)]
     band, warnings = part.card and dict(part.card["band"]), []
@@ -221,7 +225,7 @@ def build_graph(market: MarketData):
         with timed("chat.worker", code=job["stock_code"]):
             # Only the card's first update is read: chat never waits for, or starts, the analyst.
             part = await evidence.collect_stock(
-                market, state, job["stock_code"], state["user_query"], state["collect_deadline"])
+                market, state, job["stock_code"], state["user_query"], state["collect_deadline"], job["bodies"])
         return {"stock_analysis_results": [worker_row(part)], "stock_evidence": [part]}
 
     async def guardrail_node(state):

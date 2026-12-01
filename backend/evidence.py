@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from backend import dart_rag, price_card
 from backend.citations import mask_receipts
 from backend.market_time import CONFIRMATION_TIME, KST, krx_calendar
+from backend.news_body import BodyReader
 from backend.price_bands import pct
 from backend.report import won
 from backend.stock_analysis import LEVEL_LABELS, SHARE_FACTS, WEB_LINK, fact_text, mask_accounts
@@ -71,6 +72,7 @@ class StockEvidence:
     missing: list[str] = field(default_factory=list)
     card: dict | None = None
     chunks: list[dict] = field(default_factory=list)  # the searched passages behind the filing items, in rank order
+    summaries: dict[str, str] = field(default_factory=dict)  # link -> the search summary of a news item
 
 
 def account_numbers(broker) -> list[str]:
@@ -178,15 +180,17 @@ def card_items(stock, update, now):
     return items
 
 
-def news_items(stock, articles, now):
+def news_items(stock, articles, now, body=lambda link: None):
+    """The article's body where it was read, else the search summary."""
     items = []
     for article in articles[:NEWS_LIMIT]:
         link = article.get("link") or ""
         link = link if WEB_LINK.match(link) else None
         published = article.get("published_at")
-        items.append(Evidence("", "news", stock.stock_code, article["title"], article.get("description") or "",
+        text = body(link)
+        items.append(Evidence("", "news", stock.stock_code, article["title"], text or article.get("description") or "",
                               urlsplit(link).hostname or "뉴스" if link else "뉴스", link,
-                              published if isinstance(published, datetime) else None, now, partial=True))
+                              published if isinstance(published, datetime) else None, now, partial=not text))
     return items
 
 
@@ -264,14 +268,18 @@ async def resolve_stock(state, code, deadline) -> Stock | None:
                  None, Decimal(0))
 
 
-async def collect_stock(market, state, code, question, deadline) -> StockEvidence:
-    """One stock's evidence, each source on its own. Returns by `deadline` with whatever arrived."""
+async def collect_stock(market, state, code, question, deadline, bodies=None) -> StockEvidence:
+    """One stock's evidence, each source on its own. Returns by `deadline` with whatever arrived.
+
+    `bodies` is the question's BodyReader, shared by all of its stocks.
+    """
+    bodies = bodies or BodyReader()
     now = market.broker.clock().astimezone(KST)
     stock = await resolve_stock(state, code, deadline)
     part = StockEvidence(code, stock.corp_name if stock else code)
     known = stock or Stock(code, None, None, None, code, None, None, Decimal(0))
     name, listed, checked = known.corp_name, [], asyncio.Event()
-    chunks, ingest = [], None
+    chunks, ingest, articles = [], None, []
     start, end = now.date() - timedelta(days=DISCLOSURE_DAYS), now.date()
 
     async def prices():
@@ -293,12 +301,11 @@ async def collect_stock(market, state, code, question, deadline) -> StockEvidenc
 
     async def news():
         # Most of the time left, so one slow search still hands over the other's articles.
-        articles = await market.external.search_news(
+        articles.extend(await market.external.search_news(
             name, mask_accounts(question, account_numbers(market.broker)), limit=NEWS_LIMIT,
-            timeout=remaining(deadline) * 2 / 3)
-        part.items += news_items(known, articles, now)
-        if not articles:
-            part.missing.append(f"{name} 뉴스")
+            timeout=remaining(deadline) * 2 / 3))
+        # Also without articles: another stock may use this one's share.
+        await bodies.read(market.external, [article.get("link") for article in articles[:NEWS_LIMIT]], deadline)
 
     async def new_filings():
         nonlocal ingest
@@ -324,13 +331,19 @@ async def collect_stock(market, state, code, question, deadline) -> StockEvidenc
         jobs = {"당일 시세": prices, "수급": flow, **jobs, "뉴스": news}
         if stock.asset_type == "STOCK" and stock.corp_code:
             jobs |= {"새 공시 확인": new_filings, "공시 본문": filings}
-    part.missing += [f"{name} {label}" for label in await run_jobs(jobs, deadline, code)]
+    failed = [label for label in await run_jobs(jobs, deadline, code) if label != "뉴스"]
+    # Late bodies cost neither the articles the search found nor the bodies already read.
+    part.items += news_items(known, list(articles), now, bodies.body)
+    if "뉴스" in jobs and not articles:
+        failed.append("뉴스")
+    part.missing += [f"{name} {label}" for label in failed]
     part.items += filing_items(known, list(chunks), list(listed), now)
     items, missing = score_items(name, code, state.get("quant_scorecards", {}).get(code), now)
     part.items += items
     part.missing += missing
     # A late source must not change what was already handed over.
-    return StockEvidence(code, name, list(part.items), list(part.missing), part.card, list(chunks))
+    summaries = {article.get("link"): article.get("description") or "" for article in articles}
+    return StockEvidence(code, name, list(part.items), list(part.missing), part.card, list(chunks), summaries)
 
 
 # Strong references to jobs abandoned at the deadline, until their cancellation finishes.
@@ -408,5 +421,6 @@ async def collect_evidence(market, state, codes: list[str], question: str) -> Ev
     """Every stock's evidence within the chat's collection deadline. The graph runs its two halves itself:
     stock_worker calls collect_stock() and synthesizer_node calls bundle()."""
     deadline = state.get("collect_deadline") or loop_time() + COLLECT_SECONDS
-    parts = await asyncio.gather(*(collect_stock(market, state, code, question, deadline) for code in codes))
+    bodies = BodyReader(max(len(codes), 1))
+    parts = await asyncio.gather(*(collect_stock(market, state, code, question, deadline, bodies) for code in codes))
     return bundle(market, state, parts)

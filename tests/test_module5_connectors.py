@@ -317,6 +317,19 @@ def test_relevance_drops_old_articles():
     assert [a["title"] for a in search_news(respond, "급등?")] == ["삼성전자 급등"]
 
 
+def test_read_body_uses_its_own_client(monkeypatch):
+    fetch = AsyncMock(return_value="본문")
+    monkeypatch.setattr(connectors.news_body, "fetch_body", fetch)
+
+    async def run():
+        broker, redis = object(), MemoryRedis()
+        assert await connectors.ExternalConnectors(broker, redis).read_body("https://news.test/1") == "본문"
+        http, used, url = fetch.await_args.args
+        assert http is not broker and http.is_closed and used is redis and url == "https://news.test/1"
+
+    asyncio.run(run())
+
+
 def ecos_response():
     return httpx.Response(200, json={"StatisticSearch": {"row": [
         {"TIME": "20261120", "DATA_VALUE": "3.125"},

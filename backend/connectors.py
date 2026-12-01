@@ -17,7 +17,7 @@ import psycopg
 from psycopg.rows import dict_row
 from redis.exceptions import RedisError
 
-from backend import dart_rag, db
+from backend import dart_rag, db, news_body
 from backend.broker import KST, RETRY_DELAYS, day_string, number, symbol
 from backend.finance_calc import CALC_CONTEXT, LockupRelease
 from backend.lockup_disclosures import disclosed_releases
@@ -256,6 +256,11 @@ class ExternalConnectors:
         latest, relevant = [*(s.result() if s.done() and not s.exception() else [] for s in searches), []][:2]
         half = limit // 2
         return _unique_news(relevant[:half] + latest[:limit - half] + relevant[half:] + latest[limit - half:])[:limit]
+
+    async def read_body(self, url: str) -> str | None:
+        """An article's text, through a client that shares nothing with the broker's."""
+        async with news_body.client() as http:
+            return await news_body.fetch_body(http, self.redis, url)
 
     async def _relevant_news(self, corp_name, keywords):
         since = self.clock().astimezone(KST) - timedelta(days=NEWS_DAYS)

@@ -53,6 +53,7 @@ def market(monkeypatch):
     data = setup_market(monkeypatch, [position()])
     data.broker.get_candle_history.return_value = [candle(PREVIOUS, 2711597), candle(TODAY, 8453963)]
     data.external.search_news.side_effect = lambda name, *_, **__: [article(code=name)]
+    data.external.read_body.return_value = None
     data.etl.unindexed_filings.return_value = []
     monkeypatch.setattr(evidence, "fetch_stocks", AsyncMock(side_effect=lambda codes: {
         s.stock_code: s for s in (HANON, SAMSUNG) if s.stock_code in codes}))
@@ -264,6 +265,94 @@ def test_news_is_searched_with_the_masked_question(market):
     assert "12345678" not in question and "87654321" not in question
     assert kwargs["limit"] == 10 and 0 < kwargs["timeout"] < evidence.COLLECT_SECONDS
     market.external.get_news.assert_not_awaited()
+
+
+def many_articles(name, *_, **__):
+    return [article(n, name) for n in range(1, 11)]
+
+
+def news_of(bundle):
+    return [item for item in bundle.items if item.kind == "news"]
+
+
+def test_top_four_articles_are_read_and_the_rest_stay_summaries(market):
+    market.external.search_news.side_effect = many_articles
+    market.external.read_body.side_effect = lambda url: "본문 " + url
+    news = news_of(collect(market))
+    assert [(i.partial, i.text[:2]) for i in news] == [(False, "본문")] * 4 + [(True, "요약")] * 6
+    assert [c.args for c in market.external.read_body.await_args_list] == [(i.link,) for i in news[:4]]
+
+
+def test_body_is_masked_like_every_other_text(market):
+    market.broker.settings = SimpleNamespace(live=SimpleNamespace(account_no="87654321"), virtual=None)
+    market.external.read_body.side_effect = lambda url: f"계좌 87654321, 12345678-01, 공시 {RECEIPT} 본문"
+    item, = news_of(collect(market))
+    assert item.partial is False and item.text.endswith("본문")
+    for number in ("87654321", "12345678", RECEIPT):
+        assert number not in item.text
+
+
+@pytest.mark.parametrize("failure", [None, RuntimeError("private-detail")])
+def test_an_unread_body_leaves_the_summary(market, failure):
+    market.external.read_body.side_effect = failure
+    bundle = collect(market)
+    item, = news_of(bundle)
+    assert item.partial and item.text == "요약 1" and "한온시스템 뉴스" not in bundle.missing
+
+
+def test_slow_bodies_keep_the_summaries_and_the_bodies_already_read(market, monkeypatch):
+    monkeypatch.setattr(evidence, "COLLECT_SECONDS", 0.3)
+    market.external.search_news.side_effect = many_articles
+
+    async def body(url):
+        if not url.endswith("/2"):
+            await asyncio.sleep(60)
+        return "본문"
+
+    market.external.read_body.side_effect = body
+    started = perf_counter()
+    bundle = collect(market)
+    assert perf_counter() - started < 2
+    assert [i.text for i in news_of(bundle)][:3] == ["요약 1", "본문", "요약 3"] and len(news_of(bundle)) == 10
+    assert "한온시스템 뉴스" not in bundle.missing
+
+
+def test_a_stuck_body_step_does_not_make_the_news_missing(market, monkeypatch):
+    monkeypatch.setattr(evidence, "COLLECT_SECONDS", 0.1)
+
+    monkeypatch.setattr(evidence.BodyReader, "read", lambda *_: hang())
+    bundle = collect(market)
+    assert len(news_of(bundle)) == 1 and "한온시스템 뉴스" not in bundle.missing
+
+
+def test_four_bodies_are_shared_by_the_question(market):
+    market.external.search_news.side_effect = many_articles
+    market.external.read_body.side_effect = lambda url: "본문"
+    news = news_of(collect(market, ["018880", "005930"]))
+    assert {code: sum(not i.partial for i in news if i.stock_code == code) for code in ("018880", "005930")} == {
+        "018880": 2, "005930": 2}
+
+
+def test_the_graphs_workers_share_four_bodies(monkeypatch):
+    market = setup_market(monkeypatch, [position(f"00000{n}") for n in (1, 2, 3)])
+    market.external.search_news.side_effect = many_articles
+    market.external.read_body.side_effect = lambda url: "본문"
+    result = run_graph(market, "내 계좌 어때?")
+    read = [i for i in news_of(result["evidence"]) if not i.partial]
+    assert len(read) == market.external.read_body.await_count == 4
+    assert {i.stock_code for i in read} == {"000001", "000002", "000003"}
+
+
+def test_the_card_bridge_keeps_the_summary_not_the_body(market):
+    market.external.read_body.side_effect = lambda url: "긴 본문"
+    part = asyncio.run(stock_part(market))
+    part.card = {"band": card_fixture("018880", "한온시스템", docs=())["band"]}
+    row = portfolio_graph.worker_row(part)
+    assert "긴 본문" not in str(row) and row["card"]["materials"]["news"][0]["summary"] == "요약 1"
+
+
+async def stock_part(market):
+    return await evidence.collect_stock(market, state(), "018880", "왜?", evidence.loop_time() + 5)
 
 
 def test_numbers_are_global_unique_and_carry_no_private_number(market):
