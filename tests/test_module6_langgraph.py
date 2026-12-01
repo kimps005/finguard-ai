@@ -9,7 +9,7 @@ import httpx
 from langchain_core.messages import AIMessage
 import pytest
 
-from backend import dart_rag, llm, portfolio_graph, portfolio_market, price_card, stock_analysis
+from backend import dart_rag, evidence, llm, portfolio_graph, portfolio_market, price_card, stock_analysis
 from backend.broker import (
     KST, LIVE, VIRTUAL, Balance, BrokerConnector, BrokerError, BrokerSettings, Credentials, DailyBar,
     FiveDayFlow, Holding, InvestorFlow,
@@ -77,6 +77,9 @@ def setup_market(monkeypatch, positions):
     stocks = {h.stock_code: Stock(h.stock_code, h.corp_code, h.isin_cd, None, h.name, h.asset_type,
                                   "261", D(10000)) for h in positions}
     monkeypatch.setattr(portfolio_market, "fetch_stocks", AsyncMock(return_value=stocks))
+    monkeypatch.setattr(evidence, "fetch_stocks", AsyncMock(return_value=stocks))
+    broker.get_candle_history.return_value = []
+    etl.unindexed_filings.return_value = []
     # Graph tests never read stock_master; held names still match through the account's own labels.
     monkeypatch.setattr(portfolio_graph, "mentioned_stocks", AsyncMock(return_value=[]))
     event = {"corp_code": "00000001", "rcept_no": RECEIPT, "event_type": "CB",
