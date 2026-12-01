@@ -228,6 +228,7 @@ finguard-ai/
 ├── scripts/
 │   ├── dev.py                # 로컬 개발 스택 일괄 실행
 │   ├── eval_ragas.py         # RAGAS 20건 평가 (dry-run / 실측, --answer-model 모델 비교)
+│   ├── verify_answers.py     # 채팅 답변 할루시네이션 검증기 (요청 경로 밖, 문항 30개·라벨 80개)
 │   ├── score_price_cards.py  # 10거래일 지난 가격 카드의 AI·로컬 적중률 채점
 │   ├── benchmark_latency.py  # TTFE·TTFT·Warm/Cold 지연시간 벤치마크
 │   └── smoke_test_e2e.py     # FP16 VRAM 피크 + FastAPI·Next.js 실제 HTTP 스트림 검증
@@ -629,7 +630,40 @@ TTFE, Fast Path TTFT, Warm Cache는 표본의 최댓값을 사용하고 Cold Cac
 .\.venv\Scripts\python.exe -X utf8 scripts/score_price_cards.py
 ```
 
-### 7.4 테스트 스위트
+### 7.4 채팅 답변 할루시네이션 검증기
+
+**아직 실행하지 않았습니다(할루시네이션 검증 전).** [`verify_answers.py`](scripts/verify_answers.py)는 서비스가 호출하지 않는 스크립트입니다. 가상 회사·기사·공시·계좌로 만든 [문항 30개](data/eval/answer_cases.json)에 실제 답변 코드를 3회씩 돌리고, `JUDGE_MODEL`이 주장을 문장별로 인용 근거와 대조합니다. 런타임 검사가 잡지 못하는 반대 방향, 다른 회사의 일, 없는 인과, 오래된 자료, 잘못된 fact·direct·concept 표시, 바뀐 전제를 봅니다.
+
+| 항목 | 기준 |
+| --- | --- |
+| 검증기의 거짓 검출률 / 오탐률 ([라벨 80개](data/eval/verifier_labels.json)) | 95% 이상 / 10% 이하 |
+| `contradicted`·`unsupported`, `mislabeled`, 입력에 없는 숫자, 번호·지시·시각 위반, `error` | 각각 0건 |
+| 질문의 부분에 답함 | 95% 이상 (로컬 리포트는 답하지 않은 것) |
+| 실행 | 90회 모두 그 모델의 답 (대체 모델이 답한 실행은 세지 않음) |
+
+통과 여부는 사용자에게 보이는 검사 후 답변으로 정하고, 검사 전 원본의 판정은 따로 집계합니다. 0건은 이 문항에서 발견되지 않았다는 뜻이며 할루시네이션이 없다는 증명은 아닙니다. Judge와 대체 모델이 같은 Gemini이므로 편향이 있을 수 있습니다.
+
+1. 검수 파일을 만들어 라벨 80개를 사람이 확인하고 `verifier_labels.json`의 `reviewed`를 `true`로 바꿉니다. LLM을 호출하지 않습니다.
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 scripts/verify_answers.py --review
+```
+
+2. Judge 자체를 검증합니다(유료). `--yes` 없이 실행하면 호출 횟수만 보여 줍니다.
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 scripts/verify_answers.py --calibrate
+```
+
+3. 같은 Judge 모델·프롬프트·라벨로 통과한 결과가 있어야 답변을 검증할 수 있습니다(유료). 다른 모델은 `--answer-model`로 따로 돌립니다.
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 scripts/verify_answers.py --run
+```
+
+결과 JSON은 git이 무시하는 `data/verify/`에 남습니다. 종료 코드는 0 통과, 1 미달, 2 시작하지 않음, 3 `--limit`으로 줄여 판정 없음입니다. 답변 모델·프롬프트·근거 형식이 바뀌면 다시 돌립니다.
+
+### 7.5 테스트 스위트
 
 | 영역 | 내용 |
 | --- | --- |
@@ -686,7 +720,7 @@ $env:HF_HOME = Join-Path $PWD 'data/huggingface'
 
 ## 8. 알려진 한계
 
-- **할루시네이션 검증 전**: 채팅 답변이 자료에 없는 내용을 말하는 빈도를 아직 재지 않았습니다. 런타임 검사는 주장의 내용을 자료와 대조하지 않으므로 오프라인 검증기를 통과하기 전에는 완료로 보지 않습니다.
+- **할루시네이션 검증 전**: 채팅 답변이 자료에 없는 내용을 말하는 빈도를 아직 재지 않았습니다. 런타임 검사는 주장의 내용을 자료와 대조하지 않으므로 [오프라인 검증기](#74-채팅-답변-할루시네이션-검증기)를 통과하기 전에는 완료로 보지 않습니다.
 - **실측 지표 미기록**: RAGAS와 지연시간은 dry-run 결과만 있습니다. 실측 값은 위 표의 플레이스홀더에 기록해야 합니다.
 - **종목 마스터 갱신 주기**: 종목 마스터는 서버를 재시작할 때만 갱신됩니다. 운영 환경이라면 스케줄러로 매일 정해진 시각에 갱신하는 편이 맞습니다.
 - **토스증권 예수금**: 토스증권 연결에서는 전체 예수금을 알 수 없어 현금 비중과 시뮬레이션 예상 비중을 표시하지 않습니다.
