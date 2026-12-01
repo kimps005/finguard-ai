@@ -220,10 +220,9 @@ def _rounds_to(number: Number, other: Number) -> bool:
     places = other.value / number.step
     if places < 1:
         return False
-    # A cut may not lose much of the value: 1.69% is not "1%".
-    return any(places.to_integral_value(mode) * number.step == number.value for mode in modes) and (
-        places.to_integral_value(ROUND_HALF_UP) * number.step == number.value
-        or other.value - number.value <= other.value / 8)
+    # Rounding may not change much of the value: 4.52배 is not "5배" and 1.69% is not "1%".
+    return (abs(other.value - number.value) * 50 <= other.value
+            and any(places.to_integral_value(mode) * number.step == number.value for mode in modes))
 
 
 def listed(number: Number, pool) -> bool:
