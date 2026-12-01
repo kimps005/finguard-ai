@@ -488,3 +488,53 @@ def test_background_ingest_is_shared_and_survives_its_caller():
         assert service.ingest_stock.await_count == 1
 
     run(scenario())
+
+
+class FakeLock:
+    def __init__(self, acquire_wait=0.0, release_wait=0.0):
+        self.held, self.waits, self.acquiring = False, (acquire_wait, release_wait), asyncio.Event()
+        self.reacquire = AsyncMock()
+
+    async def acquire(self, blocking):
+        self.held = True  # SET NX reached Redis; the reply is still on its way
+        self.acquiring.set()
+        await asyncio.sleep(self.waits[0])
+        return True
+
+    async def release(self):
+        await asyncio.sleep(self.waits[1])
+        self.held = False
+
+
+@pytest.mark.parametrize("moment", ["acquire", "ingest", "release"])
+def test_cancelled_ingest_leaves_no_issuer_lock(monkeypatch, moment):
+    async def scenario():
+        lock = FakeLock(0.05 if moment == "acquire" else 0, 0.05)
+        service = etl.DartETL(SimpleNamespace(lock=lambda *_, **__: lock), None, "test")
+
+        @asynccontextmanager
+        async def connection():
+            yield SimpleNamespace(execute=AsyncMock(return_value=SimpleNamespace(
+                fetchone=AsyncMock(return_value=(CORP,)))))
+
+        monkeypatch.setattr(etl.db, "connection", connection)
+        ingesting = asyncio.Event()
+
+        async def ingest(*_):
+            ingesting.set()
+            if moment == "ingest":
+                await asyncio.sleep(30)
+
+        service._ingest = ingest
+        task = asyncio.create_task(service.ingest_stock("005930", DAY, DAY))
+        await (lock.acquiring if moment == "acquire" else ingesting).wait()
+        await asyncio.sleep(0.01)
+        task.cancel()
+        await asyncio.sleep(0.005)
+        task.cancel()  # a second deadline must not interrupt the release
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await service.close()
+        assert lock.held is False
+
+    run(scenario())

@@ -125,6 +125,7 @@ class DartETL:
         self._pending_ingests: dict[str, asyncio.Task] = {}
         # Filings that answered 014. They can never be indexed, so on-demand ingestion does not retry them.
         self._without_document: set[str] = set()
+        self._lock_calls: set[asyncio.Task] = set()
 
     async def has_recent_chunks(self, corp_code: str, start: date, end: date) -> bool:
         async with db.connection() as conn:
@@ -187,6 +188,9 @@ class DartETL:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        # Cancelled ingests may still be giving their issuer lock back.
+        while self._lock_calls:
+            await asyncio.gather(*self._lock_calls, return_exceptions=True)
 
     async def _request(self, endpoint, **params):
         if not self.api_key:
@@ -228,8 +232,15 @@ class DartETL:
         corp_code, = issuer
         # redis-py uses SET NX PX and token-checked Lua for extension and release.
         lock = self.redis.lock(f"etl_lock:{corp_code}", timeout=LOCK_SECONDS, thread_local=False)
-        if not await lock.acquire(blocking=False):
-            return False
+        # A cancelled SET NX may already have reached Redis and an interrupted release would keep the
+        # issuer locked for LOCK_SECONDS, so both run to the end outside the cancelled caller.
+        acquiring = self._tracked(lock.acquire(blocking=False))
+        try:
+            if not await asyncio.shield(acquiring):
+                return False
+        except asyncio.CancelledError:
+            self._tracked(self._release_acquired(acquiring, lock))
+            raise
         try:
             async with asyncio.TaskGroup() as tasks:
                 renewal = tasks.create_task(self._renew(lock))
@@ -238,9 +249,24 @@ class DartETL:
                 finally:
                     renewal.cancel()
         finally:
-            with suppress(LockNotOwnedError):
-                await lock.release()
+            await asyncio.shield(self._tracked(self._release(lock)))
         return True
+
+    @staticmethod
+    async def _release(lock):
+        with suppress(LockNotOwnedError):
+            await lock.release()
+
+    def _tracked(self, operation) -> asyncio.Task:
+        """A lock command that finishes even when its caller is cancelled (await it through shield)."""
+        task = asyncio.create_task(operation)
+        self._lock_calls.add(task)
+        task.add_done_callback(self._lock_calls.discard)
+        return task
+
+    async def _release_acquired(self, acquiring, lock):
+        if await acquiring:
+            await self._release(lock)
 
     @staticmethod
     async def _renew(lock):
