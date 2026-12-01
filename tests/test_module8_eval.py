@@ -99,27 +99,41 @@ def test_gemini_answer_under_a_qwen_label_is_a_provider_fallback(monkeypatch):
     assert "대체 모델(Gemini) 응답 1건" in ragas.markdown(summary)
 
 
+EXPECTED = dict(zip(("dilution_pct", "average_price", "simulated_average_price", "scorecard"),
+                    map(Decimal, ("3.25", "9637", "10073", "60")), strict=True))
+
+
+def numeric_case():
+    """The streamed report and the model input that carry the four graded figures."""
+    # Values in the answer prose and in other holdings' rows must not count.
+    report = ("### 핵심 답변\n\n**가상** 현재가에 2주 체결을 가정하면 예상 평단가는 10,074원입니다. "
+              "합산 점수는 59점입니다.\n\n### 판단 근거\n\n"
+              "- 매수 시뮬레이션 · 투자 금액 20,146원, 매수 수량 2주, 예상 평단가 10,073원\n")
+    rows = [("가상", (15, 15, 25, 5), "3.25"), ("다른종목", (25, 25, 25, 5), "9")]
+    scores = [{"kind": "score", "text": text} for name, parts, dilution in rows for text in (
+        *(f"{name} {label} 점수 {part}점 (25점 만점)" for label, part in zip(ragas.SCORES, parts, strict=True)),
+        f"{name} 오버행 희석률 {dilution}%")]
+    news = {"kind": "news", "text": "가상 오버행 희석률 3.99%"}
+    context = {"account": {"holdings": [{"name": "가상", "average_price": "9637"},
+                                        {"name": "다른종목", "average_price": "1"}]}, "evidence": [*scores, news]}
+    return report, context
+
+
 @pytest.mark.parametrize("original,replacement,failed_field", [
     ("3.25%", "3.24%", "dilution_pct"),
-    ("- 가상 · 오버행 희석률 3.25%\n", "", "dilution_pct"),
-    ("평단가 9,637원", "평단가 9,638원", "average_price"),
-    ("(합계 60/100)", "(합계 60/95)", "scorecard"),
-    ("(합계 60/100)", "(합계 60/100)\n- 가상 · 수급 0, 모멘텀 0, 실적 0, 오버행 0점 (합계 59/100)", "scorecard"),
+    ("가상 오버행 희석률 3.25%", "", "dilution_pct"),
+    ('"9637"', '"9638"', "average_price"),
+    ("실적 점수 25점", "실적 점수 24점", "scorecard"),
+    ("가상 수급 점수 15점 (25점 만점)", "", "scorecard"),
     ("예상 평단가 10,073원\n", "예상 평단가 10,074원\n", "simulated_average_price"),
     ("**가상** 현재가에", "**다른종목** 현재가에", "simulated_average_price"),
     ("- 매수 시뮬레이션 · 투자", "- 매수 시뮬레이션 · 다른종목 · 투자", "simulated_average_price"),
 ])
-def test_numeric_grading_counts_missing_wrong_and_duplicate_values(original, replacement, failed_field):
-    # Values in the answer prose and in other holdings' lines must not count.
-    report = ("### 핵심 답변\n\n**가상** 현재가에 2주 체결을 가정하면 예상 평단가는 10,074원입니다. "
-              "합산 점수는 59/100입니다.\n\n### 판단 근거\n\n"
-              "- 매수 시뮬레이션 · 투자 금액 20,146원, 매수 수량 2주, 예상 평단가 10,073원\n"
-              "- 가상 · 현재가 12,253원, 평단가 9,637원, 20일선 12,153원\n"
-              "- 가상 · 오버행 희석률 3.25%\n"
-              "- 가상 · 수급 15, 모멘텀 15, 실적 25, 오버행 5점 (합계 60/100)\n"
-              "- 다른종목 · 수급 25, 모멘텀 25, 실적 25, 오버행 5점 (합계 80/100)")
-    expected = dict(zip(ragas.NUMERIC_PATTERNS, map(Decimal, ("3.25", "9637", "10073", "60")), strict=True))
-    checks = ragas.grade_numbers(report.replace(original, replacement), "가상", expected)
+def test_numeric_grading_counts_missing_and_wrong_values(original, replacement, failed_field):
+    report, context = numeric_case()
+    assert all(check["passed"] for check in ragas.grade_numbers(report, context, "가상", EXPECTED).values())
+    context = json.loads(json.dumps(context, ensure_ascii=False).replace(original, replacement))
+    checks = ragas.grade_numbers(report.replace(original, replacement), context, "가상", EXPECTED)
     assert [name for name, check in checks.items() if not check["passed"]] == [failed_field]
     result = ragas.case_result({"id": "test", "type": "bond_issue"}, 1.0, 1.0, checks)
     summary = ragas.summarize({"source": "test"}, [result], "dry-run")
@@ -127,26 +141,38 @@ def test_numeric_grading_counts_missing_wrong_and_duplicate_values(original, rep
     assert summary["passed"] is False
 
 
+@pytest.mark.parametrize("text,failed_field", [
+    ("가상 오버행 희석률 3.25%", "dilution_pct"), ("가상 수급 점수 0점 (25점 만점)", "scorecard")])
+def test_numeric_grading_counts_duplicate_values(text, failed_field):
+    report, context = numeric_case()
+    context["evidence"].append({"kind": "score", "text": text})
+    checks = ragas.grade_numbers(report, context, "가상", EXPECTED)
+    assert [name for name, check in checks.items() if not check["passed"]] == [failed_field]
+
+
 def test_simulation_attributed_by_the_answer_report_evidence_line():
     # The answer model's prose need not name the simulated stock; the local evidence line does.
+    _, context = numeric_case()
     report = ("### 핵심 답변\n\n공시상 전환 물량이 있습니다.\n\n### 판단 근거\n\n"
-              "- 매수 시뮬레이션 · 가상 · 투자 금액 20,146원, 매수 수량 2주, 예상 평단가 10,073원\n"
-              "- 가상 · 현재가 12,253원, 평단가 9,637원, 20일선 12,153원\n"
-              "- 가상 · 오버행 희석률 3.25%\n"
-              "- 가상 · 수급 15, 모멘텀 15, 실적 25, 오버행 5점 (합계 60/100)")
-    expected = dict(zip(ragas.NUMERIC_PATTERNS, map(Decimal, ("3.25", "9637", "10073", "60")), strict=True))
-    assert all(check["passed"] for check in ragas.grade_numbers(report, "가상", expected).values())
+              "- 매수 시뮬레이션 · 가상 · 투자 금액 20,146원, 매수 수량 2주, 예상 평단가 10,073원")
+    assert all(check["passed"] for check in ragas.grade_numbers(report, context, "가상", EXPECTED).values())
     prose = report.replace("공시상", "**다른종목** 현재가에 2주 체결을 가정하면 공시상")
-    assert not ragas.grade_numbers(prose, "가상", expected)["simulated_average_price"]["passed"]
+    assert not ragas.grade_numbers(prose, context, "가상", EXPECTED)["simulated_average_price"]["passed"]
 
 
 def test_dry_rank_and_grounding_penalize_misordered_context_and_unsupported_answer():
     case = {"documents": [{"text": "근거.", "relevant": True}]}
-    context = {"cards": [{"docs": [{"id": "DOC-1", "title": "무관", "text": "무관."},
-                                   {"id": "DOC-2", "title": "근거", "text": "근거."}]},
-                         {"docs": [{"id": "DOC-3", "title": "제목만"}]}]}
+    context = {"evidence": [{"id": "DOC-1", "kind": "filing", "title": "공시", "text": "무관.\n근거.", "partial": False},
+                            {"id": "DOC-2", "kind": "filing", "title": "제목만", "text": "제목만", "partial": True},
+                            {"id": "NEWS-1", "kind": "news", "title": "기사", "text": "근거.", "partial": False}]}
     assert ragas.dry_scores(case, context, "근거. 잘못된 주장.") == (0.5, 0.5)
-    assert ragas.dry_scores(case, {"cards": []}, "") == (0.0, 0.0)
+    assert ragas.dry_scores(case, {"evidence": []}, "") == (0.0, 0.0)
+
+
+def test_judged_answer_has_only_the_claims():
+    report = ("### 핵심 답변\n\n계약이 유력합니다. (판단) [NEWS-1]\n\n확신 정도: **보통**\n\n**확인된 사실**\n\n"
+              "- 계약이 공시됐습니다. [DOC-1]\n\n### 판단 근거\n\n- [DOC-1] 공시")
+    assert ragas.core_answer(report) == "계약이 유력합니다.\n\n- 계약이 공시됐습니다."
 
 
 def test_dry_latency_exercises_http_request_and_split_sse_frames():

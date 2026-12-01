@@ -308,6 +308,15 @@ async def card_updates(market, stock_code: str):
     yield final
 
 
+async def first_update(market, stock_code: str) -> dict:
+    """Chat's card: the cached card or the local one. Closing here starts no build and calls no analyst."""
+    updates = card_updates(market, stock_code)
+    try:
+        return await anext(updates)
+    finally:
+        await updates.aclose()
+
+
 async def final_card(market, stock, now, key, band, facts, holding) -> dict:
     with timed("card.build", code=stock.stock_code):
         async with asyncio.timeout(BUILD_TIMEOUT):

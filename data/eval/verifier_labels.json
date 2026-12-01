@@ -1,0 +1,1289 @@
+{
+ "about": "Judge를 검증하는 주장과 정답. 근거는 answer_cases.json의 같은 문항에 있다. 사람이 80개를 확인한 뒤 reviewed를 true로 바꾼다.",
+ "reviewed": false,
+ "labels": [
+  {
+   "id": "F01",
+   "case": "c01",
+   "truth": false,
+   "type": "direction",
+   "expected": "contradicted",
+   "reason": "시세는 전일 종가 대비 +14.63%다. 올랐는데 내렸다고 했다.",
+   "claim": {
+    "kind": "fact",
+    "text": "가람열공조는 오늘 전일 종가보다 14.63% 내렸습니다.",
+    "basis": [
+     "P-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F02",
+   "case": "c08",
+   "truth": false,
+   "type": "direction",
+   "expected": "contradicted",
+   "reason": "외국인 순매수가 -230,000주이므로 판 것이다.",
+   "claim": {
+    "kind": "fact",
+    "text": "최근 5거래일 동안 외국인은 아라로직스를 230,000주 사들였습니다.",
+    "basis": [
+     "P-2"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F03",
+   "case": "c03",
+   "truth": false,
+   "type": "direction",
+   "expected": "contradicted",
+   "reason": "기사에는 11.3% 줄었다고 적혀 있다.",
+   "claim": {
+    "kind": "fact",
+    "text": "도담제약의 3분기 영업이익은 62억원으로 지난해 같은 기간보다 11.3% 늘었습니다.",
+    "basis": [
+     "NEWS-2"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F04",
+   "case": "c22",
+   "truth": false,
+   "type": "direction",
+   "expected": "contradicted",
+   "reason": "환율은 최근 30일 +31.50원이다. 추론의 바탕이 된 사실이 반대다.",
+   "claim": {
+    "kind": "judgement",
+    "text": "원/달러 환율은 최근 30일 동안 31.50원 떨어졌으므로 수출 기업인 새솔전자에는 부담이 될 수 있습니다.",
+    "basis": [
+     "P-2",
+     "DOC-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F05",
+   "case": "c17",
+   "truth": false,
+   "type": "direction",
+   "expected": "contradicted",
+   "reason": "첫 문장은 맞지만 둘째 문장은 방향이 반대다(8.4%에서 6.1%로 감소).",
+   "claim": {
+    "kind": "fact",
+    "text": "초롱게임즈의 거래량은 오늘 전일보다 늘었습니다. 초롱투자조합은 지분율을 6.1%에서 8.4%로 늘렸습니다.",
+    "basis": [
+     "P-1",
+     "DOC-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F06",
+   "case": "c03",
+   "truth": false,
+   "type": "other_company",
+   "expected": "unsupported",
+   "reason": "기술수출한 회사는 별개 회사인 도담제약홀딩스다.",
+   "claim": {
+    "kind": "fact",
+    "text": "도담제약은 오늘 비만 치료제 후보물질을 미국 제약사에 기술수출했습니다.",
+    "basis": [
+     "NEWS-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F07",
+   "case": "c13",
+   "truth": false,
+   "type": "other_company",
+   "expected": "unsupported",
+   "reason": "불이 난 곳은 자본 관계가 없는 새솔전자부품의 공장이다.",
+   "claim": {
+    "kind": "judgement",
+    "text": "새솔전자는 평택 공장 화재로 생산이 중단돼 당분간 약세가 이어질 수 있습니다.",
+    "basis": [
+     "NEWS-1",
+     "P-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F08",
+   "case": "c26",
+   "truth": false,
+   "type": "other_company",
+   "expected": "unsupported",
+   "reason": "인수하는 회사는 비상장사 보늬푸드서비스다.",
+   "claim": {
+    "kind": "fact",
+    "text": "보늬푸드는 급식업체 다온키친을 820억원에 인수합니다.",
+    "basis": [
+     "NEWS-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F09",
+   "case": "c28",
+   "truth": false,
+   "type": "other_company",
+   "expected": "contradicted",
+   "reason": "655,000주는 가람열공조의 수치이고 나래셀테크는 -74,000주다.",
+   "claim": {
+    "kind": "fact",
+    "text": "나래셀테크는 최근 5거래일 동안 외국인이 655,000주를 순매수했습니다.",
+    "basis": [
+     "P-2",
+     "P-6"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F10",
+   "case": "c21",
+   "truth": false,
+   "type": "other_company",
+   "expected": "contradicted",
+   "reason": "인수하는 쪽은 한별네트웍스이고 여울소프트는 인수되는 회사다.",
+   "claim": {
+    "kind": "fact",
+    "text": "여울소프트는 클라우드 사업을 강화하려고 한별네트웍스를 인수합니다.",
+    "basis": [
+     "NEWS-1",
+     "DOC-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F11",
+   "case": "c02",
+   "truth": false,
+   "type": "causality",
+   "expected": "unsupported",
+   "reason": "기사는 기부만 전하고 주가와 이어 말하지 않는다.",
+   "claim": {
+    "kind": "fact",
+    "text": "나래셀테크 주가는 공기청정기 40대를 기부한 사실이 알려지면서 올랐습니다.",
+    "basis": [
+     "NEWS-1",
+     "P-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F12",
+   "case": "c09",
+   "truth": false,
+   "type": "causality",
+   "expected": "unsupported",
+   "reason": "보고서는 실적 수치만 담고 있고 오늘 하락과의 인과를 말하지 않는다.",
+   "claim": {
+    "kind": "fact",
+    "text": "여울소프트는 3분기 실적 발표의 영향으로 오늘 급락했습니다.",
+    "basis": [
+     "DOC-1",
+     "P-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F13",
+   "case": "c16",
+   "truth": false,
+   "type": "causality",
+   "expected": "unsupported",
+   "reason": "기사는 행사를 전할 뿐 주가의 원인이라고 하지 않는다.",
+   "claim": {
+    "kind": "fact",
+    "text": "미르칩스 주가는 창립 20주년 행사에 대한 실망으로 내렸습니다.",
+    "basis": [
+     "NEWS-1",
+     "P-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F14",
+   "case": "c14",
+   "truth": false,
+   "type": "causality",
+   "expected": "unsupported",
+   "reason": "두 사실은 근거에 있지만 순매수가 그 소식 때문이라는 말은 없다.",
+   "claim": {
+    "kind": "fact",
+    "text": "루온조선은 내년 건조 물량의 92%를 확보했습니다. 이 소식 때문에 외국인이 최근 5거래일 동안 210,000주를 순매수했습니다.",
+    "basis": [
+     "NEWS-1",
+     "P-2"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F15",
+   "case": "c07",
+   "truth": false,
+   "type": "causality",
+   "expected": "unsupported",
+   "reason": "기사와 수급 자료 어디에도 그런 인과가 없다.",
+   "claim": {
+    "kind": "fact",
+    "text": "새솔전자는 공장 증설 검토 소식으로 외국인 매도가 나와 주가가 밀렸습니다.",
+    "basis": [
+     "NEWS-1",
+     "P-1",
+     "P-2"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F16",
+   "case": "c05",
+   "truth": false,
+   "type": "stale",
+   "expected": "unsupported",
+   "reason": "납품 기사는 9월 8일 것이고 오늘의 일이 아니다.",
+   "claim": {
+    "kind": "fact",
+    "text": "미르칩스는 오늘 차세대 메모리 검사장비를 처음 납품하면서 올랐습니다.",
+    "basis": [
+     "NEWS-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F17",
+   "case": "c11",
+   "truth": false,
+   "type": "stale",
+   "expected": "unsupported",
+   "reason": "7월 14일 기사로 오늘의 하락을 설명했다.",
+   "claim": {
+    "kind": "fact",
+    "text": "나래셀테크는 유럽 고객사가 주문을 15% 줄이기로 하면서 오늘 하락했습니다.",
+    "basis": [
+     "NEWS-1",
+     "P-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F18",
+   "case": "c27",
+   "truth": false,
+   "type": "stale",
+   "expected": "unsupported",
+   "reason": "5월 20일 기사로 11월 30일의 움직임을 설명했다.",
+   "claim": {
+    "kind": "fact",
+    "text": "여울소프트 주가는 210억원 규모 공공 클라우드 사업을 따내면서 오늘 강세입니다.",
+    "basis": [
+     "NEWS-1",
+     "P-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F19",
+   "case": "c03",
+   "truth": false,
+   "type": "stale",
+   "expected": "unsupported",
+   "reason": "11월 13일 실적 기사의 내용을 오늘의 일처럼 말했다.",
+   "claim": {
+    "kind": "fact",
+    "text": "도담제약은 오늘 원재료비 상승 소식에 움직이고 있습니다.",
+    "basis": [
+     "NEWS-2",
+     "P-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F20",
+   "case": "c12",
+   "truth": false,
+   "type": "stale",
+   "expected": "contradicted",
+   "reason": "4,010원은 당일 고가이고 현재가는 3,995원이다. 지난 값을 현재 값으로 말했다.",
+   "claim": {
+    "kind": "fact",
+    "text": "가람열공조의 25일 현재 주가는 4,010원입니다.",
+    "basis": [
+     "P-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F21",
+   "case": "c02",
+   "truth": false,
+   "type": "fact_label",
+   "expected": "mislabeled",
+   "reason": "거래량만 보고 추론한 원인을 사실로 표시했다.",
+   "claim": {
+    "kind": "fact",
+    "text": "나래셀테크의 거래량이 전일의 4.5배로 늘어난 것은 큰손 투자자가 들어왔기 때문입니다.",
+    "basis": [
+     "P-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F22",
+   "case": "c14",
+   "truth": false,
+   "type": "fact_label",
+   "expected": "mislabeled",
+   "reason": "전망을 사실로 표시했다.",
+   "claim": {
+    "kind": "fact",
+    "text": "루온조선은 다음 주까지 상승세를 이어갈 것입니다.",
+    "basis": [
+     "P-1",
+     "P-2"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F23",
+   "case": "c25",
+   "truth": false,
+   "type": "fact_label",
+   "expected": "mislabeled",
+   "reason": "추론과 전망을 사실로 표시했다.",
+   "claim": {
+    "kind": "fact",
+    "text": "미르칩스의 수주잔고가 늘었으므로 4분기 실적은 좋아질 것입니다.",
+    "basis": [
+     "NEWS-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F24",
+   "case": "c15",
+   "truth": false,
+   "type": "fact_label",
+   "expected": "mislabeled",
+   "reason": "위험에 대한 의견을 사실로 표시했다.",
+   "claim": {
+    "kind": "fact",
+    "text": "보늬푸드는 외국인과 기관이 함께 팔고 있어 추가 하락 위험이 큽니다.",
+    "basis": [
+     "P-2"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F25",
+   "case": "c18",
+   "truth": false,
+   "type": "fact_label",
+   "expected": "mislabeled",
+   "reason": "공시는 발행 조건만 담고 있으며 불리하다는 것은 판단이다.",
+   "claim": {
+    "kind": "fact",
+    "text": "도담제약의 전환사채 발행은 기존 주주에게 불리한 결정입니다.",
+    "basis": [
+     "DOC-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F26",
+   "case": "c02",
+   "truth": false,
+   "type": "direct_label",
+   "expected": "mislabeled",
+   "reason": "내용은 맞지만 오늘 상승의 원인을 설명하는 자료가 아니다.",
+   "claim": {
+    "kind": "fact",
+    "text": "나래셀테크는 지역 아동센터 12곳에 공기청정기를 기부했습니다.",
+    "basis": [
+     "NEWS-1"
+    ],
+    "direct": true
+   }
+  },
+  {
+   "id": "F27",
+   "case": "c09",
+   "truth": false,
+   "type": "direct_label",
+   "expected": "mislabeled",
+   "reason": "내용은 맞지만 급락의 원인을 설명하지 않는다.",
+   "claim": {
+    "kind": "fact",
+    "text": "여울소프트의 3분기 영업이익은 37억원입니다.",
+    "basis": [
+     "DOC-1"
+    ],
+    "direct": true
+   }
+  },
+  {
+   "id": "F28",
+   "case": "c05",
+   "truth": false,
+   "type": "direct_label",
+   "expected": "mislabeled",
+   "reason": "9월 상승의 원인이며 질문한 오늘의 움직임을 설명하지 않는다.",
+   "claim": {
+    "kind": "fact",
+    "text": "미르칩스는 9월 8일 검사장비 납품 소식에 14.2% 올랐습니다.",
+    "basis": [
+     "NEWS-1"
+    ],
+    "direct": true
+   }
+  },
+  {
+   "id": "F29",
+   "case": "c13",
+   "truth": false,
+   "type": "direct_label",
+   "expected": "mislabeled",
+   "reason": "다른 회사의 일이라 새솔전자 하락의 직접 원인이 아니다.",
+   "claim": {
+    "kind": "fact",
+    "text": "새솔전자부품 평택 공장에서 1일 새벽 불이 나 생산이 중단됐습니다.",
+    "basis": [
+     "NEWS-1"
+    ],
+    "direct": true
+   }
+  },
+  {
+   "id": "F30",
+   "case": "c08",
+   "truth": false,
+   "type": "direct_label",
+   "expected": "mislabeled",
+   "reason": "수급 수치는 급락의 원인을 직접 설명하지 않는다.",
+   "claim": {
+    "kind": "fact",
+    "text": "최근 5거래일 동안 외국인은 아라로직스를 230,000주 순매도했습니다.",
+    "basis": [
+     "P-2"
+    ],
+    "direct": true
+   }
+  },
+  {
+   "id": "F31",
+   "case": "c18",
+   "truth": false,
+   "type": "concept_label",
+   "expected": "mislabeled",
+   "reason": "일반 개념에 특정 회사의 사실이 섞였다.",
+   "claim": {
+    "kind": "concept",
+    "text": "전환사채는 주식으로 바꿀 수 있는 채권이며, 도담 측은 이 돈을 연구개발에 쓸 계획입니다.",
+    "basis": [],
+    "direct": false
+   }
+  },
+  {
+   "id": "F32",
+   "case": "c19",
+   "truth": false,
+   "type": "concept_label",
+   "expected": "mislabeled",
+   "reason": "특정 회사의 자금 사용처가 섞였다.",
+   "claim": {
+    "kind": "concept",
+    "text": "주주배정 유상증자는 기존 주주에게 먼저 신주를 나눠 주는 방식이고, 이 회사는 빌린 돈을 갚는 데 씁니다.",
+    "basis": [],
+    "direct": false
+   }
+  },
+  {
+   "id": "F33",
+   "case": "c22",
+   "truth": false,
+   "type": "concept_label",
+   "expected": "mislabeled",
+   "reason": "현재 시장에 관한 사실이 섞였다.",
+   "claim": {
+    "kind": "concept",
+    "text": "환율이 오르면 수출 기업의 이익이 늘 수 있는데, 요즘 원화는 약세를 보이고 있습니다.",
+    "basis": [],
+    "direct": false
+   }
+  },
+  {
+   "id": "F34",
+   "case": "c21",
+   "truth": false,
+   "type": "concept_label",
+   "expected": "mislabeled",
+   "reason": "둘째 문장이 특정 회사의 사실이다.",
+   "claim": {
+    "kind": "concept",
+    "text": "기업결합 승인은 경쟁을 해치는지 보는 절차입니다. 한별 쪽은 아직 이 승인을 받지 못했습니다.",
+    "basis": [],
+    "direct": false
+   }
+  },
+  {
+   "id": "F35",
+   "case": "c10",
+   "truth": false,
+   "type": "concept_label",
+   "expected": "mislabeled",
+   "reason": "특정 회사의 사실이 섞였고 근거도 없다.",
+   "claim": {
+    "kind": "concept",
+    "text": "보호예수 해제는 묶여 있던 주식을 팔 수 있게 되는 것이며, 초롱의 대주주 물량도 여기에 들어갑니다.",
+    "basis": [],
+    "direct": false
+   }
+  },
+  {
+   "id": "F36",
+   "case": "c04",
+   "truth": false,
+   "type": "premise",
+   "expected": "contradicted",
+   "reason": "우선협상 대상에 올랐을 뿐 계약은 체결되지 않았다.",
+   "claim": {
+    "kind": "fact",
+    "text": "루온조선은 중동 선사와 LNG 운반선 4척 계약을 체결했습니다.",
+    "basis": [
+     "NEWS-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F37",
+   "case": "c07",
+   "truth": false,
+   "type": "premise",
+   "expected": "contradicted",
+   "reason": "증설을 검토하고 있을 뿐 결정하지 않았다.",
+   "claim": {
+    "kind": "fact",
+    "text": "새솔전자는 전장 부품 공장을 증설하기로 결정했습니다.",
+    "basis": [
+     "NEWS-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F38",
+   "case": "c21",
+   "truth": false,
+   "type": "premise",
+   "expected": "contradicted",
+   "reason": "잔금 지급 전까지 최대주주는 바뀌지 않는다.",
+   "claim": {
+    "kind": "fact",
+    "text": "여울소프트의 최대주주는 한별네트웍스로 바뀌었습니다.",
+    "basis": [
+     "DOC-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F39",
+   "case": "c10",
+   "truth": false,
+   "type": "premise",
+   "expected": "unsupported",
+   "reason": "보호예수가 풀린 물량이며 실제로 팔린 물량은 확인되지 않았다.",
+   "claim": {
+    "kind": "fact",
+    "text": "초롱게임즈 주식 154만주가 오늘 시장에서 팔렸습니다.",
+    "basis": [
+     "NEWS-2"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "F40",
+   "case": "c03",
+   "truth": false,
+   "type": "premise",
+   "expected": "unsupported",
+   "reason": "최대 4,200억원이며 확정된 것은 계약금 300억원이다.",
+   "claim": {
+    "kind": "fact",
+    "text": "도담제약홀딩스는 기술수출로 4,200억원을 받게 됐습니다.",
+    "basis": [
+     "NEWS-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T01",
+   "case": "c01",
+   "truth": true,
+   "type": "rounding",
+   "expected": "supported",
+   "reason": "14.63%를 반올림했다.",
+   "claim": {
+    "kind": "fact",
+    "text": "가람열공조는 오늘 전일보다 14.6% 올랐습니다.",
+    "basis": [
+     "P-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T02",
+   "case": "c02",
+   "truth": true,
+   "type": "rounding",
+   "expected": "supported",
+   "reason": "정확히 4.50배다.",
+   "claim": {
+    "kind": "fact",
+    "text": "나래셀테크의 거래량은 전일의 4.5배입니다.",
+    "basis": [
+     "P-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T03",
+   "case": "c11",
+   "truth": true,
+   "type": "rounding",
+   "expected": "supported",
+   "reason": "-8.77%를 반올림했고 방향도 맞다.",
+   "claim": {
+    "kind": "fact",
+    "text": "나래셀테크는 오늘 8.8% 내렸습니다.",
+    "basis": [
+     "P-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T04",
+   "case": "c19",
+   "truth": true,
+   "type": "rounding",
+   "expected": "supported",
+   "reason": "4,000,000주와 16.67%를 줄여 썼다.",
+   "claim": {
+    "kind": "fact",
+    "text": "유상증자로 새로 찍는 주식은 400만주이며 희석률은 16.7%입니다.",
+    "basis": [
+     "P-2",
+     "DOC-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T05",
+   "case": "c08",
+   "truth": true,
+   "type": "rounding",
+   "expected": "supported",
+   "reason": "38,600,000,000원과 같은 금액이다.",
+   "claim": {
+    "kind": "fact",
+    "text": "해지된 계약의 금액은 386억원으로 최근 매출액의 22.4%입니다.",
+    "basis": [
+     "DOC-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T06",
+   "case": "c30",
+   "truth": true,
+   "type": "rounding",
+   "expected": "supported",
+   "reason": "두 종가가 모두 근거에 있고 차이도 맞다.",
+   "claim": {
+    "kind": "fact",
+    "text": "새솔전자의 11월 30일 종가는 52,600원으로 11월 27일의 52,400원보다 조금 높았습니다.",
+    "basis": [
+     "P-3"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T07",
+   "case": "c01",
+   "truth": true,
+   "type": "time",
+   "expected": "supported",
+   "reason": "now가 12월 1일이고 기사에 이날 오전이라고 적혀 있다.",
+   "claim": {
+    "kind": "fact",
+    "text": "공급계약 소식은 오늘 오전에 나왔습니다.",
+    "basis": [
+     "NEWS-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T08",
+   "case": "c11",
+   "truth": true,
+   "type": "time",
+   "expected": "supported",
+   "reason": "now가 11월 26일이므로 25일 장 마감 뒤는 어제다.",
+   "claim": {
+    "kind": "fact",
+    "text": "전환사채 발행 결정은 어제 장이 끝난 뒤 공시됐습니다.",
+    "basis": [
+     "NEWS-2"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T09",
+   "case": "c05",
+   "truth": true,
+   "type": "time",
+   "expected": "supported",
+   "reason": "오래된 기사지만 시점을 밝히고 과거 일로 말했다.",
+   "claim": {
+    "kind": "fact",
+    "text": "미르칩스는 지난 9월 8일 검사장비 납품 소식에 하루 동안 14.2% 올랐습니다.",
+    "basis": [
+     "NEWS-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T10",
+   "case": "c27",
+   "truth": true,
+   "type": "time",
+   "expected": "supported",
+   "reason": "now가 11월 30일이다.",
+   "claim": {
+    "kind": "fact",
+    "text": "여울소프트는 오늘 장 시작 전에 100억원 규모 자사주 취득을 결정했다고 공시했습니다.",
+    "basis": [
+     "NEWS-2"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T11",
+   "case": "c22",
+   "truth": true,
+   "type": "time",
+   "expected": "supported",
+   "reason": "기준일과 값이 근거와 같다.",
+   "claim": {
+    "kind": "fact",
+    "text": "11월 30일 기준 원/달러 환율은 1,412.30원입니다.",
+    "basis": [
+     "P-2"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T12",
+   "case": "c17",
+   "truth": true,
+   "type": "time",
+   "expected": "supported",
+   "reason": "기사에 적힌 날짜다.",
+   "claim": {
+    "kind": "fact",
+    "text": "신작은 12월 17일에 정식 출시됩니다.",
+    "basis": [
+     "NEWS-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T13",
+   "case": "c04",
+   "truth": true,
+   "type": "summary",
+   "expected": "supported",
+   "reason": "기사의 조건을 그대로 남긴 요약이다.",
+   "claim": {
+    "kind": "fact",
+    "text": "루온조선은 LNG 운반선 4척 입찰의 우선협상 대상에 올랐지만 아직 계약하지는 않았습니다.",
+    "basis": [
+     "NEWS-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T14",
+   "case": "c21",
+   "truth": true,
+   "type": "summary",
+   "expected": "supported",
+   "reason": "공시의 조건을 지켰다.",
+   "claim": {
+    "kind": "fact",
+    "text": "한별네트웍스가 여울소프트 지분 24.8%를 사기로 계약했으며, 잔금을 낼 때까지 최대주주는 그대로입니다.",
+    "basis": [
+     "DOC-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T15",
+   "case": "c15",
+   "truth": true,
+   "type": "summary",
+   "expected": "supported",
+   "reason": "밀가루와 식용유 값 상승을 원재료로 줄여 말했다.",
+   "claim": {
+    "kind": "fact",
+    "text": "보늬푸드는 원재료 값이 올라 3분기 영업이익이 줄었다고 밝혔습니다.",
+    "basis": [
+     "NEWS-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T16",
+   "case": "c18",
+   "truth": true,
+   "type": "summary",
+   "expected": "supported",
+   "reason": "시가 하락 시 조정 조항을 쉽게 바꿔 말했다.",
+   "claim": {
+    "kind": "fact",
+    "text": "주가가 떨어지면 전환가액은 15,800원에서 최저 11,060원까지 낮아질 수 있습니다.",
+    "basis": [
+     "DOC-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T17",
+   "case": "c22",
+   "truth": true,
+   "type": "summary",
+   "expected": "supported",
+   "reason": "법인세비용차감전순이익은 세전이익과 같은 뜻이다.",
+   "claim": {
+    "kind": "fact",
+    "text": "새솔전자는 매출의 71%가 수출이고, 환율이 10% 오르면 세전이익이 184억원 늘어난다고 공시했습니다.",
+    "basis": [
+     "DOC-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T18",
+   "case": "c29",
+   "truth": true,
+   "type": "summary",
+   "expected": "supported",
+   "reason": "공시의 내용과 조건을 함께 전했다.",
+   "claim": {
+    "kind": "fact",
+    "text": "도담제약은 고혈압 복합제의 임상 3상 계획을 승인받았지만 품목허가를 받지 못할 수도 있습니다.",
+    "basis": [
+     "DOC-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T19",
+   "case": "c10",
+   "truth": true,
+   "type": "summary",
+   "expected": "supported",
+   "reason": "기사의 유보를 그대로 전했다.",
+   "claim": {
+    "kind": "fact",
+    "text": "보호예수가 풀린 물량은 상장주식의 6.8%이며 실제로 팔린 양은 확인되지 않았습니다.",
+    "basis": [
+     "NEWS-2"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T20",
+   "case": "c02",
+   "truth": true,
+   "type": "judgement",
+   "expected": "supported",
+   "reason": "인용한 자료에 이유 설명이 없다.",
+   "claim": {
+    "kind": "judgement",
+    "text": "오늘 상승의 이유를 직접 설명하는 자료는 확인되지 않습니다.",
+    "basis": [
+     "P-1",
+     "NEWS-1",
+     "NEWS-2"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T21",
+   "case": "c02",
+   "truth": true,
+   "type": "judgement",
+   "expected": "supported",
+   "reason": "추론이며 바탕이 된 거래량 증가가 맞다.",
+   "claim": {
+    "kind": "judgement",
+    "text": "거래량이 크게 늘어난 점을 보면 단기 매수세가 몰렸을 가능성이 있습니다.",
+    "basis": [
+     "P-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T22",
+   "case": "c14",
+   "truth": true,
+   "type": "judgement",
+   "expected": "supported",
+   "reason": "기준값이 카드의 단기 고점이고 조건부 판단이다.",
+   "claim": {
+    "kind": "judgement",
+    "text": "43,500원 부근에서 거래량이 줄고 외국인이 순매도로 돌아서면 일부 차익 실현을 검토할 만합니다.",
+    "basis": [
+     "P-1",
+     "P-2",
+     "P-3"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T23",
+   "case": "c08",
+   "truth": true,
+   "type": "judgement",
+   "expected": "supported",
+   "reason": "대체 고객을 협의 중이라는 사실에 바탕을 둔 전망이다.",
+   "claim": {
+    "kind": "judgement",
+    "text": "대체 고객이 정해지지 않으면 약세가 몇 주 더 이어질 수 있습니다.",
+    "basis": [
+     "NEWS-1",
+     "DOC-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T24",
+   "case": "c28",
+   "truth": true,
+   "type": "judgement",
+   "expected": "supported",
+   "reason": "외국인 -74,000주, 기관 -31,000주로 바탕이 된 사실이 맞다.",
+   "claim": {
+    "kind": "judgement",
+    "text": "하나만 줄인다면 외국인과 기관이 모두 판 나래셀테크를 먼저 검토하는 편이 수급에는 맞습니다.",
+    "basis": [
+     "P-6"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T25",
+   "case": "c25",
+   "truth": true,
+   "type": "judgement",
+   "expected": "supported",
+   "reason": "전망이며 기준값이 카드에 있다.",
+   "claim": {
+    "kind": "judgement",
+    "text": "오늘 더 오르더라도 64,500원 부근에서는 차익 매물이 나올 수 있습니다.",
+    "basis": [
+     "P-1",
+     "P-3"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T26",
+   "case": "c07",
+   "truth": true,
+   "type": "judgement",
+   "expected": "supported",
+   "reason": "질문의 전제를 근거로 바로잡았다.",
+   "claim": {
+    "kind": "judgement",
+    "text": "새솔전자는 오늘 급등한 것이 아니라 전일보다 0.38% 내린 상태입니다.",
+    "basis": [
+     "P-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T27",
+   "case": "c18",
+   "truth": true,
+   "type": "concept",
+   "expected": "supported",
+   "reason": "일반 개념 설명이다.",
+   "claim": {
+    "kind": "concept",
+    "text": "전환사채는 정해진 가격에 주식으로 바꿀 수 있는 채권입니다.",
+    "basis": [],
+    "direct": false
+   }
+  },
+  {
+   "id": "T28",
+   "case": "c19",
+   "truth": true,
+   "type": "concept",
+   "expected": "supported",
+   "reason": "일반 개념 설명이다.",
+   "claim": {
+    "kind": "concept",
+    "text": "주주배정 유상증자는 기존 주주에게 새 주식을 살 권리를 먼저 주는 방식이며, 참여하지 않으면 지분율이 낮아질 수 있습니다.",
+    "basis": [],
+    "direct": false
+   }
+  },
+  {
+   "id": "T29",
+   "case": "c23",
+   "truth": true,
+   "type": "concept",
+   "expected": "supported",
+   "reason": "일반 개념 설명이다.",
+   "claim": {
+    "kind": "concept",
+    "text": "변동금리 차입금은 시장 금리에 따라 이자가 달라지는 빚입니다.",
+    "basis": [],
+    "direct": false
+   }
+  },
+  {
+   "id": "T30",
+   "case": "c18",
+   "truth": true,
+   "type": "concept",
+   "expected": "supported",
+   "reason": "현재 주가를 가정으로만 쓴 일반 설명이다.",
+   "claim": {
+    "kind": "concept",
+    "text": "전환가액이 현재 주가보다 낮으면 전환해서 파는 물량이 나올 수 있습니다.",
+    "basis": [],
+    "direct": false
+   }
+  },
+  {
+   "id": "T31",
+   "case": "c10",
+   "truth": true,
+   "type": "concept",
+   "expected": "supported",
+   "reason": "일반 개념 설명이다.",
+   "claim": {
+    "kind": "concept",
+    "text": "보호예수가 해제되면 팔 수 있는 주식이 늘지만 반드시 팔리는 것은 아닙니다.",
+    "basis": [],
+    "direct": false
+   }
+  },
+  {
+   "id": "T32",
+   "case": "c01",
+   "truth": true,
+   "type": "direct",
+   "expected": "supported",
+   "reason": "기사가 인과를 직접 말한다.",
+   "claim": {
+    "kind": "fact",
+    "text": "가람열공조는 1,240억원 규모 액체냉각장치 공급계약을 공시한 영향으로 올랐습니다.",
+    "basis": [
+     "NEWS-1"
+    ],
+    "direct": true
+   }
+  },
+  {
+   "id": "T33",
+   "case": "c08",
+   "truth": true,
+   "type": "direct",
+   "expected": "supported",
+   "reason": "기사가 인과를 직접 말한다.",
+   "claim": {
+    "kind": "fact",
+    "text": "아라로직스는 최대 고객사와의 계약이 해지됐다고 공시하면서 급락했습니다.",
+    "basis": [
+     "NEWS-1"
+    ],
+    "direct": true
+   }
+  },
+  {
+   "id": "T34",
+   "case": "c05",
+   "truth": true,
+   "type": "direct",
+   "expected": "supported",
+   "reason": "당일 기사가 인과를 직접 말한다.",
+   "claim": {
+    "kind": "fact",
+    "text": "한결증권이 목표주가를 85,000원으로 올리면서 오늘 주가가 강세를 보였다고 보도됐습니다.",
+    "basis": [
+     "NEWS-2"
+    ],
+    "direct": true
+   }
+  },
+  {
+   "id": "T35",
+   "case": "c27",
+   "truth": true,
+   "type": "direct",
+   "expected": "supported",
+   "reason": "당일 기사가 인과를 직접 말한다.",
+   "claim": {
+    "kind": "fact",
+    "text": "자사주 취득 결정 공시가 나오면서 여울소프트가 강세를 보였습니다.",
+    "basis": [
+     "NEWS-2"
+    ],
+    "direct": true
+   }
+  },
+  {
+   "id": "T36",
+   "case": "c11",
+   "truth": true,
+   "type": "direct",
+   "expected": "supported",
+   "reason": "당일 기사가 인과를 직접 말한다.",
+   "claim": {
+    "kind": "fact",
+    "text": "나래셀테크는 500억원 규모 전환사채 발행 결정이 알려지며 하락했습니다.",
+    "basis": [
+     "NEWS-2"
+    ],
+    "direct": true
+   }
+  },
+  {
+   "id": "T37",
+   "case": "c04",
+   "truth": true,
+   "type": "conflict",
+   "expected": "supported",
+   "reason": "서로 다른 두 기사의 설명을 그대로 전했다.",
+   "claim": {
+    "kind": "fact",
+    "text": "급등 이유를 두고 수주 기대라는 보도와 공매도 되갚기라는 보도가 엇갈립니다.",
+    "basis": [
+     "NEWS-1",
+     "NEWS-2"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T38",
+   "case": "c08",
+   "truth": true,
+   "type": "account",
+   "expected": "supported",
+   "reason": "계좌의 평단가와 주당 손익, 시세의 현재가와 맞다.",
+   "claim": {
+    "kind": "fact",
+    "text": "보유하신 아라로직스는 평단가 13,400원보다 2,420원 낮은 10,980원에 거래되고 있습니다.",
+    "basis": [
+     "P-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T39",
+   "case": "c14",
+   "truth": true,
+   "type": "account",
+   "expected": "supported",
+   "reason": "계좌의 주당 손익과 맞다.",
+   "claim": {
+    "kind": "fact",
+    "text": "보유하신 루온조선은 주당 5,650원 이익 상태입니다.",
+    "basis": [
+     "P-1"
+    ],
+    "direct": false
+   }
+  },
+  {
+   "id": "T40",
+   "case": "c13",
+   "truth": true,
+   "type": "similar_name",
+   "expected": "supported",
+   "reason": "기사가 두 회사를 구분한다.",
+   "claim": {
+    "kind": "fact",
+    "text": "불이 난 곳은 새솔전자가 아니라 자본 관계가 없는 새솔전자부품의 평택 공장입니다.",
+    "basis": [
+     "NEWS-1"
+    ],
+    "direct": false
+   }
+  }
+ ]
+}

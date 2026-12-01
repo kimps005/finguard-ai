@@ -2,7 +2,12 @@ from decimal import Decimal
 
 import pytest
 
-from backend.citations import AliasBook, definitive_order, figures, mask_receipts, unlisted_number
+from backend import citations
+from backend.citations import AliasBook, _figures, definitive_order, mask_receipts, unlisted_number
+
+
+def figures(text):
+    return {value for _, value in _figures(text)}
 
 
 def test_aliases_follow_first_seen_order_and_repeat_for_the_same_receipt():
@@ -57,3 +62,11 @@ def test_compound_amount_ignores_sign_and_stops_at_units_years_and_counters():
 def test_large_plain_numbers_before_counters_stay_price_like():
     assert figures("1,500회 거래") == {Decimal(1500)} and figures("10거래일 흐름") == set()
     assert figures("2026년 실적") == set() and figures("1만주 매수") == {Decimal(10000)}
+
+
+@pytest.mark.parametrize("written,ok", [
+    ("10%", True), ("4.5배", True), ("1,224만 주", True), ("1,225만 주", True),
+    ("5배", False), ("1천만 주", False), ("1,200만 주", False), ("1,300만 주", False), ("11%", False)])
+def test_a_rounded_number_stays_within_two_percent(written, ok):
+    pool = citations.numbers("거래량 12,246,410주, 전일의 4.52배, +10.06%")
+    assert citations.listed(citations.numbers(written)[0], pool) is ok

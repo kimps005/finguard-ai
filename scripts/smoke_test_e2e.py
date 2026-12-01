@@ -21,7 +21,7 @@ import uvicorn
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend import dart_rag, llm, price_card, stock_analysis
+from backend import dart_rag, llm, portfolio_graph, price_card, stock_analysis
 from backend.broker import Balance, FiveDayFlow, Holding, InvestorFlow, Quote
 from backend.main import app
 from backend.market_time import KST
@@ -83,27 +83,27 @@ def fixture_graph(first_status_received):
     broker = SimpleNamespace(
         get_balance=get_balance, http=None, clock=lambda: CARD_CLOCK,
         get_quote=AsyncMock(return_value=Quote(STOCK.stock_code, Decimal(100), "smoke", as_of)),
-        get_daily_bars=AsyncMock(return_value=()), get_five_day_flow=AsyncMock(return_value=None),
+        get_daily_bars=AsyncMock(return_value=()),
+        get_candle_history=AsyncMock(return_value=[]), get_five_day_flow=AsyncMock(return_value=None),
         redis=SimpleNamespace(get=AsyncMock(return_value=None), set=AsyncMock()),
     )
     market = SimpleNamespace(
         broker=broker,
-        etl=SimpleNamespace(ingest_missing_stock=AsyncMock(), has_recent_chunks=AsyncMock(return_value=True)),
-        external=SimpleNamespace(get_news=AsyncMock(return_value=[])),
+        etl=SimpleNamespace(ingest_missing_stock=AsyncMock(), has_recent_chunks=AsyncMock(return_value=True),
+                            unindexed_filings=AsyncMock(return_value=[])),
+        external=SimpleNamespace(get_news=AsyncMock(return_value=[]), search_news=AsyncMock(return_value=[])),
         collect=collect,
     )
     return build_graph(market)
 
 
 async def offline_invoke(role, instruction, context, schema, **kwargs):
-    """No cloud LLM: the analyst is unavailable and the answer quotes the card's [DOC-n] chunk."""
+    """No cloud LLM: the analyst is unavailable and the answer quotes the [DOC-n] evidence."""
     if role != "answer":
         raise llm.LLMUnavailable("Smoke test blocks cloud LLM calls", reason="오프라인 스모크 테스트")
-    docs = [doc for card in json.loads(context)["cards"] for doc in card["docs"] if doc.get("text")]
-    core = " ".join(f"{doc['text']} [{doc['id']}]." for doc in docs)
-    return schema(analysis_text=f"{stock_analysis.ANSWER_HEADING}\n\n{core}\n\n"
-                                f"{stock_analysis.EVIDENCE_HEADING}\n\n- 모의 공시",
-                  citations=list(dict.fromkeys(doc["id"] for doc in docs)))
+    docs = [row for row in json.loads(context)["evidence"] if row["kind"] == "filing" and not row["partial"]]
+    return schema(conclusion=[stock_analysis.Claim(kind="fact", text=f"{doc['text']}.", basis=[doc["id"]])
+                              for doc in docs])
 
 
 async def wait_ready(client, url, *, exited):
@@ -131,6 +131,7 @@ async def run_backend(client, first_status_received):
         patch.object(dart_rag, "search", AsyncMock(return_value=rows)),
         patch.object(llm, "invoke", offline_invoke),
         patch.object(price_card, "fetch_stocks", AsyncMock(return_value={STOCK.stock_code: STOCK})),
+        patch.object(portfolio_graph, "mentioned_stocks", AsyncMock(return_value=[STOCK])),
         patch.object(price_card, "record_card", AsyncMock()),
         socket.socket() as listener,
     ):
@@ -200,7 +201,7 @@ async def verify_stream(client, url, intent, first_status_received, headers=None
     if done["account_summary"]["cash_deposit"] != "1600":
         raise RuntimeError("The report does not contain the mock account snapshot")
     verified = done["verified_stock_results"]
-    # The answer cites the card's DOC chunk; the local evidence links its DART receipt.
+    # The answer cites the DOC evidence; the report links its DART receipt.
     if intent == "deep_diagnosis" and (len(verified) != 1 or not verified[0]["card"]
                                        or DISCLOSURE not in done["final_report"]
                                        or f"rcpNo={RECEIPT}" not in done["final_report"]):

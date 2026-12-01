@@ -9,7 +9,7 @@ import httpx
 from langchain_core.messages import AIMessage
 import pytest
 
-from backend import dart_rag, llm, portfolio_market, price_card, stock_analysis
+from backend import dart_rag, evidence, llm, portfolio_graph, portfolio_market, price_card, stock_analysis
 from backend.broker import (
     KST, LIVE, VIRTUAL, Balance, BrokerConnector, BrokerError, BrokerSettings, Credentials, DailyBar,
     FiveDayFlow, Holding, InvestorFlow,
@@ -25,6 +25,11 @@ from backend.sync_stock_master import Stock
 NOW = datetime(2026, 11, 20, 16, tzinfo=KST)
 DAY = NOW.date()
 RECEIPT = "20261120000001"
+
+
+def grounded(text, *basis, kind="judgement", **options):
+    return stock_analysis.GroundedAnswer(conclusion=[
+        stock_analysis.Claim(kind=kind, text=text, basis=list(basis), **options)])
 
 
 def gemini_result(answer):
@@ -73,10 +78,16 @@ def setup_market(monkeypatch, positions):
     external.get_macro_context.return_value = {
         "base_rate": {"date": DAY.isoformat(), "value": D("3.25"), "unit": "%"}}
     external.get_lockup.return_value = {"status": "ok", "releases": []}
-    external.get_news.return_value = [{"title": "종목 뉴스", "description": "배당 관련 보도"}]
+    external.search_news.return_value = [{"title": "종목 뉴스", "description": "배당 관련 보도"}]
+    external.read_body.return_value = None
     stocks = {h.stock_code: Stock(h.stock_code, h.corp_code, h.isin_cd, None, h.name, h.asset_type,
                                   "261", D(10000)) for h in positions}
     monkeypatch.setattr(portfolio_market, "fetch_stocks", AsyncMock(return_value=stocks))
+    monkeypatch.setattr(evidence, "fetch_stocks", AsyncMock(return_value=stocks))
+    broker.get_candle_history.return_value = []
+    etl.unindexed_filings.return_value = []
+    # Graph tests never read stock_master; held names still match through the account's own labels.
+    monkeypatch.setattr(portfolio_graph, "mentioned_stocks", AsyncMock(return_value=[]))
     event = {"corp_code": "00000001", "rcept_no": RECEIPT, "event_type": "CB",
              "board_resolution_date": DAY, "convertible_shares": 10}
     monkeypatch.setattr(portfolio_market, "outstanding_events", AsyncMock(return_value=[event]))
@@ -87,9 +98,6 @@ def setup_market(monkeypatch, positions):
     monkeypatch.setattr(portfolio_market, "financial_reports", AsyncMock(return_value=reports))
     monkeypatch.setattr(dart_rag, "search", AsyncMock(return_value=[
         {"rcept_no": RECEIPT, "report_nm": "발행결정", "chunk_text": "희석률은 3.5%다."}]))
-    answer = {"analysis_text": "2026.11.21 기준 [DOC-1] 희석률은 3.5%입니다. "
-                               "[DOC-99] 발행은 확정됐습니다. 수급은 안정적입니다.",
-              "citations": ["DOC-1", "DOC-99"], "doc_map": {"DOC-99": RECEIPT}}
     names = {h.stock_code: h.name for h in positions}
 
     async def card(market, code):
@@ -107,8 +115,8 @@ def setup_market(monkeypatch, positions):
     monkeypatch.setenv("GEMINI_API_KEY", "gemini-test")
     # Most graph tests assert the answer prompt and reply on the Gemini mock.
     monkeypatch.setenv("ANSWER_MODEL", "gemini-3.8-flash")
-    worker = AsyncMock(return_value=stock_analysis.Analysis(**answer))
-    summary = AsyncMock(return_value=gemini_result(stock_analysis.Analysis(analysis_text="종합 분석입니다.", citations=[])))
+    worker = AsyncMock(return_value=grounded("희석률은 3.5%입니다.", "DOC-1", kind="fact"))
+    summary = AsyncMock(return_value=gemini_result(grounded("공시의 희석률을 봅니다.", "DOC-1")))
     dash = Mock()
     dash.return_value.with_structured_output.return_value.ainvoke = worker
     google = Mock()
@@ -137,13 +145,13 @@ def test_dashscope_quota_falls_back_once_to_gemini(monkeypatch, role, model, sta
                            body=body)
     dash, google = Mock(), Mock()
     primary = AsyncMock(side_effect=error)
-    fallback = AsyncMock(return_value=gemini_result(stock_analysis.Analysis(analysis_text="분석", citations=[])))
+    fallback = AsyncMock(return_value=gemini_result(grounded("분석")))
     dash.return_value.with_structured_output.return_value.ainvoke = primary
     google.return_value.with_structured_output.return_value.ainvoke = fallback
     monkeypatch.setattr(llm, "ChatOpenAI", dash)
     monkeypatch.setattr(llm, "ChatGoogleGenerativeAI", google)
-    result = asyncio.run(llm.invoke(role, "분류", "공시", stock_analysis.Analysis))
-    assert result.analysis_text == "분석"
+    result = asyncio.run(llm.invoke(role, "분류", "공시", stock_analysis.GroundedAnswer))
+    assert result.conclusion[0].text == "분석"
     assert dash.call_args.kwargs == dict(api_key="dash-key", model=model, base_url=llm.BASE_URL,
                                          temperature=0, timeout=30, max_retries=0,
                                          extra_body={"thinking_budget": llm.QWEN_THINKING_BUDGET[role]})
@@ -283,13 +291,14 @@ def test_top_three_worker_isolation_guardrail_and_repeated_requests(monkeypatch)
     async def card(market, code):
         return card_fixture(code, "종목" + code, docs=(("공시", RECEIPT[:-1] + code[-1]),))
 
+    async def search(corp_code, *_, **__):
+        return [{"rcept_no": RECEIPT[:-1] + corp_code[-1], "report_nm": "공시", "chunk_text": "전환 가능 물량"}]
+
+    monkeypatch.setattr(dart_rag, "search", search)
     price_card.get_or_build_card.side_effect = card
     synthesis = llm.ChatGoogleGenerativeAI.return_value.with_structured_output.return_value.ainvoke
-    # Cards arrive 000004, 000003, 000002: each card's DOC-1 becomes DOC-1, DOC-2, DOC-3 in the answer.
-    synthesis.return_value = gemini_result(stock_analysis.Analysis(
-        analysis_text=f"{stock_analysis.ANSWER_HEADING}\n[DOC-1]과 [DOC-3]에 근거한 진단입니다.\n"
-                      f"{stock_analysis.EVIDENCE_HEADING}\n- 전환 가능 물량",
-        citations=["DOC-1", "DOC-3"]))
+    # Workers finish in any order; the bundle numbers their filings DOC-1, DOC-2, DOC-3.
+    synthesis.return_value = gemini_result(grounded("공시에 근거한 진단입니다.", "DOC-1", "DOC-3"))
 
     async def check():
         state = {"user_query": "포트폴리오 위험 진단"}
@@ -305,33 +314,14 @@ def test_top_three_worker_isolation_guardrail_and_repeated_requests(monkeypatch)
                 assert row["disclosures"] == [{"source": "DOC-1", "title": "공시", "text": ""}]
                 assert row["card"]["stock_code"] == row["stock_code"] and row["news"] == []
             summary, evidence = state["final_report"].split(stock_analysis.EVIDENCE_HEADING)
-            assert "[DOC-1]과 [DOC-3]에 근거한 진단입니다." in summary
-            assert f"rcpNo={RECEIPT[:-1]}4" in evidence and f"rcpNo={RECEIPT[:-1]}2" in evidence
-            assert f"rcpNo={RECEIPT[:-1]}3" not in evidence
+            assert "공시에 근거한 진단입니다. (판단) [DOC-1] [DOC-3]" in summary
+            items = {item.id: item for item in state["evidence"].items}
+            assert items["DOC-1"].link in evidence and items["DOC-3"].link in evidence
+            assert items["DOC-2"].link not in evidence
             assert state["quant_scorecards"]["000001"]["total"] == 90
     asyncio.run(check())
     assert price_card.get_or_build_card.await_count == 6
     llm.ChatOpenAI.assert_not_called()
-
-
-def test_guardrail_rejects_malformed_worker_independently():
-    invalid = {"stock_code": "bad", "analysis_text": [], "citations": "DOC-1", "doc_map": {}}
-    valid = {"stock_code": "ok", "analysis_text": "[DOC-1] 자료입니다.",
-             "citations": ["DOC-1"], "doc_map": {"DOC-1": RECEIPT}}
-    result = stock_analysis.verify_results([invalid, valid], allowed=set())
-    assert [row["stock_code"] for row in result["verified_stock_results"]] == ["ok"]
-    assert result["verified_stock_results"][0]["citations"] == ["DOC-1"]
-    assert len(result["guardrail_warnings"]) == 1
-
-
-def test_guardrail_citations_at_sentence_end():
-    worker = {"stock_code": "ok", "analysis_text": "희석률은 3.5%다 [DOC-1]. 가짜다 [NEWS-9]. 근거는 [P-2]다.",
-              "citations": ["DOC-1", "NEWS-9"], "doc_map": {"DOC-1": RECEIPT, "P-2": "P-2"}}
-    result = stock_analysis.verify_results([worker], allowed={D("3.5")})
-    row = result["verified_stock_results"][0]
-    assert row["analysis_text"] == "희석률은 3.5%다 [DOC-1]. 근거는 [P-2]다."
-    assert row["citations"] == ["DOC-1", "P-2"]
-    assert result["guardrail_warnings"] == ["ok 미등록 인용 제외 (NEWS-9)"]
 
 
 @pytest.mark.parametrize("virtual", [True, False])
@@ -384,7 +374,7 @@ def test_health_and_request_boundary():
                 assert response.status_code == 422
     asyncio.run(check())
 
-def test_answer_prompt_carries_cards_by_tag_and_never_a_receipt(monkeypatch):
+def test_answer_prompt_carries_the_evidence_by_tag_and_never_a_receipt(monkeypatch):
     stock = position()
     market = setup_market(monkeypatch, [stock])
     query = f"{stock.name} 위험 진단"
@@ -392,10 +382,10 @@ def test_answer_prompt_carries_cards_by_tag_and_never_a_receipt(monkeypatch):
     assert stock_analysis.ANSWER_HEADING in state["final_report"]
     synthesis = llm.ChatGoogleGenerativeAI.return_value.with_structured_output.return_value.ainvoke
     context = json.loads(synthesis.await_args.args[0][-1][1])
-    assert set(context) == {"question", "account", "cards", "simulation"} and context["question"] == query
-    card = context["cards"][0]
-    assert card["docs"] == [{"id": "DOC-1", "title": "발행결정"}]
-    assert card["levels"]["buy_zone"]["reason"] == "[P-2] 20일선 지지 [DOC-1]"
+    assert set(context) == {"now", "question", "account", "evidence", "simulation", "missing"}
+    assert context["question"] == query
+    filing, = [row for row in context["evidence"] if row["kind"] == "filing"]
+    assert (filing["id"], filing["title"], filing["text"]) == ("DOC-1", "발행결정", "희석률은 3.5%다.")
     # Receipts stay local: the model cites [DOC-n] and the report links the receipt.
     assert RECEIPT not in str(synthesis.await_args)
     llm.ChatOpenAI.assert_not_called()
@@ -404,10 +394,7 @@ def test_answer_prompt_carries_cards_by_tag_and_never_a_receipt(monkeypatch):
 def test_deep_diagnosis_default_models_make_one_dashscope_call_and_no_worker_call(monkeypatch):
     market = setup_market(monkeypatch, [position()])
     monkeypatch.delenv("ANSWER_MODEL")
-    answer = stock_analysis.Analysis(
-        analysis_text="\n".join([stock_analysis.ANSWER_HEADING, "[DOC-1] 기준 진단입니다.",
-                                 stock_analysis.EVIDENCE_HEADING, "- 공시"]),
-        citations=["DOC-1"])
+    answer = grounded("공시 기준 진단입니다.", "DOC-1")
     llm.ChatOpenAI.return_value.with_structured_output.return_value.ainvoke = AsyncMock(return_value=answer)
 
     state = asyncio.run(build_graph(market).ainvoke({"user_query": "포트폴리오 위험 진단"}))
@@ -470,12 +457,16 @@ def test_real_langchain_adapters_parse_gemini_fallback(monkeypatch):
     response = httpx.Response(429, request=httpx.Request("POST", "https://test"))
     dash = AsyncMock(side_effect=RateLimitError("rate limit", response=response, body={}))
     google = AsyncMock(return_value=GenerateContentResponse.model_validate({"candidates": [{
-        "content": {"role": "model", "parts": [{"text": '{"analysis_text":"공시 분석","citations":[]}'}]},
+        "content": {"role": "model", "parts": [{"text": json.dumps({
+            "conclusion": [{"kind": "fact", "text": "공시 분석", "basis": ["DOC-1"], "direct": True},
+                           {"kind": "fact", "text": "번호 오류", "basis": ["DOC"]}], "forecast": False})}]},
         "finishReason": "STOP"}]}))
     monkeypatch.setattr(AsyncCompletions, "with_raw_response", PropertyMock(return_value=Mock(parse=dash)))
     monkeypatch.setattr(AsyncModels, "generate_content", google)
-    answer = asyncio.run(llm.invoke("answer", "분석", '{"name":"가상 종목"}', stock_analysis.Analysis))
-    assert answer.model_dump() == {"analysis_text": "공시 분석", "citations": []}
+    answer = asyncio.run(llm.invoke("answer", "분석", '{"name":"가상 종목"}', stock_analysis.GroundedAnswer))
+    # The malformed claim alone is missing.
+    assert answer.conclusion == [stock_analysis.Claim(kind="fact", text="공시 분석", basis=["DOC-1"], direct=True)]
+    assert answer._malformed == 1
     dash.assert_awaited_once()
     google.assert_awaited_once()
 
@@ -485,7 +476,7 @@ def test_done_event_exposes_every_public_state_field_and_no_internal_one():
     from backend.portfolio_graph import PortfolioState
 
     internal = {"user_query", "selected_stock_code", "stock_analysis_results", "balance", "as_of",
-                "score_inputs"}
+                "score_inputs", "mentioned_codes", "collect_deadline", "stock_evidence", "evidence"}
     assert set(PUBLIC_FIELDS) == set(PortfolioState.__annotations__) - internal
 
 
@@ -539,7 +530,7 @@ def test_card_failure_degrades_only_its_worker(monkeypatch):
     event, done = events[-1]
     assert event == "done" and done["ok"] is True
     rows = {row["stock_code"]: row for row in done["verified_stock_results"]}
-    assert rows["000002"]["card"] is None and rows["000002"]["doc_map"] == {}
+    assert rows["000002"]["card"] is None and rows["000002"]["doc_map"] == {"DOC-1": RECEIPT}
     assert rows["000001"]["card"]["stock_code"] == "000001"
     warnings = done["guardrail_warnings"]
     assert "종목000002 가격 카드를 만들 수 없어 카드 없이 답변합니다." in warnings
@@ -586,14 +577,6 @@ def test_worker_status_events_name_their_stock_once(monkeypatch):
     assert all(set(d) == {"node", "phase", "task_id", "stock_code", "stock_name"} for d in started.values())
 
 
-def test_guardrail_keeps_compound_man_won_figures_that_are_listed():
-    worker = {"stock_code": "ok", "analysis_text": "저점은 101만4000원입니다 [P-2]. 목표는 120만3000원입니다 [P-2].",
-              "citations": ["P-2"], "doc_map": {"P-2": "P-2"}}
-    result = stock_analysis.verify_results([worker], allowed={D(1014000)}, near=[D(1030000)])
-    assert result["verified_stock_results"][0]["analysis_text"] == "저점은 101만4000원입니다 [P-2]."
-    assert result["guardrail_warnings"] == ["ok 입력에 없는 수치가 있는 문장 1개를 제외했습니다."]
-
-
 def test_account_snapshot_starts_the_cards_a_portfolio_question_would_wait_on(monkeypatch):
     positions = [position("000001", weight="0.1"), position("000002", weight="0.4"),
                  position("000003", asset="ETF", weight="0.3"), position("000004", weight="0.2"),
@@ -611,3 +594,27 @@ def test_account_snapshot_starts_the_cards_a_portfolio_question_would_wait_on(mo
     assert asyncio.run(get_snapshot()).status_code == 200
     # Same order as target_codes for a question naming no holding: heaviest STOCK holdings, at most three.
     warm.assert_called_once_with(market, ["000002", "000004", "000001"])
+
+
+def test_market_phase_returns_what_it_has_when_sources_hang(monkeypatch):
+    market = setup_market(monkeypatch, [position("000001")])
+    monkeypatch.setattr(portfolio_market, "MARKET_SECONDS", 0.2)
+    monkeypatch.setattr(portfolio_market, "EVENT_RESERVE", 0.1)
+
+    async def stuck(*args, **kwargs):
+        await asyncio.sleep(60)
+
+    market.external.get_macro_context.side_effect = stuck
+    market.external.get_lockup.side_effect = stuck
+    market.etl.ingest_stock.side_effect = stuck
+    portfolio_market.financial_reports.side_effect = stuck
+    market.broker.get_daily_bars.side_effect = stuck
+    started = perf_counter()
+    balance, _, macro, inputs, warnings = asyncio.run(market.collect())
+    assert perf_counter() - started < 2
+    assert balance.holdings and macro is None
+    item = inputs["000001"]
+    assert item.flow.foreign_net_buy == D(5) and item.bars == () and item.reports is None and item.releases is None
+    assert item.events  # ingestion gives up early enough to read the events already stored
+    for word in ("환율·금리", "보호예수", "재무제표", "일봉", "최신 공시 적재"):
+        assert any(word in warning for warning in warnings), word

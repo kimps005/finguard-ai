@@ -2,7 +2,9 @@
 
 [![CI](https://github.com/kimps005/finguard-ai/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kimps005/finguard-ai/actions/workflows/ci.yml)
 
-**국내 주식 계좌 진단 도구. 공시·오버행·수급·거시 지표를 병렬로 수집하고, 수치는 `Decimal` 엔진이 계산하며, LLM은 인용이 검증된 공시 해석만 맡습니다.**
+**국내 주식 계좌 진단 도구. 공시·오버행·수급·거시 지표를 병렬로 수집하고, 수치는 `Decimal` 엔진이 계산하며, LLM은 번호를 붙인 자료를 근거로 사실과 판단을 구분해 답합니다.**
+
+> **채팅 답변은 아직 할루시네이션 검증 전입니다.** 숫자·인용 번호·매매 지시는 코드가 검사하지만, 주장의 내용이 자료에 있는지는 확인하지 않습니다.
 
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-SSE-009688?logo=fastapi&logoColor=white)
@@ -56,8 +58,8 @@
 
 ### 목표
 
-1. **수치와 해석을 분리합니다.** 재무·수급·희석률·평단가·스코어카드는 Python `Decimal` 엔진이 계산하고, LLM은 공시 원문을 해석하는 일만 맡습니다.
-2. **모든 인용을 검증할 수 있게 합니다.** LLM에는 14자리 공시번호 대신 `DOC-N` 별칭만 보여 주고, 등록되지 않은 별칭을 인용한 문장은 형태소 기준 문장 단위로 제거합니다.
+1. **수치와 해석을 분리합니다.** 재무·수급·희석률·평단가·스코어카드는 Python `Decimal` 엔진이 계산하고, LLM은 뉴스·공시와 계산된 수치를 해석하는 일만 맡습니다.
+2. **모든 인용을 검증할 수 있게 합니다.** LLM에는 14자리 공시번호 대신 `DOC-N` 별칭만 보여 주고, 등록되지 않은 별칭을 인용한 주장이나 문장은 그것만 제거합니다.
 3. **외부 의존성이 실패해도 결과를 냅니다.** LLM 공급자나 데이터 소스 일부가 실패해도 SSE 스트림은 로컬 계산 결과와 경고를 담아 정상 종료합니다.
 4. **로컬 GPU 하나로 운영합니다.** RTX 5060 8GB VRAM에서 임베딩과 리랭킹 모델을 함께 상주시켜 OOM 없이 돌립니다.
 5. **조회만 합니다.** 매매 주문 API는 구현하지 않습니다. LLM 오작동으로 주문이 나갈 경로를 처음부터 없앴습니다.
@@ -148,9 +150,9 @@ flowchart TD
     router -->|"deep_diagnosis / simulation"| market["market_data_node · 보유 종목 시장 데이터, ECOS, DART 동기 인제스트"]
     market --> quant["quant_scorecard_node · Decimal 스코어카드 및 선택적 매수 시뮬레이션"]
     quant --> fanOut["fan_out_node"]
-    fanOut -->|"Command · Send × 최대 3"| stockWorker["Stock Worker · 대상 종목 가격 카드 획득 · 캐시 또는 분석가 qwen3.7-plus"]
+    fanOut -->|"Command · Send × 최대 3"| stockWorker["Stock Worker · 시세·수급·뉴스·공시·카드(캐시 또는 로컬) 수집"]
     stockWorker -->|"stock_analysis_results · 병렬 누적"| guardrail["guardrail_node · 카드 검증 및 verified_stock_results 기록"]
-    guardrail --> synthesizer["Synthesizer · 답변 qwen3.8-flash + 로컬 정량 리포트"]
+    guardrail --> synthesizer["Synthesizer · 근거 번호 · 답변 qwen3.8-flash · 주장 검사 · 실패 시 로컬 리포트"]
     fanOut -->|"대상 0건 · synthesizer_node"| synthesizer
     fastQuote -->|"로컬 조회 리포트"| synthesizer
     stockWorker -.->|"403 / 429 / 할당량 · 시간초과 · 5xx"| fallback["Gemini 대체 호출 · 1회"]
@@ -191,7 +193,7 @@ finguard-ai/
 │   ├── portfolio_graph.py    # LangGraph 상태(PortfolioState)와 8개 노드, Fan-Out 라우팅
 │   ├── portfolio_market.py   # 계좌 스냅샷 수집: 소스별 장애 격리, 기업 단위 병렬 수집
 │   ├── finance_calc.py       # Module 3: 100점 스코어카드, 4분기 역산, PER/PBR, 매수 시뮬레이션 (I/O 없음)
-│   ├── stock_analysis.py     # 종목 워커, 종합 프롬프트, 문장 단위 인용 검증(가드레일)
+│   ├── stock_analysis.py     # 답변 프롬프트와 입력, 주장 단위 검사, 확신 정도
 │   ├── citations.py          # DOC-N 별칭 체계(AliasBook)와 14자리 공시번호 마스킹
 │   ├── llm.py                # 역할별 공급자 선택, 할당량 대체, 재시도, 키가 지워진 실패 로그
 │   ├── report.py             # LLM 없이도 동작하는 결정론적 리포트 생성
@@ -226,6 +228,7 @@ finguard-ai/
 ├── scripts/
 │   ├── dev.py                # 로컬 개발 스택 일괄 실행
 │   ├── eval_ragas.py         # RAGAS 20건 평가 (dry-run / 실측, --answer-model 모델 비교)
+│   ├── verify_answers.py     # 채팅 답변 할루시네이션 검증기 (요청 경로 밖, 문항 30개·라벨 80개)
 │   ├── score_price_cards.py  # 10거래일 지난 가격 카드의 AI·로컬 적중률 채점
 │   ├── benchmark_latency.py  # TTFE·TTFT·Warm/Cold 지연시간 벤치마크
 │   └── smoke_test_e2e.py     # FP16 VRAM 피크 + FastAPI·Next.js 실제 HTTP 스트림 검증
@@ -245,7 +248,7 @@ finguard-ai/
 
 **결정.** 스코어카드, 오버행 희석률, 4분기 실적 역산, PER/PBR, 매수 시뮬레이션은 [`finance_calc.py`](backend/finance_calc.py)의 순수 함수가 계산합니다. 이 모듈은 외부 I/O가 없습니다. 연산은 `Context(prec=64, rounding=ROUND_HALF_UP)`에서 수행합니다. BIGINT 크기의 두 값을 곱해도 중간 자릿수가 잘리지 않습니다.
 
-**LLM 입력 범위.** [`cloud_context()`](backend/stock_analysis.py)는 LLM에 보낼 페이로드를 새로 만듭니다. 들어가는 값은 질문 원문(계좌번호 형태의 숫자는 `(계좌번호 생략)`으로 치환), 종목명·코드·수량·평단가·현재가·비중·수익률, 예수금·총평가액, 검증된 가격 카드, 재료(`[P-n]` 지표, `[NEWS-n]` 뉴스 제목·요약, 14자리 번호를 가린 `[DOC-N]` 공시 청크), 로컬 시뮬레이션 결과입니다. 계좌번호, 증권사·외부 API 키와 토큰, PIN은 나가지 않습니다. 이 경계는 `test_answer_context_has_question_and_account_but_no_account_number`가 검증합니다. 처음에는 종목명·비중·수익률 같은 지표만 보냈습니다. 그러나 그러면 "추가매수할까?" 같은 질문에 답할 수 없어, 계좌 숫자와 질문은 허용하고 자격증명만 막는 쪽으로 경계를 옮겼습니다.
+**LLM 입력 범위.** 채팅은 [`grounded_answer()`](backend/stock_analysis.py)가 보낼 값을 새로 만듭니다. 현재 시각, 질문 원문(계좌번호 형태의 숫자는 `(계좌번호 생략)`으로 치환), 종목명·코드·수량·평단가·현재가·비중·수익률, 예수금·총평가액, 번호를 붙인 근거(당일 시세·거래량, 수급, 환율·금리, 종목 점수와 희석률, 가격 카드의 가격, 뉴스 본문 또는 요약, 14자리 번호를 가린 공시 청크)와 출처·시각, 로컬 시뮬레이션 결과, 확인하지 못한 자료 이름입니다. 가격 카드의 설명문과 위험은 보내지 않습니다. 계좌번호, 증권사·외부 API 키와 토큰, PIN은 나가지 않습니다. 이 경계는 `test_answer_context_has_question_and_account_but_no_account_number`와 `test_model_input_is_only_the_allowed_fields`가 검증합니다.
 
 **직렬화.** [`serialization.encode`](backend/serialization.py)는 `Decimal`을 `format(value, "f")` 문자열로 내보냅니다. API 응답, SSE 프레임, Redis 캐시, LLM 프롬프트가 모두 이 인코더 하나를 씁니다. 그래서 어느 경로에서도 float로 바뀌지 않습니다. 프론트엔드 타입도 `` DecimalString = `${number}` ``으로 선언했습니다.
 
@@ -301,7 +304,7 @@ finguard-ai/
 | 역할 | 1차 | 실패 시 |
 | --- | --- | --- |
 | 가격 카드 분석가 | Qwen 3.7-plus (`timeout=60`) | 403·429·할당량·시간초과·5xx면 Gemini를 한 번 호출하고, 그래도 실패하면 로컬 카드와 경고를 반환 |
-| 채팅 답변 | Qwen 3.8-flash | 같은 조건에서 Gemini를 한 번 호출하고, 실패하면 로컬 `diagnosis_report`로 완결 |
+| 채팅 답변 | Qwen 3.8-flash (30초) | 같은 조건에서 Gemini를 한 번(15초) 호출하고, 실패하면 로컬 `diagnosis_report`로 완결 |
 | RAGAS Judge | Gemini 3.8-flash | 평가 전용이며 대체 경로 없음 |
 
 - **할당량 판정**: HTTP 상태 코드를 예외의 `__cause__` 체인을 따라 찾고, 메시지의 `quota`, `free tier`, `allocation exhausted` 패턴도 확인합니다.
@@ -319,16 +322,19 @@ finguard-ai/
 - `fan_out_node`는 `Command(goto=...)`로 비중 상위 3종목에 `Send`를 보냅니다. 대상이 없으면 문자열 `"synthesizer_node"`를 반환합니다. 빈 `Send` 목록을 반환하면 그래프가 종합 단계 없이 끝나기 때문입니다(`test_empty_fanout_reaches_synthesis`).
 - `StateGraph(PortfolioState, input_schema=Query)`이므로 요청 경계를 넘는 값은 `user_query` 하나뿐입니다. 체크포인터가 없어 이전 요청의 리듀서 채널이 남지 않습니다.
 
-### 3.6 `DOC-N` 별칭 가드레일과 형태소 문장 단위 제거
+### 3.6 근거 번호와 주장 단위 검사
 
-**결정.** [`citations.py`](backend/citations.py)의 `AliasBook`은 공시번호를 처음 나온 순서대로 `DOC-1`, `DOC-2`로 번호 매깁니다. 프롬프트마다 별칭 체계를 따로 만듭니다. 워커의 `DOC-1`과 종합 노드의 `DOC-1`은 서로 다른 공시일 수 있기 때문입니다. 공시 제목과 본문의 14자리 숫자는 `(공시번호 생략)`으로 가립니다.
+**결정.** 채팅의 모든 자료는 [`evidence.py`](backend/evidence.py)가 질문마다 하나의 번호 체계(`[P-n]`·`[NEWS-n]`·`[DOC-n]`)로 묶습니다. 공시 제목과 본문의 14자리 숫자는 `(공시번호 생략)`으로 가립니다. 답변 모델은 자유 문장 대신 사실(`fact`)·판단(`judgement`)·개념(`concept`) 주장 목록을 내고, [`check_answer()`](backend/stock_analysis.py)가 LLM 없이 주장마다 검사합니다.
 
-[`verify_results()`](backend/stock_analysis.py)의 검증 과정은 다음과 같습니다.
+1. 형식이 틀린 주장은 그것만 빼고 나머지는 유지합니다. 모델이 쓴 링크·HTML·제목 표시는 지웁니다.
+2. 등록되지 않은 번호, 14자리 공시번호, 근거 번호가 없는 사실·판단, 확정 매수·매도 지시를 뺍니다. 방향 전망과 조건은 남깁니다.
+3. 숫자는 **그 주장이 인용한 근거**나 질문·계좌·시뮬레이션에 있어야 합니다. 단위(조·억·만, %, 배, 주)와 부호도 맞아야 하고, 쓴 자릿수의 반올림·버림은 오차 2% 안에서 허용합니다(원 금액은 정수 원까지). 숫자가 틀린 문장만 빼되 남은 문장의 뜻이 바뀌면 주장 전체를 뺍니다. 뉴스 본문에는 다른 종목의 숫자가 많아 입력 전체와 비교하면 걸러지지 않기 때문입니다.
+4. 확신 정도는 이유를 직접 설명하는 공시·기사의 수와 매체로 코드가 정합니다. 직전 종가 이전 자료는 세지 않고, 미래 전망은 최대 "보통"입니다.
+5. 뺀 개수는 `guardrail_warnings`에 남깁니다. 결론이 모두 빠지면 로컬 리포트를 냅니다.
 
-1. 워커 응답을 `WorkerResult` 스키마로 `strict` 검증합니다. 형식이 틀린 워커만 제외하고 나머지는 유지합니다.
-2. Kiwi `split_into_sents()`로 문장을 나눕니다. 이때 `[DOC-N]` 표시를 **같은 길이의 공백으로 치환**한 문자열을 넘기고, Kiwi가 돌려준 끝 위치로 원문을 자릅니다. Kiwi가 문장 앞의 인용 표시를 이전 문장의 각주처럼 붙이는 문제를 피하면서 원문 인용 위치를 그대로 보존하는 방법입니다.
-3. 등록되지 않은 별칭이나 원시 14자리 공시번호가 있는 문장만 제거하고, 경고를 `guardrail_warnings`에 남깁니다.
-4. 남은 별칭은 실제 공시번호로 바꾸고, 리포트에서 `https://dart.fss.or.kr/dsaf001/main.do?rcpNo=…` 링크로 연결합니다.
+화면에는 판단을 "(판단)"으로 표시하고, 실제 인용한 출처와 시각만 씁니다.
+
+**트레이드오프.** 문장을 자료와 대조하는 LLM 호출은 하지 않습니다. 자료에 있는 숫자로 만든 틀린 설명은 런타임에서 걸러지지 않습니다.
 
 가격 카드는 AI가 가격까지 정하되 코드가 검증합니다([`card_validation.py`](backend/card_validation.py)). 분석가가 낸 `low`·`high`·`ceiling`은 레벨마다 다음을 통과해야 합니다.
 
@@ -337,7 +343,7 @@ finguard-ai/
 - `basis`에 실제 존재하는 `[P-n]`이 하나 이상. 인용 지표값에서 `max(1 × ATR14, 3%)`보다 멀면 `[NEWS-n]`·`[DOC-n]` 인용이 필요하고, `2 × ATR14`를 넘으면 거부.
 - 미등록 번호·14자리 공시번호가 있는 문장, `원·주·%` 숫자가 재료에 없는 문장은 Drop.
 
-실패한 레벨만 로컬 계산값으로 바꾸고 화면에 `기본 계산` 배지를 붙입니다(통과한 레벨은 `AI`). 채팅 답변도 같은 방식으로 문장 단위로 검증해, 알 수 없는 태그·14자리 번호·입력에 없는 숫자·확정 매수/매도 지시 문장을 버립니다.
+실패한 레벨만 로컬 계산값으로 바꾸고 화면에 `기본 계산` 배지를 붙입니다(통과한 레벨은 `AI`). 채팅 답변은 문장이 아니라 주장 단위로 검사합니다.
 
 ### 3.7 데이터 정합성: 정정공시·우선주·회계기준
 
@@ -412,7 +418,7 @@ finguard-ai/
 **해결 방안.**
 - `optional()` 헬퍼로 소스별 실패를 격리했습니다. 예외가 나면 로그와 한국어 경고를 남기고 기본값을 돌려줍니다. `CancelledError`는 `Exception`의 하위 클래스가 아니므로 계속 전파되어 요청 취소는 그대로 동작합니다.
 - 실패한 소스에 해당하는 점수만 미산정으로 둡니다. 수급 실패 종목은 점수 입력에서 빠지고 카드에 `{"status": "unavailable"}`을 표시해, 종목 마스터 미등록(`"unmapped"`)과 구분합니다.
-- 공시 적재에 `INGEST_TIMEOUT = 15`초를 두었습니다. 적재는 공시 단위로 커밋되므로 시간초과 전에 끝난 공시는 남고, 다음 요청이 이어서 적재합니다.
+- 채팅 수집 15초 중 시장 데이터 단계는 `MARKET_SECONDS = 9`초, 공시 적재는 `INGEST_TIMEOUT = 6`초입니다. 적재는 공시 단위로 커밋되므로 시간초과 전에 끝난 공시는 남고, 다음 요청이 이어서 적재합니다.
 - 잔고 조회와 종목 마스터 조회 실패만 치명적 오류로 둡니다. 계좌가 없으면 진단 자체가 성립하지 않기 때문입니다.
 
 **개선 결과.**
@@ -573,7 +579,7 @@ OpenDART 공개 공시에서 5개 유형(전환사채·신주인수권부사채 
 | 정형 수치 오차율 | 0.0% | 0.0% (0/80) | `[측정 수치 기입 필요]` |
 
 - **dry-run**: 고정된 검색 순위와 발췌 답변으로 점수를 계산합니다. 실제 그래프, 가격 카드 빌더, 답변 검증, SSE 토큰 재구성, 최종 Markdown 채점은 두 모드 모두에서 실행됩니다. 분석가는 두 모드 모두 막아 카드를 로컬 카드로 고정하므로 비교 실행에서는 답변 모델만 달라집니다.
-- **수치 채점**: 오버행 희석률, 보유 평단가, 예상 평단가, 100점 스코어카드를 각각 `Decimal`로 대조합니다(20건 × 4항목 = 80). 예상 평단가는 화면과 같이 소수 둘째 자리로 반올림하고, 누락·중복·불일치는 각각 오류로 집계합니다.
+- **수치 채점**: 오버행 희석률, 보유 평단가, 예상 평단가, 100점 스코어카드를 각각 `Decimal`로 대조합니다(20건 × 4항목 = 80). 예상 평단가는 화면의 시뮬레이션 줄에서, 나머지는 답변 모델에 보낸 계좌와 점수 근거에서 읽고, 누락·중복·불일치는 각각 오류로 집계합니다.
 - **실측**: 연결한 PostgreSQL의 임시 스키마에 발췌 코퍼스를 색인하고 운영 코드의 임베딩·하이브리드 검색·리랭킹·답변 생성을 실행합니다. public 스키마에 pgvector가 활성화된 DB, 스키마 생성 권한, CUDA GPU, `GEMINI_API_KEY`가 필요합니다. Judge 모델은 기본적으로 `JUDGE_MODEL`(gemini-3.8-flash)이며 `--judge-model`로 바꿀 수 있습니다. `--answer-model`은 실행 동안만 `ANSWER_MODEL`을 바꾸고, 결과 JSON에 `answer_model`·`judge_model`을 기록합니다. [RAGAS Faithfulness](https://docs.ragas.io/en/v0.3.9/concepts/metrics/available_metrics/faithfulness/) · [RAGAS Context Precision](https://docs.ragas.io/en/v0.3.9/concepts/metrics/available_metrics/context_precision/)
 
 ```powershell
@@ -624,7 +630,40 @@ TTFE, Fast Path TTFT, Warm Cache는 표본의 최댓값을 사용하고 Cold Cac
 .\.venv\Scripts\python.exe -X utf8 scripts/score_price_cards.py
 ```
 
-### 7.4 테스트 스위트
+### 7.4 채팅 답변 할루시네이션 검증기
+
+**아직 실행하지 않았습니다(할루시네이션 검증 전).** [`verify_answers.py`](scripts/verify_answers.py)는 서비스가 호출하지 않는 스크립트입니다. 가상 회사·기사·공시·계좌로 만든 [문항 30개](data/eval/answer_cases.json)에 실제 답변 코드를 3회씩 돌리고, `JUDGE_MODEL`이 주장을 문장별로 인용 근거와 대조합니다. 런타임 검사가 잡지 못하는 반대 방향, 다른 회사의 일, 없는 인과, 오래된 자료, 잘못된 fact·direct·concept 표시, 바뀐 전제를 봅니다.
+
+| 항목 | 기준 |
+| --- | --- |
+| 검증기의 거짓 검출률 / 오탐률 ([라벨 80개](data/eval/verifier_labels.json)) | 95% 이상 / 10% 이하 |
+| `contradicted`·`unsupported`, `mislabeled`, 입력에 없는 숫자, 번호·지시·시각 위반, `error` | 각각 0건 |
+| 질문의 부분에 답함 | 95% 이상 (로컬 리포트는 답하지 않은 것) |
+| 실행 | 90회 모두 그 모델의 답 (대체 모델이 답한 실행은 세지 않음) |
+
+통과 여부는 사용자에게 보이는 검사 후 답변으로 정하고, 검사 전 원본의 판정은 따로 집계합니다. 0건은 이 문항에서 발견되지 않았다는 뜻이며 할루시네이션이 없다는 증명은 아닙니다. Judge와 대체 모델이 같은 Gemini이므로 편향이 있을 수 있습니다.
+
+1. 검수 파일을 만들어 라벨 80개를 사람이 확인하고 `verifier_labels.json`의 `reviewed`를 `true`로 바꿉니다. LLM을 호출하지 않습니다.
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 scripts/verify_answers.py --review
+```
+
+2. Judge 자체를 검증합니다(유료). `--yes` 없이 실행하면 호출 횟수만 보여 줍니다.
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 scripts/verify_answers.py --calibrate
+```
+
+3. 같은 Judge 모델·프롬프트·라벨로 통과한 결과가 있어야 답변을 검증할 수 있습니다(유료). 다른 모델은 `--answer-model`로 따로 돌립니다.
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 scripts/verify_answers.py --run
+```
+
+결과 JSON은 git이 무시하는 `data/verify/`에 남습니다. 종료 코드는 0 통과, 1 미달, 2 시작하지 않음, 3 `--limit`으로 줄여 판정 없음입니다. 답변 모델·프롬프트·근거 형식이 바뀌면 다시 돌립니다.
+
+### 7.5 테스트 스위트
 
 | 영역 | 내용 |
 | --- | --- |
@@ -681,6 +720,7 @@ $env:HF_HOME = Join-Path $PWD 'data/huggingface'
 
 ## 8. 알려진 한계
 
+- **할루시네이션 검증 전**: 채팅 답변이 자료에 없는 내용을 말하는 빈도를 아직 재지 않았습니다. 런타임 검사는 주장의 내용을 자료와 대조하지 않으므로 [오프라인 검증기](#74-채팅-답변-할루시네이션-검증기)를 통과하기 전에는 완료로 보지 않습니다.
 - **실측 지표 미기록**: RAGAS와 지연시간은 dry-run 결과만 있습니다. 실측 값은 위 표의 플레이스홀더에 기록해야 합니다.
 - **종목 마스터 갱신 주기**: 종목 마스터는 서버를 재시작할 때만 갱신됩니다. 운영 환경이라면 스케줄러로 매일 정해진 시각에 갱신하는 편이 맞습니다.
 - **토스증권 예수금**: 토스증권 연결에서는 전체 예수금을 알 수 없어 현금 비중과 시뮬레이션 예상 비중을 표시하지 않습니다.

@@ -17,10 +17,12 @@ import psycopg
 from psycopg.rows import dict_row
 from redis.exceptions import RedisError
 
-from backend import dart_rag, db
+from backend import dart_rag, db, news_body
 from backend.broker import KST, RETRY_DELAYS, day_string, number, symbol
 from backend.finance_calc import CALC_CONTEXT, LockupRelease
 from backend.lockup_disclosures import disclosed_releases
+from backend.market_time import previous_close
+from backend.stock_master import PARTICLES
 
 
 FSC_URL = "https://apis.data.go.kr/1160100/GetStocIssuInfoService_V3/getLockUpRetuInfo_V3"
@@ -29,6 +31,32 @@ NAVER_HUB_URL = "https://naverapihub.apigw.ntruss.com/search/v1/news"
 # Naver's page maximum. Most of the newest rows only mention the issuer in the body, so the title filter
 # below needs a full page to keep `limit` articles (10 rows left 0-1 for 000660/005930).
 NAVER_DISPLAY = 100
+# Relevance ranking ignores dates; an older article says nothing about a question asked now.
+NEWS_DAYS = 30
+SEARCH_SECONDS = 5
+MOVES = {"급등", "급락", "상승", "하락"}
+# A title about the price itself is the likeliest to say why it moved.
+MOVE_TITLE = re.compile(r"특징주|급등|급락|폭등|폭락|강세|약세|상승|하락|돌파|신고가|신저가|거래량|순매수|순매도|[0-9]%")
+# Articles that list the whole market explain no single stock.
+ROUNDUP = re.compile(r"(?:주식|증시|장)\s?마감|마감\s?시황")
+# Long queries match almost no titles, so at most this many topics join the name.
+MAX_KEYWORDS = 2
+# The only question words that leave the server: whatever else was typed (names, amounts, accounts) stays.
+TOPICS = tuple((re.compile(pattern, re.IGNORECASE), keyword) for pattern, keyword in (
+    ("급등|폭등|치솟|상한가", "급등"), ("급락|폭락|하한가", "급락"),
+    ("상승|오르|오른|오름|올라|올랐", "상승"), ("하락|내려|내렸|떨어|빠지|빠졌|빠져", "하락"),
+    (r"유상\s?증자", "유상증자"), (r"무상\s?증자", "무상증자"), ("감자", "감자"),
+    ("전환사채|(?<![a-z])CB(?![a-z])", "전환사채"), ("신주인수권", "신주인수권"), ("오버행", "오버행"),
+    ("블록딜", "블록딜"), ("공매도", "공매도"), ("자사주", "자사주"), ("배당", "배당"),
+    ("실적|영업이익|매출|어닝", "실적"), ("수주", "수주"), ("계약", "계약"), ("인수(?!권)", "인수"),
+    ("합병", "합병"), ("매각", "매각"), ("경영권", "경영권"), ("최대주주", "최대주주"),
+    (r"분할(?!\s?(?:매|로))", "분할"), ("상장폐지", "상장폐지"), ("거래정지", "거래정지"), ("횡령", "횡령"),
+    ("배임", "배임"), ("소송", "소송"), ("파업", "파업"), ("리콜", "리콜"), ("규제", "규제"), ("제재", "제재"),
+    ("관세", "관세"), ("환율", "환율"), ("금리", "금리"), ("외국인", "외국인"), ("기관", "기관"), ("수급", "수급"),
+    ("목표가|목표주가", "목표주가"), ("전망", "전망"), ("신약", "신약"), ("임상", "임상"), ("특허", "특허"),
+    ("신제품|출시", "출시"), ("배터리|[이2]차전지", "배터리"), ("반도체", "반도체"), ("HBM", "HBM"),
+    ("전기차", "전기차"), ("로봇", "로봇"), ("인공지능|(?<![a-z])AI(?![a-z])", "AI"), ("방산", "방산"), ("원전", "원전"),
+))
 ECOS_URL = "https://ecos.bok.or.kr/api/StatisticSearch"
 ECOS_TTL = 86_400
 ECOS_SERIES = {
@@ -212,8 +240,59 @@ class ExternalConnectors:
                          "dilution_pct": dilution, "releases": releases, "dart_receipts": receipts}
 
     async def get_news(self, corp_name: str, *, limit: int = 10) -> list[dict]:
+        """The newest articles whose title names the issuer."""
         corp_name = corp_name.strip()
-        if not self.naver_id or not self.naver_secret or not corp_name:
+        titled = [a for a in await self._news_search(corp_name, "date")
+                  if corp_name.casefold() in a["title"].casefold()]
+        return _unique_news(sorted(titled, key=lambda a: a["published_at"], reverse=True))[:limit]
+
+    async def search_news(self, corp_name: str, question: str, *, limit: int = 10,
+                          timeout: float = SEARCH_SECONDS) -> list[dict]:
+        """Articles relevant to the question's topics first, then the newest; whichever search answers in time."""
+        corp_name = corp_name.strip()
+        keywords = search_keywords(corp_name, question)
+        searches = [asyncio.create_task(self.get_news(corp_name, limit=limit))]
+        if keywords:
+            searches.append(asyncio.create_task(self._relevant_news(corp_name, keywords)))
+        try:
+            await asyncio.wait(searches, timeout=min(timeout, SEARCH_SECONDS))
+        finally:
+            for search in searches:
+                search.cancel()
+        latest, relevant = [*(s.result() if s.done() and not s.exception() else [] for s in searches), []][:2]
+        name = _whole_name(corp_name)
+
+        def aside(article):
+            return bool(ROUNDUP.search(article["title"])), not name.search(article["title"])
+
+        if MOVES.intersection(_topics(corp_name, question)):
+            now = self.clock().astimezone(KST)
+            since = previous_close(now)
+
+            def order(article):
+                roundup, unnamed = aside(article)
+                about_move = MOVE_TITLE.search(article["title"])
+                return (roundup, article["published_at"] < since, unnamed, not about_move,
+                        now - article["published_at"])
+
+            return sorted(_unique_news(relevant + latest), key=order)[:limit]
+        half = limit // 2
+        merged = relevant[:half] + latest[:limit - half] + relevant[half:] + latest[limit - half:]
+        return sorted(_unique_news(merged)[:limit], key=aside)
+
+    async def read_body(self, url: str) -> str | None:
+        """An article's text, through a client that shares nothing with the broker's."""
+        async with news_body.client() as http:
+            return await news_body.fetch_body(http, self.redis, url)
+
+    async def _relevant_news(self, corp_name, keywords):
+        since = self.clock().astimezone(KST) - timedelta(days=NEWS_DAYS)
+        name = _whole_name(corp_name)
+        return _unique_news([a for a in await self._news_search(f"{corp_name} {keywords}", "sim")
+                             if a["published_at"] >= since and name.search(f"{a['title']}\n{a['description']}")])
+
+    async def _news_search(self, query, sort):
+        if not self.naver_id or not self.naver_secret or not query:
             return []
         if self.naver_api_hub:
             url = NAVER_HUB_URL
@@ -223,7 +302,7 @@ class ExternalConnectors:
             headers = {"X-Naver-Client-Id": self.naver_id, "X-Naver-Client-Secret": self.naver_secret}
         try:
             payload = await self._get_json(
-                "Naver", url, params={"query": corp_name, "sort": "date", "display": NAVER_DISPLAY},
+                "Naver", url, params={"query": query, "sort": sort, "display": NAVER_DISPLAY},
                 headers=headers,
             )
             items = payload["items"]
@@ -237,8 +316,6 @@ class ExternalConnectors:
         for row in items:
             try:
                 title = _news_text(row["title"])
-                if corp_name.casefold() not in title.casefold():
-                    continue
                 summary = _news_text(row["description"])
                 original = urldefrag(html.unescape(row.get("originallink") or "").strip()).url
                 link = urldefrag(html.unescape(row.get("link") or "").strip()).url
@@ -248,16 +325,7 @@ class ExternalConnectors:
                                      "naver_link": link, "published_at": published.astimezone(KST)})
             except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
                 continue
-        unique, titles, links = [], set(), set()
-        for article in sorted(articles, key=lambda item: item["published_at"], reverse=True):
-            title = article["title"].casefold()
-            urls = {article["link"], article["naver_link"]} - {""}
-            duplicate = title in titles or bool(urls & links)
-            titles.add(title)
-            links.update(urls)
-            if not duplicate:
-                unique.append(article)
-        return unique[:limit]
+        return articles
 
     async def _ecos_history(self, table, item, start, end):
         key = quote(self.ecos_key, safe="")
@@ -331,6 +399,35 @@ class ExternalConnectors:
             self.get_macro_context(as_of=as_of),
         )
         return {"lockup": lockup, "news": news, "macro_context": macro}
+
+
+def _whole_name(corp_name):
+    return re.compile(rf"(?<!\w){re.escape(corp_name)}(?:{PARTICLES})*(?!\w)", re.IGNORECASE)
+
+
+def search_keywords(corp_name: str, question: str) -> str:
+    return " ".join(_topics(corp_name, question)[:MAX_KEYWORDS])
+
+
+def _topics(corp_name, question):
+    """The question's topics in the order asked, from the fixed list only."""
+    # The stock's own name is no topic ("한미반도체").
+    question = question.casefold().replace(corp_name.strip().casefold() or "\0", " ")
+    found = sorted((match.start(), keyword) for pattern, keyword in TOPICS if (match := pattern.search(question)))
+    return [keyword for _, keyword in found]
+
+
+def _unique_news(articles):
+    unique, titles, links = [], set(), set()
+    for article in articles:
+        title = article["title"].casefold()
+        urls = {article["link"], article["naver_link"]} - {""}
+        duplicate = title in titles or bool(urls & links)
+        titles.add(title)
+        links.update(urls)
+        if not duplicate:
+            unique.append(article)
+    return unique
 
 
 def _news_text(value: str) -> str:

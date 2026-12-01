@@ -13,20 +13,22 @@ from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, Send
 
-from backend import llm, price_card, stock_analysis
-from backend.card_validation import AI_UNAVAILABLE_WARNING
+from backend import evidence, llm, stock_analysis
 from backend.broker import Balance
+from backend.citations import AliasBook, mask_receipts
+from backend.evidence import EvidenceBundle, StockEvidence, account_numbers
 from backend.finance_calc import calculate_scorecard, simulate_purchase
+from backend.news_body import BodyReader
 from backend.portfolio_market import MarketData, ScoreInputs
-from backend.report import account_view, answer_report, diagnosis_report, quote_parts
+from backend.report import account_view, diagnosis_report, grounded_report, quote_parts
+from backend.stock_master import match_labels, mentioned_stocks
 from backend.timing import timed
 
 
 logger = logging.getLogger(__name__)
 MAX_TARGETS = 3
-# Chat waits this long for the analyst's card after the local card, then answers with the local card.
-CARD_WAIT_SECONDS = 45
-SLOW_CARD_WARNING = "가격 카드 AI 분석이 늦어 기본 계산 카드로 답합니다."
+# A slow stock_master lookup falls back to the held names instead of delaying the answer.
+MENTION_TIMEOUT = 3
 
 
 class Query(TypedDict):
@@ -51,6 +53,10 @@ class PortfolioState(Query, total=False):
     balance: Balance
     as_of: date
     score_inputs: dict[str, ScoreInputs]
+    mentioned_codes: list[str]
+    collect_deadline: float  # event-loop time by which the market phase and the workers end together
+    stock_evidence: Annotated[list[StockEvidence], operator.add]  # Fan-out buffer, one entry per worker.
+    evidence: EvidenceBundle
 
 
 async def router_node(state):
@@ -59,9 +65,13 @@ async def router_node(state):
     diagnosis = re.search(
         r"분석|위험|리스크|진단|공시|환율|금리|수급|뉴스|전망|영향|이유|왜|악재|어때|유리|불리|"
         r"보호예수|오버행|실적|추천|전환사채|신주인수권|증자|희석|채권|모멘텀|스코어|금융|cb|bw", query)
+    # Questions that ask for a judgment are never a plain lookup, whatever figure they mention.
+    judgment = re.search(
+        r"언제|[할팔살갈오를릴질될]까|오르|올라|올랐|내리|내려|내릴|떨어|팔아|팔지|매도|사야|살지|"
+        r"보유할|보유해|홀드|줄여|줄일|늘려|늘릴|회복|본전|손절|익절|급등|급락", query)
     if re.search(r"물타|추매|추가매수|시뮬|리밸런|매수하면|사면|simulation", query):
         intent = "simulation"
-    elif lookup and not diagnosis:
+    elif lookup and not (diagnosis or judgment):
         intent = "fast_lookup"
     else:
         intent = "deep_diagnosis"
@@ -70,25 +80,36 @@ async def router_node(state):
 
 
 def target_codes(state) -> list[str]:
-    """The selected stock, then the holdings the question names in order, at most three.
+    """The stocks the question names; else the selected one; else the heaviest STOCK holdings, at most three.
 
-    A question that names no holding is about the portfolio: the selected stock is followed by the
-    heaviest STOCK holdings. Score inputs are not required: a selected stock the account does not
-    hold has none, and price_card decides held or not on its own.
+    A question about the whole account uses the heaviest holdings even when a stock is selected.
+    Score inputs are not required: a stock the account does not hold has none, and price_card
+    decides held or not on its own.
     """
-    query, holdings = state["user_query"], state["holdings"]
-    codes = [selected] if (selected := state.get("selected_stock_code")) else []
-    mentions = []
-    for holding in holdings:
-        found = [query.find(label) for label in (holding["stock_code"], holding["name"]) if label and label in query]
-        if found:
-            mentions.append((min(found), holding["stock_code"]))
-    if mentions:
-        codes += [code for _, code in sorted(mentions)]
+    query = re.sub(r"\s+", "", state["user_query"])
+    selected = state.get("selected_stock_code")
+    if mentioned := state.get("mentioned_codes", []):
+        codes = mentioned
+    elif selected and not re.search(r"내계좌|포트폴리오|보유종목", query):
+        codes = [selected]
     else:
-        stocks = [h for h in holdings if h["asset_type"] == "STOCK"]
-        codes += [h["stock_code"] for h in sorted(stocks, key=lambda h: (-h["weight"], h["stock_code"]))]
+        stocks = [h for h in state["holdings"] if h["asset_type"] == "STOCK"]
+        codes = [h["stock_code"] for h in sorted(stocks, key=lambda h: (-h["weight"], h["stock_code"]))]
     return list(dict.fromkeys(codes))[:MAX_TARGETS]
+
+
+async def find_mentions(query, holdings, deadline=None) -> list[str]:
+    """Codes the question names, from stock_master and the account's own labels."""
+    try:
+        limit = MENTION_TIMEOUT if deadline is None else min(MENTION_TIMEOUT, evidence.remaining(deadline) / 2)
+        async with asyncio.timeout(limit):
+            stocks = await mentioned_stocks(query)
+    except Exception as exc:  # The account's own labels still find held stocks.
+        logger.warning("Mentioned stock lookup failed (%s)", type(exc).__name__)
+        stocks = []
+    labels = [(label, h["stock_code"]) for h in holdings for label in (h["stock_code"], h["name"])]
+    labels += [(label, s.stock_code) for s in stocks for label in (s.stock_code, s.corp_name)]
+    return match_labels(query, labels)
 
 
 def route_to_stock_workers(state: PortfolioState) -> str | list[Send]:
@@ -96,27 +117,29 @@ def route_to_stock_workers(state: PortfolioState) -> str | list[Send]:
     if not codes:
         return "synthesizer_node"
     names = {h["stock_code"]: h["name"] for h in state["holdings"]}
-    return [Send("stock_worker", {"stock_code": code, "name": names.get(code)}) for code in codes]
+    bodies = BodyReader(len(codes))  # one question's article reads, shared by its workers
+    return [Send("stock_worker", {"stock_code": code, "name": names.get(code), "state": state, "bodies": bodies})
+            for code in codes]
 
 
-def account_numbers(broker) -> list[str]:
-    """Configured account identifiers (KIS CANO for both domains, Toss account seq) to mask in questions."""
-    settings = getattr(broker, "settings", None)
-    candidates = [getattr(getattr(settings, domain, None), "account_no", None) for domain in ("live", "virtual")]
-    candidates.append(getattr(getattr(getattr(broker, "account", None), "settings", None), "account_seq", None))
-    return [value.strip() for value in candidates if isinstance(value, str) and value.strip()]
+def worker_row(part: StockEvidence) -> dict:
+    """A worker row: the card, plus the filings the local report links. A finished card keeps its own numbering."""
+    band = part.card and part.card["band"]
+    warnings = [] if band else [f"{part.name} 가격 카드를 만들 수 없어 카드 없이 답변합니다."]
+    if band and band["disclosures"]:
+        docs = [(doc["alias"], doc["title"], doc["receipt"]) for doc in band["disclosures"]]
+    else:
+        book = AliasBook()
+        docs = [(book.alias(row["rcept_no"]), mask_receipts(row["report_nm"]), row["rcept_no"]) for row in part.chunks]
+    row = {"stock_code": part.code, "card": band, "doc_map": {alias: receipt for alias, _, receipt in docs},
+           "disclosures": [{"source": alias, "title": title, "text": ""}
+                           for alias, title in {alias: title for alias, title, _ in docs}.items()],
+           "news": [{key: article.get(key) for key in ("alias", "title", "link")}
+                    for article in (band["news"] if band else [])]}
+    return row | {"warnings": warnings} if warnings else row
 
 
-def card_row(stock_code, band):
-    """A worker row: the card, plus the doc_map/disclosures shape the local report links filings from."""
-    docs = band["disclosures"]
-    return {"stock_code": stock_code, "card": band,
-            "doc_map": {doc["alias"]: doc["receipt"] for doc in docs},
-            "disclosures": [{"source": doc["alias"], "title": doc["title"], "text": ""} for doc in docs],
-            "news": band["news"]}
-
-
-async def simulation(query, balance, market):
+async def simulation(query, balance, market, deadline):
     labels = {label: h.stock_code for h in balance.holdings for label in (h.stock_code, h.name) if label}
     pattern = "|".join(map(re.escape, sorted(labels, key=len, reverse=True)))
     codes = {labels[m[0]] for m in re.finditer(pattern, query)} if pattern else set()
@@ -132,7 +155,12 @@ async def simulation(query, balance, market):
         kwargs = {"ratio": amount / 100}
     else:
         kwargs = {"amount": amount * {"원": 1, "만원": 10000, "억원": 100000000}[unit]}
-    cash = await market.orderable_cash(holding)
+    try:
+        # A third of what is left: the workers still need the rest.
+        async with asyncio.timeout(evidence.remaining(deadline) / 3):
+            cash = await market.orderable_cash(holding)
+    except TimeoutError:
+        return {"message": evidence.CASH_UNAVAILABLE}
     try:
         result = simulate_purchase(holding, balance, cash, **kwargs)
     except ValueError:
@@ -145,15 +173,20 @@ def build_graph(market: MarketData):
         return account_view(await market.broker.get_balance())
 
     async def market_data_node(state):
+        # collect() stops its optional sources early; only a balance that never arrives reaches this limit.
+        deadline = evidence.loop_time() + evidence.COLLECT_SECONDS
         with timed("chat.market_data"):
-            balance, on, macro, inputs, warnings = await market.collect()
+            async with asyncio.timeout_at(deadline):
+                balance, on, macro, inputs, warnings = await market.collect()
         view = account_view(balance)
         # Public rows carry the mapping the score inputs were collected with. A holding without
         # inputs keeps the broker's mapping; fan-out skips it because it has no score_inputs.
         for row in view["holdings"]:
             if entry := inputs.get(row["stock_code"]):
                 row.update(asset_type=entry.stock.asset_type, corp_code=entry.stock.corp_code)
-        return {**view, "balance": balance, "as_of": on, "macro_context": macro, "score_inputs": inputs,
+        mentioned = await find_mentions(state["user_query"], view["holdings"], deadline)
+        return {**view, "collect_deadline": deadline, "mentioned_codes": mentioned, "balance": balance, "as_of": on,
+                "macro_context": macro, "score_inputs": inputs,
                 "guardrail_warnings": state["guardrail_warnings"] + warnings}
 
     async def quant_scorecard_node(state):
@@ -169,44 +202,19 @@ def build_graph(market: MarketData):
                 bars=inputs.bars, releases=inputs.releases, overhang_events=inputs.events)
         result = None
         if state["intent_type"] == "simulation":
-            result = await simulation(state["user_query"], state["balance"], market)
+            result = await simulation(state["user_query"], state["balance"], market, state["collect_deadline"])
         return {"quant_scorecards": cards, "simulation_result": result}
 
     def fan_out_node(state) -> Command[Literal["stock_worker", "synthesizer_node"]]:
         return Command(goto=route_to_stock_workers(state))
 
     async def stock_worker(job):
-        code, label = job["stock_code"], job["name"] or job["stock_code"]
-        # The first update is a cached card or the local card; the analyst's card follows it.
-        updates = price_card.card_updates(market, code)
-        try:
-            try:
-                band = (await anext(updates))["band"]
-            except Exception as exc:  # CancelledError is not an Exception and still propagates.
-                # Provider errors can carry credential-bearing URLs; log the type only.
-                logger.warning("Price card for chat unavailable (%s)", type(exc).__name__)
-                row = {"stock_code": code, "card": None, "doc_map": {}, "disclosures": [], "news": [],
-                       "warnings": [f"{label} 가격 카드를 만들 수 없어 카드 없이 답변합니다."]}
-                return {"stock_analysis_results": [row]}
-            warning = None
-            try:
-                # Bound the wait for the analyst; the build keeps running and caches its card for the next request.
-                with timed("chat.card_wait", code=code):
-                    async with asyncio.timeout(CARD_WAIT_SECONDS):
-                        async for update in updates:
-                            band = update["band"]
-            except TimeoutError:
-                logger.warning("Price card analysis for chat timed out; answering with the local card")
-                warning = f"{label} {SLOW_CARD_WARNING}"
-            except Exception as exc:
-                logger.warning("Price card analysis for chat failed (%s)", type(exc).__name__)
-                warning = f"{label} 가격 카드: {AI_UNAVAILABLE_WARNING}"
-            row = card_row(code, band)
-            if warning:
-                row["warnings"] = [warning]
-            return {"stock_analysis_results": [row]}
-        finally:
-            await updates.aclose()
+        state = job["state"]
+        with timed("chat.worker", code=job["stock_code"]):
+            # Only the card's first update is read: chat never waits for, or starts, the analyst.
+            part = await evidence.collect_stock(
+                market, state, job["stock_code"], state["user_query"], state["collect_deadline"], job["bodies"])
+        return {"stock_analysis_results": [worker_row(part)], "stock_evidence": [part]}
 
     async def guardrail_node(state):
         # Cards were validated when built; record them once and surface their warnings.
@@ -221,25 +229,30 @@ def build_graph(market: MarketData):
     async def synthesizer_node(state):
         write = get_stream_writer()
         warnings = list(state["guardrail_warnings"])
+        collected = {}
         if state["intent_type"] == "fast_lookup":
             parts = list(quote_parts(state))
         else:
+            collected = {"evidence": evidence.bundle(market, state, state.get("stock_evidence", []))}
             report = None
             if state["holdings"] or state["verified_stock_results"]:
                 try:
                     with timed("chat.answer"):
-                        core, sources, notes = await stock_analysis.answer(state, account_numbers(market.broker))
-                    warnings.extend(notes)
-                    report = answer_report(state, core, sources)
+                        checked = await stock_analysis.grounded_answer(
+                            state | collected, account_numbers(market.broker))
+                    warnings.extend(checked.warnings)
+                    if not checked.answer.conclusion:
+                        raise llm.LLMUnavailable("No conclusion passed the checks", reason="응답 검증 실패")
+                    report = grounded_report(state | collected, checked)
                 except llm.LLMUnavailable as exc:
                     warnings.append(f"답변 모델을 사용할 수 없어 로컬 정량 리포트를 제공합니다. [{exc.reason}]")
                 except Exception as exc:  # any other answer failure still ends with the local report
                     logger.warning("Answer failed, using local report (%s)", type(exc).__name__)
                     warnings.append("답변 모델을 사용할 수 없어 로컬 정량 리포트를 제공합니다. [응답 처리 오류]")
-            parts = [report or diagnosis_report(state)]
+            parts = [report or diagnosis_report(state | collected)]
         for part in parts:
             write({"text": part})
-        return {"final_report": "".join(parts), "guardrail_warnings": warnings}
+        return {"final_report": "".join(parts), "guardrail_warnings": warnings, **collected}
 
     # Only the query and the selected code cross the request boundary. No checkpointer retains reducer channels.
     graph = StateGraph(PortfolioState, input_schema=Query)

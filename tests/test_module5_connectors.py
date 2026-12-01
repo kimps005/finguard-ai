@@ -205,6 +205,202 @@ def test_naver_news_fetches_a_full_page_before_the_title_filter(monkeypatch):
     asyncio.run(run())
 
 
+NEWS_NOW = datetime(2026, 11, 20, 18, tzinfo=KST)
+
+
+def naver_row(title, n, *, summary="", pub="Fri, 20 Nov 2026 01:00:00 +0000"):
+    return {"title": title, "link": f"https://news.test/{n}", "description": summary, "pubDate": pub}
+
+
+def search_news(respond, question, name="삼성전자", now=NEWS_NOW, **kwargs):
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
+            api = connectors.ExternalConnectors(http, MemoryRedis(), naver_id="id", naver_secret="secret",
+                                                clock=lambda: now, sleep=AsyncMock())
+            return await api.search_news(name, question, **kwargs)
+
+    return asyncio.run(run())
+
+
+def test_search_news_merges_the_latest_and_the_question_search():
+    queries = []
+
+    def respond(request):
+        sort = request.url.params["sort"]
+        queries.append((request.url.params["query"], sort))
+        rows = ([naver_row("삼성전자 급등", 1), naver_row("삼성전자 관련", 2)] if sort == "sim" else
+                [naver_row("삼성전자 관련", 2), naver_row("삼성전자 최신", 3)])
+        return httpx.Response(200, json={"items": rows})
+
+    news = search_news(respond, "지금 삼성전자가 급등하는 이유가 뭐고 언제 팔아야 해?")
+    assert sorted(queries) == [("삼성전자", "date"), ("삼성전자 급등", "sim")]
+    assert [a["title"] for a in news] == ["삼성전자 급등", "삼성전자 관련", "삼성전자 최신"]
+    assert set(news[0]) == {"title", "description", "link", "naver_link", "published_at"}
+
+
+def test_search_news_keeps_ten_and_room_for_the_latest():
+    def respond(request):
+        sort = request.url.params["sort"]
+        return httpx.Response(200, json={"items": [naver_row(f"삼성전자 {sort} {n}", f"{sort}{n}") for n in range(20)]})
+
+    titles = [a["title"] for a in search_news(respond, "수주 전망은?")]
+    assert titles == [f"삼성전자 sim {n}" for n in range(5)] + [f"삼성전자 date {n}" for n in range(5)]
+
+
+def test_search_news_fills_up_with_relevant_articles_when_few_are_new():
+    def respond(request):
+        sort = request.url.params["sort"]
+        count = 20 if sort == "sim" else 1
+        return httpx.Response(200, json={"items": [naver_row(f"삼성전자 {sort} {n}", f"{sort}{n}") for n in range(count)]})
+
+    assert len(search_news(respond, "급등 이유?")) == 10
+
+
+@pytest.mark.parametrize("question", [
+    "", "어떻게 생각해?", "나 홍길동인데 hong@example.com 평단 71,300원 120주 12345678-01 언제 팔아?", "분할매수 할까?"])
+def test_search_news_without_a_topic_searches_the_name_only(question):
+    queries = []
+
+    def respond(request):
+        queries.append(dict(request.url.params))
+        return httpx.Response(200, json={"items": [naver_row("삼성전자 최신", 1)]})
+
+    assert len(search_news(respond, question)) == 1
+    assert queries == [{"query": "삼성전자", "sort": "date", "display": "100"}]
+
+
+@pytest.mark.parametrize("question,keywords", [
+    ("홍길동인데 12345678-01 계좌 삼성전자 71,300원 120주 본전이야 왜 올랐어?", "상승"),
+    ("2차전지 배터리 수주랑 유상증자, 실적 알려줘", "배터리 수주"),
+    ("왜 폭락해? 유상증자 때문이야?", "급락 유상증자"),
+    ("삼성전자 떨어지는 이유", "하락"),
+])
+def test_only_listed_topic_words_leave_with_the_search(question, keywords):
+    assert connectors.search_keywords("삼성전자", question) == keywords
+
+
+def test_the_stocks_own_name_gives_no_keyword():
+    assert connectors.search_keywords("한미반도체", "한미반도체 왜 이래?") == ""
+
+
+@pytest.mark.parametrize("failing", ["date", "sim"])
+@pytest.mark.parametrize("how", ["error", "hang"])
+def test_one_failed_search_leaves_the_other(failing, how):
+    async def respond(request):
+        if request.url.params["sort"] == failing:
+            if how == "hang":
+                await asyncio.sleep(30)
+            return httpx.Response(401)
+        return httpx.Response(200, json={"items": [naver_row("삼성전자 기사", 1)]})
+
+    assert [a["title"] for a in search_news(respond, "급등?", timeout=0.2)] == ["삼성전자 기사"]
+
+
+def test_relevance_accepts_a_whole_name_in_the_summary_only():
+    rows = [naver_row("반도체 강세", 1, summary="이날 <b>삼성전자</b>는 올랐다"),
+            naver_row("우선주 강세", 2, summary="삼성전자우가 올랐다"),
+            naver_row("삼성전자우 급등", 3), naver_row("시장", 4, summary="코스피가 올랐다"),
+            naver_row("업종", 5, summary="삼성전자에도 호재"), naver_row("묶음", 6, summary="(삼성전자, 하이닉스)")]
+
+    def respond(request):
+        return httpx.Response(200, json={"items": rows if request.url.params["sort"] == "sim" else []})
+
+    assert [a["title"] for a in search_news(respond, "급등?")] == ["반도체 강세", "업종", "묶음"]
+
+
+def test_relevance_drops_old_articles():
+    rows = [naver_row("삼성전자 옛 급등", 1, pub="Mon, 19 Oct 2026 01:00:00 +0000"), naver_row("삼성전자 급등", 2)]
+
+    def respond(request):
+        return httpx.Response(200, json={"items": rows if request.url.params["sort"] == "sim" else []})
+
+    assert [a["title"] for a in search_news(respond, "급등?")] == ["삼성전자 급등"]
+
+
+def test_read_body_uses_its_own_client(monkeypatch):
+    fetch = AsyncMock(return_value="본문")
+    monkeypatch.setattr(connectors.news_body, "fetch_body", fetch)
+
+    async def run():
+        broker, redis = object(), MemoryRedis()
+        assert await connectors.ExternalConnectors(broker, redis).read_body("https://news.test/1") == "본문"
+        http, used, url = fetch.await_args.args
+        assert http is not broker and http.is_closed and used is redis and url == "https://news.test/1"
+
+    asyncio.run(run())
+
+
+# What the reference question returned on 2026-12-01, in that order: (published, title, summary).
+HANON_NEWS = [
+    ("01 Dec 2026 11:40", "[특징주] 외국인·기관, 한온시스템 동반 순매수…삼성중공업·두산에너...", "한온시스템을 순매수 1위에 올린"),
+    ("05 Nov 2026 09:30", "[특징주] 현대차·기아 5~6% 급등⋯美 민주당 승리에 관세 완화 기대↑", "한온시스템(2.43%), 현대모비스"),
+    ("05 Nov 2026 11:21", "민주당 '블루웨이브'에 자동차주 급등...현대차, 美 전기차 반전 오나", "비롯해 한온시스템, 현대위아"),
+    ("06 Nov 2026 06:00", "‘장중 8% 급등’ 현대차 “무슨 일 있나요?”…30% 폭락하더니 급반등...", "현대위아, 한온시스템, HL만도"),
+    ("24 Nov 2026 19:40", "[주식마감] 젠슨황 복귀에 '로봇주' 현대오토에버 상한가... 대성하이텍...", "삼성전자, 한온시스템, SK하이닉스"),
+    ("17 Nov 2026 19:40", "[주식마감] 'AI 시험 부정행위 논란'에 지슨 이틀 연속 상한가… 인디에...", "한화솔루션, 한온시스템, 후성"),
+    ("01 Dec 2026 16:06", "【리스크 모니터링】한온시스템 美 법인 장애 차별 소송, 한서실업 멕시...", "한온시스템 美 앨라배마 법인"),
+    ("01 Dec 2026 14:12", "LS ELECTRIC·한온시스템 '폭풍쇼'…전기차 전력·열관리 시장 커진다", "한온시스템이 전일 대비 9.59% 오른"),
+    ("01 Dec 2026 13:58", "한온시스템 3475원…거래량 1224만주 넘어", "한온시스템이 1일 3500원 선을"),
+    ("01 Dec 2026 10:42", "[특징주] 한온시스템, 3분기 수익성 개선·수급 유입 속 3500원대 돌파", "한온시스템이 장중 강한 매수세"),
+]
+HANON_NOW = datetime(2026, 12, 1, 18, tzinfo=KST)
+
+
+def hanon(question, rows=HANON_NEWS, now=HANON_NOW):
+    def respond(request):
+        items = [naver_row(title, n, summary=summary, pub=f"{at}:00 +0900")
+                 for n, (at, title, summary) in enumerate(rows)]
+        return httpx.Response(200, json={"items": items})
+
+    return [(a["published_at"].strftime("%m-%d %H:%M"), a["title"])
+            for a in search_news(respond, question, name="한온시스템", now=now)]
+
+
+def test_a_question_about_todays_move_reads_todays_named_articles_first():
+    news = hanon("지금 한온시스템이 급등하는 이유가 뭐고 내가 지금 본전인데 언제 팔아야 해?")
+    assert [at for at, _ in news] == [
+        "12-01 13:58", "12-01 11:40", "12-01 10:42", "12-01 16:06", "12-01 14:12",
+        "11-06 06:00", "11-05 11:21", "11-05 09:30", "11-24 19:40", "11-17 19:40"]
+
+
+@pytest.mark.parametrize("word", ["급락", "왜 올랐어", "떨어져"])
+def test_every_move_word_orders_by_the_last_close(word):
+    assert hanon(f"한온시스템 {word}?")[2][0] == "12-01 10:42"
+
+
+def test_the_boundary_is_the_close_before_the_latest_started_session():
+    rows = [("30 Nov 2026 15:29", "한온시스템 종료 전", ""), ("30 Nov 2026 15:30", "공급망 소식", "한온시스템이 올랐다"),
+            ("30 Nov 2026 15:31", "한온시스템 종료 후", "")]
+    assert [t for _, t in hanon("급등 이유?", rows)] == ["한온시스템 종료 후", "공급망 소식", "한온시스템 종료 전"]
+    # Before the open the last session is still the one being asked about.
+    early = hanon("급등 이유?", rows, HANON_NOW.replace(hour=8))
+    assert [t for _, t in early] == ["한온시스템 종료 후", "한온시스템 종료 전", "공급망 소식"]
+
+
+def test_a_roundup_never_comes_first_even_when_it_is_new_and_names_the_stock():
+    rows = [("01 Dec 2026 19:40", "[주식마감] 한온시스템 상한가... 인디에프", "한온시스템"),
+            ("01 Dec 2026 15:40", "[마감시황] 코스피 상승", "한온시스템이 올랐다"),
+            ("20 Nov 2026 10:00", "한온시스템 공장 증설", "")]
+    for question in ("급등 이유?", "수주 전망은?"):
+        assert hanon(question, rows, HANON_NOW.replace(hour=20))[0][1] == "한온시스템 공장 증설"
+
+
+def test_the_whole_name_in_the_title_counts_not_a_longer_name():
+    rows = [("01 Dec 2026 12:00", "한온시스템우 강세", "한온시스템우가 올랐다"), ("01 Dec 2026 10:00", "한온시스템 강세", "")]
+    assert [t for _, t in hanon("급등 이유?", rows)] == ["한온시스템 강세", "한온시스템우 강세"]
+
+
+def test_other_questions_also_read_articles_about_the_stock_before_mentions():
+    titles = [t for _, t in hanon("한온시스템 수주 전망은?")]
+    named = ["한온시스템" in title for title in titles]
+    assert named == sorted(named, reverse=True) and titles[0].startswith("[특징주] 외국인·기관")
+
+
+def test_old_mentions_make_room_for_the_newest_named_articles():
+    rows = HANON_NEWS + [(f"30 Nov 2026 1{n}:00", f"한온시스템 소식 {n}", "") for n in range(5)]
+    assert [at for at, _ in hanon("급등 이유?", rows)][5:] == [f"11-30 1{n}:00" for n in range(4, -1, -1)]
+
+
 def ecos_response():
     return httpx.Response(200, json={"StatisticSearch": {"row": [
         {"TIME": "20261120", "DATA_VALUE": "3.125"},
