@@ -1,6 +1,6 @@
 """DOC-N aliases for DART receipts, receipt masking and the number guards for LLM text."""
 
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 import re
 from typing import NamedTuple
 
@@ -154,6 +154,7 @@ class Number(NamedTuple):
     value: Decimal  # absolute
     unit: str  # "" when none is written; percent points read as "%"
     sign: str  # "+", "-" or ""
+    step: Decimal = Decimal(1)  # the place of the last written digit: 0.1 in "4.5배", 10000 in "1,224만 주"
 
 
 def _scale(mult) -> Decimal:
@@ -193,21 +194,44 @@ def numbers(text: str) -> list[Number]:
         if not unit and not first[3] and re.fullmatch(r"0[0-9]{5}", raw):
             unit = CODE
         sign = {"+": "+", "-": "-", "−": "-", "△": "-"}.get(first[1] or "", "")
-        later.append((first, last, Number(value, unit, sign)))
+        step = Decimal(1).scaleb(-len(last[2].partition(".")[2])) * scale
+        later.append((first, last, Number(value, unit, sign, step)))
     for (_, last, number), following in zip(later, [*later[1:], None]):
         # "3~5만원", "1~2주": the first end of a range takes the second one's scale and unit.
         if following and not number.unit and _RANGE.fullmatch(text, last.end(), following[0].start()):
             scale = _scale(following[0][3]) if not last[3] else 1
-            number = Number(number.value * scale, following[2].unit, number.sign)
+            number = Number(number.value * scale, following[2].unit, number.sign, number.step * scale)
         found.append(number)
     return found
 
 
+def _rounds_to(number: Number, other: Number) -> bool:
+    """True when `number` is `other` rounded or cut at the last digit written.
+
+    Won amounts round to the whole won only: "3천원대" is not 3,500원. Dates and bare numbers stay exact.
+    """
+    if number.step <= other.step or not number.value or number.unit in ("", PERIOD, CODE):
+        return False
+    if number.unit != other.unit and not (number.unit == "%" and not other.unit):
+        return False
+    modes = (ROUND_HALF_UP,) if number.unit == "원" else (ROUND_HALF_UP, ROUND_DOWN)
+    if number.unit == "원" and number.step != 1:
+        return False
+    places = other.value / number.step
+    if places < 1:
+        return False
+    # A cut may not lose much of the value: 1.69% is not "1%".
+    return any(places.to_integral_value(mode) * number.step == number.value for mode in modes) and (
+        places.to_integral_value(ROUND_HALF_UP) * number.step == number.value
+        or other.value - number.value <= other.value / 8)
+
+
 def listed(number: Number, pool) -> bool:
-    """True when `pool` has the same value with a compatible unit and no opposite sign.
+    """True when `pool` has the value, as it is or as the claim's digits round it, and no opposite sign.
 
     A number written without a unit (a table cell, an account figure) stands for any unit.
     """
-    return any(number.value == other.value and (not number.sign or not other.sign or number.sign == other.sign)
-               and (number.unit == other.unit or not other.unit or not number.unit and other.unit != PERIOD)
-               for other in pool)
+    return any((not number.sign or not other.sign or number.sign == other.sign) and (
+                   number.value == other.value
+                   and (number.unit == other.unit or not other.unit or not number.unit and other.unit != PERIOD)
+                   or _rounds_to(number, other)) for other in pool)

@@ -125,11 +125,16 @@ def price_items(stock, candles, now):
     text = f"{name} {at:%Y-%m-%d %H:%M} 기준 당일 {_ohlc(bar, '현재가')}"
     if now.time() < CONFIRMATION_TIME:
         text += " (장중 미확정 누적값)"
+    # The differences a reader wants are computed here, so the model never has to.
+    gaps = [("고가", bar.high), ("저가", bar.low), ("시가", bar.open)]
     prior = next((c for c in bars if c.time == krx_calendar().previous_session(today).date()), None)
     if prior is not None:
-        change, multiple = pct(bar.close, prior.close), volume_multiple(bar.volume, prior.volume)
-        if change is not None:
-            text += f". 전일 종가 {won(prior.close)} 대비 {change:+f}%"
+        gaps.append((f"전일 종가 {won(prior.close)}", prior.close))
+    gaps = [(label, bar.close - base, pct(bar.close, base)) for label, base in gaps]
+    if gaps := [f"{label} 대비 {gap:+,.0f}원({change:+f}%)" for label, gap, change in gaps if change is not None]:
+        text += ". " + ", ".join(gaps)
+    if prior is not None:
+        multiple = volume_multiple(bar.volume, prior.volume)
         if multiple is not None:
             text += f". 거래량은 전일 {prior.volume:,.0f}주의 {multiple:f}배"
     return [Evidence("", "price", code, f"{name} 당일 시세", text, "국내 시세", None, at, now)], True

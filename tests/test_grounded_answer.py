@@ -16,8 +16,8 @@ from backend.citations import numbers
 from backend.evidence import Evidence, EvidenceBundle
 from backend.report import grounded_report
 from backend.stock_analysis import (
-    ANSWER_HEADING, ANSWER_PROMPT, EVIDENCE_HEADING, CheckedAnswer, Claim, GroundedAnswer, check_answer, gives_order,
-    grounded_answer,
+    ANSWER_HEADING, ANSWER_PROMPT, EVIDENCE_HEADING, PARTIAL_CONCLUSION, CheckedAnswer, Claim, GroundedAnswer,
+    check_answer, gives_order, grounded_answer,
 )
 
 NOW = datetime(2026, 12, 1, 13, 30, tzinfo=KST)
@@ -107,7 +107,7 @@ def test_schema_sent_to_the_model_has_no_internal_field():
 def test_wrong_number_drops_only_its_claim():
     checked = check(fact("현재가는 3,555원입니다.", ["P-1"]), fact("현재가는 3,900원입니다.", ["P-1"]))
     assert [c.text for c in checked.answer.conclusion] == ["현재가는 3,555원입니다."]
-    assert checked.warnings == ["인용한 근거에 없는 수치가 있는 주장 1개를 제외했습니다."]
+    assert checked.warnings == [PARTIAL_CONCLUSION, "인용한 근거에 없는 수치가 있는 주장 1개를 제외했습니다."]
 
 
 @pytest.mark.parametrize("claim", [
@@ -227,6 +227,92 @@ def test_bare_number_near_a_current_price_must_be_listed():
     assert [c.text for c in check_answer(raw, bundle(quote), set(), [D(8)]).answer.conclusion] == ["8 부근이 지지입니다."]
 
 
+# --- rounding and single sentences (measured on a real answer, 2026-12-01) ------------------------
+
+QUOTE = ev("P-1", "price", "한온시스템 2026-12-01 15:30 기준 당일 시가 3,185원, 고가 3,560원, 저가 3,175원, 현재가 3,500원, "
+           "거래량 12,246,410주. 고가 대비 -60원(-1.69%), 저가 대비 +325원(+10.24%), 시가 대비 +315원(+9.89%), "
+           "전일 종가 3,180원 대비 +320원(+10.06%). 거래량은 전일 2,711,597주의 4.52배", title="한온시스템 당일 시세")
+NET_BUY = ev("NEWS-2", text="외국인과 기관이 한온시스템을 순매수 1위로 올렸다. 원/달러 환율은 1,333.7원, 다른 회사 주가는 4만2,150원이다.")
+
+
+@pytest.mark.parametrize("text", [
+    "하루 10% 올랐습니다.", "10.1% 올랐습니다.", "10.0% 올랐습니다.", "+10% 올랐습니다.", "1,224만 주입니다.", "1,225만 주입니다.",
+    "1.2천만 주입니다.", "4.5배입니다.", "5배에 가깝습니다.", "12,246,410주입니다.", "고가보다 60원 밀린 3,500원입니다."])
+def test_a_value_rounded_or_cut_at_the_written_digit_passes(text):
+    assert kept(fact(text, ["P-1"]), items=(QUOTE,)) == [text]
+
+
+@pytest.mark.parametrize("text", [
+    "11% 올랐습니다.", "10.4% 올랐습니다.", "9.6% 올랐습니다.", "2,000만 주입니다.", "1% 밀렸습니다.", "0.1억 주 이상인 1억 주입니다.", "-10% 내렸습니다.", "1,300만 주입니다.", "1,226만 주입니다.",
+    "1,200만 주입니다.", "3,600원입니다.", "3천원대입니다.", "3,501원입니다.", "6배입니다.", "4.6배입니다.", "10배입니다.",
+    "1,224만 원입니다.", "0% 올랐습니다.", "12월 2일입니다.", "4.2만 원입니다."])
+def test_a_value_outside_the_written_digit_still_fails(text):
+    assert kept(fact(text, ["P-1"]), items=(QUOTE, NET_BUY)) == []
+
+
+def test_won_rounds_only_to_the_whole_won():
+    assert kept(fact("환율은 1,334원입니다.", ["NEWS-2"]), items=(NET_BUY,)) == ["환율은 1,334원입니다."]
+    for text in ("환율은 1,333원입니다.", "환율은 1,330원입니다.", "환율은 1.3천원입니다.", "주가는 4만2천원입니다."):
+        assert kept(fact(text, ["NEWS-2"]), items=(NET_BUY,)) == []
+
+
+def test_account_percent_may_be_rounded():
+    raw = GroundedAnswer(conclusion=[judgement("16.7% 손실입니다."), judgement("+16.7% 이익입니다.")])
+    checked = check_answer(raw, bundle(PRICE), {D("-16.66667")})
+    assert [c.text for c in checked.answer.conclusion] == ["16.7% 손실입니다."]
+
+
+def test_the_measured_answer_keeps_every_part():
+    texts = [
+        ("judgement", ["P-1", "NEWS-3"], "본전(3,500원)인 상황에서 매도 시점은 '단일 신규 촉매가 확인되지 않은 하루 10% 급등'이라는 점, "
+         "그리고 당일 고가 3,560원에서 60원 밀린 3,500원에 마감했다는 점을 고려하면, 추가 상승이 확인되기 전까지 분할 매도나 손절 기준을 "
+         "미리 정해두는 것이 합리적이다."),
+        ("fact", ["NEWS-2", "P-1"], "외국인과 기관이 모두 한온시스템을 순매수 1위로 올렸고, 당일 거래량은 전일 대비 4.52배인 1,224만 주였다."),
+        ("judgement", ["P-1", "NEWS-3"], "신규 촉매 없이 테마와 수급만으로 하루 10% 오른 경우, 다음 날 되돌림이 나타날 가능성이 있다. "
+         "당일 고가 대비 60원 하락 마감한 점도 단기 과열 신호로 읽힐 수 있다.")]
+    claims = [Claim(kind=kind, text=text, basis=basis) for kind, basis, text in texts]
+    checked = check(*claims, items=(QUOTE, NET_BUY, ev("NEWS-3")))
+    assert [c.text for c in checked.answer.conclusion] == [text for _, _, text in texts] and checked.warnings == []
+
+
+def test_only_the_sentence_with_a_wrong_number_is_dropped():
+    checked = check(judgement("거래량이 늘었다. 목표가는 3,900원이다. 내일은 되돌림이 나올 수 있다."))
+    assert [c.text for c in checked.answer.conclusion] == ["거래량이 늘었다. 내일은 되돌림이 나올 수 있다."]
+    assert checked.warnings == [PARTIAL_CONCLUSION, "인용한 근거에 없는 수치가 있는 문장 1개를 제외했습니다."]
+
+
+@pytest.mark.parametrize("text", [
+    "목표가는 3,900원이다. 또한 거래량이 늘었다.", "목표가는 3,900원이다. 이 경우 매도를 검토할 수 있다.",
+    "거래량이 늘었다. 목표가는 3,900원이다. 따라서 더 오를 수 있다.", "목표가는 3,900원이다. 이는 과열 신호다.",
+    "더 오를 수 있다. 다만 3,900원에서는 막힐 수 있다.", "더 오를 수 있다. 하지만 목표가는 3,900원이다.",
+    "목표가는 3,900원이다. 저항은 4,100원이다."])
+def test_a_leftover_that_changes_meaning_drops_the_whole_claim(text):
+    checked = check(judgement(text), fact())
+    assert [c.kind for c in checked.answer.conclusion] == ["fact"]
+    assert "인용한 근거에 없는 수치가 있는 주장 1개를 제외했습니다." in checked.warnings
+
+
+def test_other_rules_still_drop_the_whole_claim():
+    for text in ("거래량이 늘었다. 지금 매도하세요.", f"거래량이 늘었다. 접수번호는 {RECEIPT}이다.", "거래량이 늘었다. [NEWS-9] 보도다."):
+        assert kept(judgement(text)) == []
+    assert kept(concept("전환사채는 채권이다. 한온시스템도 발행했다.")) == []
+
+
+def test_a_dropped_sentence_takes_its_tags_and_its_direct_mark():
+    items = (PRICE, NEWS, ev("NEWS-2", text="다른 기사"))
+    claim = fact("계약이 보도됐다. [NEWS-2] 목표가는 3,900원이다. 주가가 올랐다.", ["NEWS-1"], direct=True)
+    left, = check(claim, items=items).answer.conclusion
+    assert left.basis == ["NEWS-1"] and left.direct is False and "NEWS-2" not in left.text
+
+
+def test_losing_part_of_the_conclusion_is_said_apart():
+    assert PARTIAL_CONCLUSION == "결론 일부가 검사를 통과하지 못해 빠졌습니다. 질문의 일부에 답하지 못했을 수 있습니다."
+    assert PARTIAL_CONCLUSION not in check(fact(), facts=[fact("3,900원", ["P-1"])]).warnings
+    for section, expected in (("conclusion", True), ("facts", False)):
+        raw = GroundedAnswer.model_validate({"conclusion": [fact().model_dump()], section: [fact().model_dump(), 1]})
+        assert (PARTIAL_CONCLUSION in check_answer(raw, bundle(PRICE, NEWS), set()).warnings) is expected
+
+
 # --- text --------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("text", [
@@ -343,8 +429,20 @@ def test_account_and_simulation_numbers_are_allowed_and_codes_are_not(monkeypatc
     assert [c.text for c in checked.answer.conclusion] == texts
 
 
+def test_account_carries_the_profit_the_model_must_not_compute(monkeypatch):
+    calls = capture(monkeypatch, GroundedAnswer(conclusion=[fact()]))
+    asyncio.run(grounded_answer(graph_state(PRICE, NEWS)))
+    row, = calls[0][2]["account"]["holdings"]
+    assert (row["profit_loss"], row["profit_loss_per_share"], row["profit_loss_pct"]) == ("-11", "-3", "-0.08")
+    state = graph_state(PRICE, NEWS)
+    state["holdings"][0].update(profit_loss=D("-10.8"), profit_loss_pct=None)
+    asyncio.run(grounded_answer(state))
+    row, = calls[1][2]["account"]["holdings"]
+    assert (row["profit_loss"], row["profit_loss_pct"]) == ("-11", "-0.08")
+
+
 def test_prompt_states_the_rules():
-    for rule in ("모든 부분", "먼저", "direct", "judgement", "지시", "missing", "now", "전망"):
+    for rule in ("모든 부분", "먼저", "direct", "judgement", "지시", "missing", "now", "전망", "서로 다른 conclusion 주장"):
         assert rule in ANSWER_PROMPT, rule
     assert len(ANSWER_PROMPT) < 1800
 

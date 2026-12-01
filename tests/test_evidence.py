@@ -83,7 +83,8 @@ def test_today_bar_and_volume_multiple_are_evidence(market):
     bundle = collect(market)
     item, = today_items(bundle)
     for part in ("시가 3,100원", "고가 3,600원", "저가 3,050원", "현재가 3,555원", "거래량 8,453,963주", "3.12배",
-                 "2,711,597주"):
+                 "2,711,597주", "고가 대비 -45원(-1.25%)", "저가 대비 +505원(+16.56%)", "시가 대비 +455원(+14.68%)",
+                 "전일 종가 3,555원 대비 +0원(+0.00%)"):
         assert part in item.text, part
     assert item.stock_code == "018880" and item.published_at.date() == TODAY
     assert item.collected_at == NOW and item.link is None

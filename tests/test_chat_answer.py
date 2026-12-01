@@ -109,7 +109,8 @@ def test_answer_context_has_question_and_account_but_no_account_number(monkeypat
     assert context["question"] == f"{stock.name} 계좌 {masked}과 모의 {masked}, {masked}번으로 추가매수할까? 홀드할까?"
     assert context["account"] == {"holdings": [{
         "name": stock.name, "code": stock.stock_code, "quantity": "812345", "average_price": "120",
-        "current_price": "100", "weight_pct": "20.00", "profit_loss_pct": "-16.67"}],
+        "current_price": "100", "weight_pct": "20.00", "profit_loss_pct": "-16.67", "profit_loss": "-80",
+        "profit_loss_per_share": "-20"}],
         "cash": "1234.56", "total": "2000"}
     assert context["simulation"] == {"message": "사용할 주문 가능 현금의 비율(%) 또는 투자 금액(원)을 한 개 지정해 주세요."}
     raw = json.dumps(context, ensure_ascii=False)
@@ -164,7 +165,8 @@ def test_answer_without_a_conclusion_streams_the_local_report_and_why(monkeypatc
     frames = stream(market, "왜 올라?", "000001")
     done = frames[-1][1]
     assert frames[-1][0] == "done" and done["ok"] is True and "90/100" in done["final_report"]
-    assert done["guardrail_warnings"][-2:] == [
+    assert done["guardrail_warnings"][-3:] == [
+        stock_analysis.PARTIAL_CONCLUSION,
         "인용한 근거에 없는 수치가 있는 주장 1개를 제외했습니다.",
         "답변 모델을 사용할 수 없어 로컬 정량 리포트를 제공합니다. [응답 검증 실패]"]
     # The local report also says what could not be read.
