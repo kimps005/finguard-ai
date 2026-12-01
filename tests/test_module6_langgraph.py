@@ -490,7 +490,7 @@ def test_done_event_exposes_every_public_state_field_and_no_internal_one():
     from backend.portfolio_graph import PortfolioState
 
     internal = {"user_query", "selected_stock_code", "stock_analysis_results", "balance", "as_of",
-                "score_inputs", "mentioned_codes"}
+                "score_inputs", "mentioned_codes", "collect_deadline", "stock_evidence", "evidence"}
     assert set(PUBLIC_FIELDS) == set(PortfolioState.__annotations__) - internal
 
 
@@ -544,7 +544,7 @@ def test_card_failure_degrades_only_its_worker(monkeypatch):
     event, done = events[-1]
     assert event == "done" and done["ok"] is True
     rows = {row["stock_code"]: row for row in done["verified_stock_results"]}
-    assert rows["000002"]["card"] is None and rows["000002"]["doc_map"] == {}
+    assert rows["000002"]["card"] is None and rows["000002"]["doc_map"] == {"DOC-1": RECEIPT}
     assert rows["000001"]["card"]["stock_code"] == "000001"
     warnings = done["guardrail_warnings"]
     assert "종목000002 가격 카드를 만들 수 없어 카드 없이 답변합니다." in warnings

@@ -98,7 +98,7 @@ def test_targets_are_mentioned_or_selected_or_heaviest_capped_at_three():
     assert target_codes({**state_unnamed, "user_query": "포트폴리오 위험 진단"}) == top
     state["mentioned_codes"] = ["999999", "000004", "000002"]
     sends = route_to_stock_workers(state)
-    assert [(send.node, send.arg) for send in sends] == [
+    assert [(send.node, {k: send.arg[k] for k in ("stock_code", "name")}) for send in sends] == [
         ("stock_worker", {"stock_code": "999999", "name": None}),
         ("stock_worker", {"stock_code": "000004", "name": "종목000004"}),
         ("stock_worker", {"stock_code": "000002", "name": "종목000002"})]
@@ -334,46 +334,23 @@ def local_fixture(code, name):
     return snapshot
 
 
-def test_slow_card_analysis_answers_with_the_local_card_within_the_bound(monkeypatch):
-    from backend import portfolio_graph
-
+def test_local_first_update_is_the_card_the_answer_uses(monkeypatch):
     market = setup_market(monkeypatch, [position()])
-    capture_answer(monkeypatch, reply("[P-2] 20일선 95원을 지키는지 보는 조건입니다.", ["P-2"]))
+    calls = capture_answer(monkeypatch, reply("[P-2] 20일선 95원을 지키는지 보는 조건입니다.", ["P-2"]))
     closed = []
 
     async def updates(market, code):
         try:
             yield local_fixture(code, "종목" + code)
-            await asyncio.sleep(30)  # the analyst never answers in time
-            yield card_fixture(code, "종목" + code)
+            raise RuntimeError("private-detail")  # chat must not ask for the analyst's card
         finally:
             closed.append(code)
 
     monkeypatch.setattr(price_card, "card_updates", updates)
-    monkeypatch.setattr(portfolio_graph, "CARD_WAIT_SECONDS", 0.1)
-
-    async def run():
-        return await asyncio.wait_for(asyncio.to_thread(stream, market, "홀드할까?", "000001"), 5)
-
-    frames = asyncio.run(run())
-    done = frames[-1][1]
-    assert frames[-1][0] == "done" and done["ok"] is True
-    assert "종목000001 가격 카드 AI 분석이 늦어 기본 계산 카드로 답합니다." in done["guardrail_warnings"]
-    assert closed == ["000001"]  # the build generator was closed, so its lock is released
-
-
-def test_card_failure_after_the_local_snapshot_uses_the_local_card(monkeypatch):
-    market = setup_market(monkeypatch, [position()])
-    calls = capture_answer(monkeypatch, reply("[P-2] 20일선 95원을 지키는지 보는 조건입니다.", ["P-2"]))
-
-    async def updates(market, code):
-        yield local_fixture(code, "종목" + code)
-        raise RuntimeError("private-detail")
-
-    monkeypatch.setattr(price_card, "card_updates", updates)
     frames = stream(market, "홀드할까?", "000001")
     done = frames[-1][1]
-    assert done["ok"] is True and "private-detail" not in str(frames)
-    assert "종목000001 가격 카드: AI 분석을 사용할 수 없어 기본 계산을 사용했습니다." in done["guardrail_warnings"]
+    assert frames[-1][0] == "done" and done["ok"] is True and "private-detail" not in str(frames)
+    assert not any("AI 분석" in warning for warning in done["guardrail_warnings"])
     card = calls[-1][2]["cards"][0]
     assert {level["source"] for level in card["levels"].values()} == {"local"}
+    assert closed == ["000001"]

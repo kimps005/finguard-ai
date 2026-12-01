@@ -70,6 +70,7 @@ class StockEvidence:
     items: list[Evidence] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
     card: dict | None = None
+    chunks: list[dict] = field(default_factory=list)  # the searched passages behind the filing items, in rank order
 
 
 def account_numbers(broker) -> list[str]:
@@ -326,7 +327,7 @@ async def collect_stock(market, state, code, question, deadline) -> StockEvidenc
     part.items += items
     part.missing += missing
     # A late source must not change what was already handed over.
-    return StockEvidence(code, name, list(part.items), list(part.missing), part.card)
+    return StockEvidence(code, name, list(part.items), list(part.missing), part.card, list(chunks))
 
 
 # Strong references to jobs abandoned at the deadline, until their cancellation finishes.

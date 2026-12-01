@@ -3,18 +3,21 @@
 import asyncio
 from datetime import date, datetime, timedelta
 from decimal import Decimal as D
+import json
 from time import perf_counter, sleep
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from backend import dart_rag, evidence, price_card
-from backend.broker import KST, Candle
+from backend import dart_rag, evidence, llm, portfolio_graph, price_card
+from backend.broker import KST, Balance, Candle, Quote
+from backend.portfolio_graph import build_graph
 from backend.portfolio_market import ScoreInputs
 from backend.sync_stock_master import Stock
-from test_module6_langgraph import NOW, RECEIPT, position, setup_market
+from test_module6_langgraph import NOW, RECEIPT, card_fixture, position, setup_market
 
+REAL_CARD_UPDATES = price_card.card_updates
 TODAY = NOW.date()
 PREVIOUS = date(2026, 11, 19)
 HANON = Stock("018880", "00161125", "KR7018880005", None, "한온시스템", "STOCK", "303", D(1000))
@@ -361,3 +364,124 @@ def test_master_failure_falls_back_to_the_held_mapping(market):
     bundle = collect(market, holdings=[{"stock_code": "018880", "name": "한온시스템", "asset_type": "STOCK",
                                         "corp_code": "00161125", "isin_cd": None}])
     assert texts(bundle, "filing") and texts(bundle, "news")
+
+
+# Graph wiring ---------------------------------------------------------------------------------------
+
+def run_graph(market, query="종목000001 왜 올라?", selected=None):
+    return asyncio.run(build_graph(market).ainvoke({"user_query": query, "selected_stock_code": selected}))
+
+
+def test_graph_keeps_the_numbered_bundle_in_its_internal_state(market):
+    result = run_graph(market)
+    bundle = result["evidence"]
+    assert isinstance(bundle, evidence.EvidenceBundle)
+    assert {"price", "flow", "macro", "score", "card", "news", "filing"} == {i.kind for i in bundle.items}
+    assert dart_rag.search.await_args.args[1] == "종목000001 왜 올라?"
+    row, = result["verified_stock_results"]
+    assert set(row) <= {"stock_code", "card", "doc_map", "disclosures", "news", "warnings"}
+
+
+def test_empty_fanout_still_bundles_macro(market):
+    market.broker.get_balance.return_value = Balance(D(1), D(1), D(1), ())
+    assert {i.kind for i in run_graph(market, "내 계좌 위험")["evidence"].items} == {"macro"}
+
+
+def test_market_phase_and_workers_share_one_deadline(market, monkeypatch):
+    monkeypatch.setattr(evidence, "COLLECT_SECONDS", 1.0)
+    collect_market = market.collect
+
+    async def slow_collect():
+        await asyncio.sleep(0.7)
+        return await collect_market()
+
+    market.collect = slow_collect
+    for source in (market.broker.get_candle_history, market.external.get_news, dart_rag.search):
+        source.side_effect = hang
+    started = perf_counter()
+    result = run_graph(market)
+    assert perf_counter() - started < 1.6
+    assert "종목000001 뉴스" in result["evidence"].missing
+
+
+def test_stuck_orderable_cash_ends_with_the_deadline(market, monkeypatch):
+    monkeypatch.setattr(evidence, "COLLECT_SECONDS", 0.5)
+    market.orderable_cash = hang
+    started = perf_counter()
+    result = run_graph(market, "종목000001 200원 추매하면?")
+    assert perf_counter() - started < 2
+    assert "주문 가능 현금" in result["simulation_result"]["message"]
+    assert "주문 가능 현금" in result["evidence"].missing
+    # The slow cash lookup stopped in time for the workers.
+    assert texts(result["evidence"], "news")
+
+
+def test_chat_takes_the_first_card_update_and_never_waits(market, monkeypatch):
+    closed = []
+
+    async def updates(_, code):
+        try:
+            yield card_fixture(code, "종목" + code)
+            await asyncio.sleep(30)
+            raise AssertionError("chat must not ask for the analyst's card")
+        finally:
+            closed.append(code)
+
+    monkeypatch.setattr(price_card, "card_updates", updates)
+    started = perf_counter()
+    result = run_graph(market)
+    assert perf_counter() - started < 5 and closed == ["000001"]
+    assert not hasattr(portfolio_graph, "CARD_WAIT_SECONDS")
+    assert not any("가격 카드" in warning for warning in result["guardrail_warnings"])
+
+
+def test_chat_starts_no_analyst_call_or_build(market, monkeypatch):
+    monkeypatch.setattr(price_card, "card_updates", REAL_CARD_UPDATES)
+    monkeypatch.setattr(price_card, "fetch_stocks", AsyncMock(return_value={
+        "000001": Stock("000001", "00000001", None, None, "종목000001", "STOCK", "261", D(10000))}))
+    market.broker.redis = AsyncMock(get=AsyncMock(return_value=None), set=AsyncMock())
+    market.broker.get_quote.return_value = Quote("000001", D(100), "kis", change_pct=D(1))
+    invoke = AsyncMock(side_effect=llm.LLMUnavailable("offline"))
+    monkeypatch.setattr(llm, "invoke", invoke)
+    result = run_graph(market)
+    assert [call.args[0] for call in invoke.await_args_list] == ["answer"]
+    assert price_card.card_builds == {} and market.broker.redis.set.await_count == 0
+    price_card.record_card.assert_not_awaited()
+    # The local card has no materials of its own; the row still carries the collected filings and news.
+    row, = result["verified_stock_results"]
+    assert row["card"]["ai_status"] == "local" and list(row["doc_map"]) == ["DOC-1"]
+    context = json.loads(invoke.await_args.args[2])
+    assert context["cards"][0]["docs"][0]["text"] == "본문입니다." and context["cards"][0]["news"]
+
+
+def test_card_failure_still_answers_with_the_other_evidence(market):
+    price_card.get_or_build_card.side_effect = RuntimeError("private-detail")
+    result = run_graph(market)
+    assert "종목000001 가격 카드를 만들 수 없어 카드 없이 답변합니다." in result["guardrail_warnings"]
+    assert "종목000001 가격 카드" in result["evidence"].missing
+    assert texts(result["evidence"], "news")
+    row, = result["verified_stock_results"]
+    assert row["card"] is None and list(row["doc_map"]) == ["DOC-1"]
+
+
+def test_cached_card_keeps_its_own_materials(market):
+    row = portfolio_graph.worker_row(evidence.StockEvidence("000001", "종목000001", card={"band": {
+        **card_fixture("000001", "종목000001")["band"],
+        "materials": {"docs": [], "news": [{"alias": "NEWS-1", "title": "캐시", "link": "", "summary": "",
+                                            "published_at": None}]}}}))
+    assert row["card"]["materials"]["news"][0]["title"] == "캐시" and row["doc_map"] == {"DOC-1": RECEIPT}
+
+
+def test_local_card_carries_each_passage_as_the_card_path_does():
+    local = card_fixture("000001", "종목000001", docs=())["band"]
+    row = portfolio_graph.worker_row(evidence.StockEvidence("000001", "종목000001", card={"band": local}, chunks=[
+        chunk(text="첫 부분"), chunk(text="둘째 부분"), chunk("20261120000009")]))
+    assert [(doc["alias"], doc["text"]) for doc in row["card"]["materials"]["docs"]] == [
+        ("DOC-1", "첫 부분"), ("DOC-1", "둘째 부분"), ("DOC-2", "본문입니다.")]
+    assert row["doc_map"] == {"DOC-1": RECEIPT, "DOC-2": "20261120000009"} and len(row["disclosures"]) == 2
+    assert "materials" not in local  # a cached band is never edited in place
+
+
+def test_evidence_never_reaches_the_client(market):
+    from backend.main import PUBLIC_FIELDS
+    assert not {"evidence", "stock_evidence", "collect_deadline"} & set(PUBLIC_FIELDS)
