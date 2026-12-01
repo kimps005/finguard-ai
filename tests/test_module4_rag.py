@@ -416,3 +416,75 @@ def test_startup_warm_up_failure_is_logged_not_raised(monkeypatch, caplog):
     monkeypatch.setattr(main.dart_rag, "warm_up", no_gpu)
     asyncio.run(main.warm_models())
     assert "Model warm-up failed (RuntimeError)" in caplog.text
+
+
+def filing(receipt, name="주요사항보고서", day="20261120"):
+    return {"corp_code": CORP, "rcept_no": receipt, "report_nm": name, "rcept_dt": day}
+
+
+def test_new_filings_are_listed_even_when_recent_chunks_exist(db):
+    db.execute("INSERT INTO dart_chunks (corp_code, rcept_no, chunk_no, report_nm, rcept_dt, chunk_text, "
+               "embedding, search_tsv) VALUES (%s, '20261119000001', 0, '공시', '2026-11-19', '본문', %s::vector, '')",
+               (CORP, json.dumps(VECTOR)))
+    pages = []
+
+    def handle(request):
+        pages.append(request.url.params["page_no"])
+        assert request.url.path.endswith("list.json")
+        row = filing("20261119000001", day="20261119") if pages[-1] == "1" else filing("20261120000001")
+        return httpx.Response(200, json={"status": "000", "total_page": 2, "list": [row]})
+
+    async def scenario():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
+            service = etl.DartETL(None, http, "test")
+            rows = await service.unindexed_filings(CORP, date(2026, 11, 1), date(2026, 11, 20))
+            service._without_document.add("20261120000001")
+            again = await service.unindexed_filings(CORP, date(2026, 11, 1), date(2026, 11, 20))
+            return rows, again
+
+    rows, _ = run(scenario())
+    assert pages == ["1", "2", "1", "2"]
+    assert rows == [{"rcept_no": "20261120000001", "report_nm": "주요사항보고서",
+                     "rcept_dt": date(2026, 11, 20), "has_document": True}]
+
+
+def test_unindexed_filings_reject_another_issuer():
+    service = etl.DartETL(None, None, "test")
+    service._list = AsyncMock(return_value=([filing("20261120000001") | {"corp_code": "00000001"}], 1))
+    with pytest.raises(ValueError):
+        run(service.unindexed_filings(CORP, DAY, DAY))
+
+
+def test_filing_without_a_document_is_remembered_so_chat_does_not_refetch_it(db):
+    def handle(request):
+        if request.url.path.endswith("document.xml"):
+            return httpx.Response(200, content=MISSING_FILE)
+        return httpx.Response(200, json={"status": "000", "total_page": 1, "list": [filing("20261120000002")]})
+
+    async def scenario():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
+            service = etl.DartETL(None, http, "test")
+            await service._index_report(CORP, filing("20261120000002"))
+            return await service.unindexed_filings(CORP, date(2026, 11, 1), date(2026, 11, 20))
+
+    row, = run(scenario())
+    assert row["rcept_no"] == "20261120000002" and row["has_document"] is False
+
+
+def test_background_ingest_is_shared_and_survives_its_caller():
+    async def scenario():
+        service, release = etl.DartETL(None, None, "test"), asyncio.Event()
+
+        async def ingest(*_):
+            await release.wait()
+
+        service.ingest_stock = AsyncMock(side_effect=ingest)
+        first = service.start_ingest("005930", CORP, DAY, DAY)
+        assert service.start_ingest("005935", CORP, DAY, DAY) is first
+        await asyncio.wait([first], timeout=0.01)
+        release.set()
+        await first
+        assert service._pending_ingests == {}
+        assert service.ingest_stock.await_count == 1
+
+    run(scenario())

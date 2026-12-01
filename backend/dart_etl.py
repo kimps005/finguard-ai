@@ -123,6 +123,8 @@ class DartETL:
         self.http = http
         self.api_key = api_key
         self._pending_ingests: dict[str, asyncio.Task] = {}
+        # Filings that answered 014. They can never be indexed, so on-demand ingestion does not retry them.
+        self._without_document: set[str] = set()
 
     async def has_recent_chunks(self, corp_code: str, start: date, end: date) -> bool:
         async with db.connection() as conn:
@@ -135,6 +137,11 @@ class DartETL:
         if not self.api_key or await self.has_recent_chunks(corp_code, start, end):
             return
 
+        # A short-lived SSE request can finish while the issuer continues indexing.
+        await asyncio.shield(self.start_ingest(stock_code, corp_code, start, end))
+
+    def start_ingest(self, stock_code: str, corp_code: str, start: date, end: date) -> asyncio.Task:
+        """Index the issuer in the background, one task per issuer. Callers wait without cancelling it."""
         async def ingest():
             try:
                 async with asyncio.timeout(LOCK_SECONDS):
@@ -147,8 +154,33 @@ class DartETL:
         task = self._pending_ingests.get(corp_code)
         if task is None:
             task = self._pending_ingests[corp_code] = asyncio.create_task(ingest())
-        # A short-lived SSE request can finish while the issuer continues indexing.
-        await asyncio.shield(task)
+        return task
+
+    async def unindexed_filings(self, corp_code: str, start: date, end: date) -> list[dict]:
+        """Filings DART lists for the issuer that have no chunk yet, newest first.
+
+        `has_document` is False for a filing already known to have no original file.
+        """
+        params = {"corp_code": corp_code, "bgn_de": start.strftime("%Y%m%d"), "end_de": end.strftime("%Y%m%d")}
+        listed, page, pages = {}, 1, 1
+        while page <= pages:
+            reports, pages = await self._list("list.json", **params, page_no=page, page_count=100)
+            for report in reports:
+                if report["corp_code"] != corp_code:
+                    raise ValueError("DART returned a filing from a different issuer")
+                listed[_receipt(report["rcept_no"])] = report
+            page += 1
+        if not listed:
+            return []
+        async with db.connection() as conn:
+            cursor = await conn.execute("SELECT DISTINCT rcept_no FROM dart_chunks WHERE rcept_no = ANY(%s)",
+                                        (list(listed),))
+            indexed = {receipt for receipt, in await cursor.fetchall()}
+        rows = [{"rcept_no": receipt, "report_nm": report["report_nm"].strip(),
+                 "rcept_dt": date.fromisoformat(report["rcept_dt"]),
+                 "has_document": receipt not in self._without_document}
+                for receipt, report in listed.items() if receipt not in indexed]
+        return sorted(rows, key=lambda row: (row["rcept_dt"], row["rcept_no"]), reverse=True)
 
     async def close(self):
         tasks = tuple(self._pending_ingests.values())
@@ -251,6 +283,7 @@ class DartETL:
                 # Skip only this filing so older filings of the issuer are still indexed.
                 logger.warning("Skipping DART filing %s: document.xml returned status %s (no file)",
                                receipt, status)
+                self._without_document.add(receipt)
                 return
             if status is not None:
                 raise RuntimeError(f"DART document.xml returned status {status}")
