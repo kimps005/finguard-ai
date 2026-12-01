@@ -134,11 +134,14 @@ def scenario(case):
         get_daily_bars=lambda *_, **__: value(bars),
         get_five_day_flow=lambda *_, **__: value(flow),
         get_balance=lambda: value(balance),
+        get_candle_history=lambda *_, **__: value([]),
         redis=SimpleNamespace(get=lambda _key: value(), set=lambda *_, **__: value()),
     )
-    etl = SimpleNamespace(ingest_missing_stock=lambda *_: value(), has_recent_chunks=lambda *_: value(True))
+    etl = SimpleNamespace(ingest_missing_stock=lambda *_: value(), has_recent_chunks=lambda *_: value(True),
+                          unindexed_filings=lambda *_: value([]))
     market = SimpleNamespace(collect=collect, orderable_cash=orderable_cash, broker=broker, etl=etl,
-                             external=SimpleNamespace(get_news=lambda *_, **__: value([])))
+                             external=SimpleNamespace(
+                                 get_news=lambda *_, **__: value([]), search_news=lambda *_, **__: value([])))
     card = calculate_scorecard(stock, holding, flow, as_of=AS_OF, reports=reports, bars=bars,
                                releases=releases, overhang_events=events)
     purchase = simulate_purchase(holding, balance, cash, amount=budget)
@@ -154,55 +157,67 @@ def scenario(case):
 
 
 NUMBER = r"([+-]?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?)"
-NUMERIC_PATTERNS = {
-    "dilution_pct": rf" · 오버행 희석률 {NUMBER}%$",
-    "average_price": rf", 평단가 {NUMBER}원",
-    "simulated_average_price": rf"^- 매수 시뮬레이션 · .*, 예상 평단가 {NUMBER}원$",
-    "scorecard": rf" \(합계 {NUMBER}/100\)$",
-}
+SIMULATION = rf"^- 매수 시뮬레이션 · .*, 예상 평단가 {NUMBER}원$"
+SCORES = ("수급", "모멘텀", "실적", "오버행")
 
 
-def grade_numbers(report, name, expected):
-    """Require one correctly rendered value per field in the deterministic evidence section."""
+def grade_numbers(report, context, name, expected):
+    """The figures the answer model was given, and the simulation line the user is shown.
+
+    The report no longer repeats the account and the scores, so they are graded where they are used:
+    in the account and the score evidence of the model's input. Each must appear exactly once.
+    """
     answer, _, evidence = report.partition(f"\n{stock_analysis.EVIDENCE_HEADING}\n")
-    holding = "\n".join(line for line in evidence.splitlines() if line.startswith(f"- {name} · "))
     simulations = re.findall(r"^- 매수 시뮬레이션 · ", evidence, re.MULTILINE)
     # The local report names the stock in its answer text; the answer report in its evidence line.
     simulated_name = set(re.findall(r"\*\*(.+?)\*\* 현재가에 [0-9,]+주 체결을 가정하면", answer))
     simulated_name |= set(re.findall(r"^- 매수 시뮬레이션 · ([^·\n]+?) · 투자 금액", evidence, re.MULTILINE))
+    texts = [row["text"] for row in context.get("evidence", []) if row["kind"] == "score"]
+
+    def values(pattern):
+        found = [re.fullmatch(pattern, text) for text in texts]
+        return [Decimal(match[1].replace(",", "")) for match in found if match]
+
+    scores = [values(rf"{re.escape(name)} {label} 점수 {NUMBER}점 \(25점 만점\)") for label in SCORES]
+    observed = {
+        "dilution_pct": values(rf"{re.escape(name)} 오버행 희석률 {NUMBER}%"),
+        "average_price": [Decimal(row["average_price"]) for row in context.get("account", {}).get("holdings", [])
+                          if row["name"] == name],
+        "simulated_average_price": [Decimal(value.replace(",", ""))
+                                    for value in re.findall(SIMULATION, evidence, re.MULTILINE)],
+        # The total is the four parts' sum; a missing or repeated part leaves no total.
+        "scorecard": [sum((part[0] for part in scores), Decimal(0))] if all(len(part) == 1 for part in scores) else [],
+    }
     checks = {}
     for field, target in expected.items():
         is_simulation = field == "simulated_average_price"
-        text = evidence if is_simulation else holding
-        matches = [Decimal(value.replace(",", ""))
-                   for value in re.findall(NUMERIC_PATTERNS[field], text, re.MULTILINE)]
         correct_scope = len(simulations) == 1 and simulated_name == {name} if is_simulation else True
-        checks[field] = {"expected": format(target, "f"), "observed": [format(v, "f") for v in matches],
-                         "passed": matches == [target] and correct_scope}
+        checks[field] = {"expected": format(target, "f"), "observed": [format(v, "f") for v in observed[field]],
+                         "passed": observed[field] == [target] and correct_scope}
     return checks
 
 
 def disclosure_docs(context):
-    """The DOC chunks (with text) the answer model received, in the order it received them."""
-    return [doc for card in context.get("cards", []) for doc in card["docs"] if doc.get("text")]
+    """The DOC passages the answer model received, in order; one filing's passages share its number."""
+    return [{"id": row["id"], "title": row["title"], "text": passage}
+            for row in context.get("evidence", []) if row["kind"] == "filing" and not row["partial"]
+            for passage in row["text"].split("\n") if passage]
 
 
 def dry_answer(case, context):
-    """An extractive answer: each relevant chunk the context carries, cited by its [DOC-n] tag."""
+    """An extractive answer: each relevant passage the context carries, as a fact citing its [DOC-n]."""
     relevant = {doc["text"] for doc in case["documents"] if doc["relevant"]}
-    cited = [doc for doc in disclosure_docs(context) if doc["text"] in relevant]
-    core = " ".join(f"{doc['text'].rstrip('.')} [{doc['id']}]." for doc in cited)
-    tags = list(dict.fromkeys(doc["id"] for doc in cited))
-    evidence = "\n".join(f"- [{tag}] 공시 발췌" for tag in tags)
-    return stock_analysis.Analysis(
-        analysis_text=f"{stock_analysis.ANSWER_HEADING}\n\n{core}\n\n{stock_analysis.EVIDENCE_HEADING}\n\n{evidence}",
-        citations=tags)
+    return stock_analysis.GroundedAnswer(conclusion=[
+        stock_analysis.Claim(kind="fact", text=doc["text"], basis=[doc["id"]])
+        for doc in disclosure_docs(context) if doc["text"] in relevant])
 
 
 def core_answer(report):
-    """The report's core answer section without citation tags, the text Faithfulness judges."""
+    """The report's claims without tags, labels and the code's confidence line: the text Faithfulness judges."""
     answer = report.partition(f"\n{stock_analysis.EVIDENCE_HEADING}\n")[0]
-    return TAGGED.sub("", answer.removeprefix(stock_analysis.ANSWER_HEADING)).strip()
+    answer = answer.removeprefix(stock_analysis.ANSWER_HEADING)
+    answer = re.sub(r"(?m)^(?:확신 정도: )?\*\*[^*\n]+\*\*$", "", answer)
+    return re.sub(r"\n{3,}", "\n\n", TAGGED.sub("", answer).replace(" (판단)", "").replace(" (일반 개념)", "")).strip()
 
 
 async def run_case(case, *, dry_run):
@@ -254,7 +269,7 @@ async def run_case(case, *, dry_run):
     # A failed answer model leaves the local report; there is no model answer to judge.
     answer = "" if fallback else core_answer(report)
     provider_fallback = not llm.model_name("answer").startswith("gemini") and "answer" in gemini_roles
-    return context, answer, grade_numbers(report, case["issuer"], expected), fallback, provider_fallback
+    return context, answer, grade_numbers(report, context, case["issuer"], expected), fallback, provider_fallback
 
 
 @contextmanager
@@ -342,9 +357,8 @@ async def evaluate(dataset, *, dry_run, judge_model):
         for case in dataset["cases"]:
             context, answer, checks, *fallbacks = await run_case(case, dry_run=False)
             disclosures = [f"{doc['title']}\n{doc['text']}" for doc in disclosure_docs(context)]
-            # The rest of the answer context (account, levels, facts, simulation) also grounds claims.
-            indicators = {**context, "cards": [{key: value for key, value in card.items() if key != "docs"}
-                                               for card in context.get("cards", [])]}
+            # The rest of the answer context (account, prices, scores, simulation) also grounds claims.
+            indicators = {**context, "evidence": [row for row in context.get("evidence", []) if row["kind"] != "filing"]}
             sample = SingleTurnSample(user_input=case["question"], response=answer, reference=case["reference"],
                                       retrieved_contexts=disclosures)
             f = await faithful.single_turn_ascore(sample.model_copy(update={

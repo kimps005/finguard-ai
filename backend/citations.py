@@ -62,24 +62,6 @@ class AliasBook:
                 "text": mask_receipts(row["chunk_text"])}
 
 
-class TagBook:
-    """Global per-kind numbering (NEWS-1, DOC-1, ...) shared by several cards."""
-
-    def __init__(self):
-        self._tags: dict[tuple[str, str], str] = {}
-        self._counts: dict[str, int] = {}
-
-    def alias(self, kind: str, key: str) -> str:
-        if (kind, key) not in self._tags:
-            self._counts[kind] = self._counts.get(kind, 0) + 1
-            self._tags[(kind, key)] = f"{kind}-{self._counts[kind]}"
-        return self._tags[(kind, key)]
-
-    def rewrite(self, text: str, mapping: dict[str, str]) -> str:
-        """Replace card-local tags with their global tags in a single pass."""
-        return TAG.sub(lambda m: mapping.get(m[0], m[0]), text)
-
-
 def with_rounded(values) -> set[Decimal]:
     """Each value and its whole-won rounding, the forms an LLM may legitimately quote."""
     out = set()
@@ -135,10 +117,6 @@ def _figures(text: str, near=()):
             if not _near(Decimal(raw), near):
                 continue  # plain small number, not a price-like figure
         yield text[first.start():last.end()].strip(), value
-
-
-def figures(text: str) -> set[Decimal]:
-    return {value for _, value in _figures(text)}
 
 
 def unlisted_number(text: str, allowed: set[Decimal], near=()) -> str | None:

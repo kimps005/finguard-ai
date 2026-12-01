@@ -130,15 +130,12 @@ async def invoke_gemini(role, model, messages, schema, *, timeout=30):
     }:
         raise LLMUnavailable(f"Gemini response blocked (prompt={block}, finish={finish})", reason="응답 안전 필터")
     parsed = result["parsed"]
-    if parsed is not None and (role != "answer" or parsed.analysis_text.strip()):
+    if parsed is not None:
         return parsed
 
     text = raw.text.strip()
-    if role == "answer" and text.startswith("### "):
-        # The report and its citations still pass through stock_analysis.answer.
-        return schema.model_validate({"analysis_text": text, "citations": []})
-    if not text or parsed is not None:
-        raise LLMUnavailable(f"Gemini returned no analysis text (finish={finish})", reason="빈 응답")
+    if not text:
+        raise LLMUnavailable(f"Gemini returned no answer (finish={finish})", reason="빈 응답")
     try:
         return schema.model_validate_json(text)
     except ValidationError as exc:

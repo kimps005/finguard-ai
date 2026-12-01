@@ -15,12 +15,12 @@ from langgraph.types import Command, Send
 
 from backend import evidence, llm, stock_analysis
 from backend.broker import Balance
-from backend.citations import AliasBook
+from backend.citations import AliasBook, mask_receipts
 from backend.evidence import EvidenceBundle, StockEvidence, account_numbers
 from backend.finance_calc import calculate_scorecard, simulate_purchase
 from backend.news_body import BodyReader
 from backend.portfolio_market import MarketData, ScoreInputs
-from backend.report import account_view, answer_report, diagnosis_report, quote_parts
+from backend.report import account_view, diagnosis_report, grounded_report, quote_parts
 from backend.stock_master import match_labels, mentioned_stocks
 from backend.timing import timed
 
@@ -123,31 +123,19 @@ def route_to_stock_workers(state: PortfolioState) -> str | list[Send]:
 
 
 def worker_row(part: StockEvidence) -> dict:
-    """A worker row: the card, plus the doc_map/disclosures shape the local report links filings from.
-
-    The card chat takes first may be the local one, which carries no articles or filings of its own.
-    It gets the collected ones, so the answer model and the local report see them as before.
-    """
-    book = AliasBook()
-    docs = [{"alias": doc["source"], "title": doc["title"], "text": doc["text"], "receipt": row["rcept_no"]}
-            for row, doc in ((row, book.document(row)) for row in part.chunks)]
-    news = [{"alias": f"NEWS-{i}", "title": item.title, "summary": part.summaries.get(item.link, item.text),
-             "link": item.link or "",
-             "published_at": item.published_at.isoformat() if item.published_at else None}
-            for i, item in enumerate((i for i in part.items if i.kind == "news"), 1)]
-    band, warnings = part.card and dict(part.card["band"]), []
-    if band is None:
-        warnings = [f"{part.name} 가격 카드를 만들 수 없어 카드 없이 답변합니다."]
-    elif not (band["disclosures"] or band["news"] or any((band.get("materials") or {}).values())):
-        band["materials"] = {"docs": docs, "news": news}
+    """A worker row: the card, plus the filings the local report links. A finished card keeps its own numbering."""
+    band = part.card and part.card["band"]
+    warnings = [] if band else [f"{part.name} 가격 카드를 만들 수 없어 카드 없이 답변합니다."]
+    if band and band["disclosures"]:
+        docs = [(doc["alias"], doc["title"], doc["receipt"]) for doc in band["disclosures"]]
     else:
-        # A finished card cites its own numbering; keep it whole.
-        docs, news = band["disclosures"], band["news"]
-    row = {"stock_code": part.code, "card": band,
-           "doc_map": {doc["alias"]: doc["receipt"] for doc in docs},
+        book = AliasBook()
+        docs = [(book.alias(row["rcept_no"]), mask_receipts(row["report_nm"]), row["rcept_no"]) for row in part.chunks]
+    row = {"stock_code": part.code, "card": band, "doc_map": {alias: receipt for alias, _, receipt in docs},
            "disclosures": [{"source": alias, "title": title, "text": ""}
-                           for alias, title in {doc["alias"]: doc["title"] for doc in docs}.items()],
-           "news": [{key: article.get(key) for key in ("alias", "title", "link")} for article in news]}
+                           for alias, title in {alias: title for alias, title, _ in docs}.items()],
+           "news": [{key: article.get(key) for key in ("alias", "title", "link")}
+                    for article in (band["news"] if band else [])]}
     return row | {"warnings": warnings} if warnings else row
 
 
@@ -250,15 +238,18 @@ def build_graph(market: MarketData):
             if state["holdings"] or state["verified_stock_results"]:
                 try:
                     with timed("chat.answer"):
-                        core, sources, notes = await stock_analysis.answer(state, account_numbers(market.broker))
-                    warnings.extend(notes)
-                    report = answer_report(state, core, sources)
+                        checked = await stock_analysis.grounded_answer(
+                            state | collected, account_numbers(market.broker))
+                    warnings.extend(checked.warnings)
+                    if not checked.answer.conclusion:
+                        raise llm.LLMUnavailable("No conclusion passed the checks", reason="응답 검증 실패")
+                    report = grounded_report(state | collected, checked)
                 except llm.LLMUnavailable as exc:
                     warnings.append(f"답변 모델을 사용할 수 없어 로컬 정량 리포트를 제공합니다. [{exc.reason}]")
                 except Exception as exc:  # any other answer failure still ends with the local report
                     logger.warning("Answer failed, using local report (%s)", type(exc).__name__)
                     warnings.append("답변 모델을 사용할 수 없어 로컬 정량 리포트를 제공합니다. [응답 처리 오류]")
-            parts = [report or diagnosis_report(state)]
+            parts = [report or diagnosis_report(state | collected)]
         for part in parts:
             write({"text": part})
         return {"final_report": "".join(parts), "guardrail_warnings": warnings, **collected}

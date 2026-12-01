@@ -85,8 +85,8 @@ def test_gemini_model_name_skips_dashscope(monkeypatch):
     monkeypatch.setenv("ANSWER_MODEL", "gemini-3.8-flash")
     monkeypatch.setenv("DASHSCOPE_API_KEY", "dash")
     monkeypatch.setenv("GEMINI_API_KEY", "gem")
-    text = "### 핵심 답변\n매물 부담이 커질 수 있습니다.\n### 판단 근거\n전환 가능 물량"
-    raw = AIMessage(content=[{"type": "text", "text": text}])
+    text = "매물 부담이 커질 수 있습니다."
+    raw = AIMessage(content=[{"type": "text", "text": '{"analysis_text": "%s", "citations": []}' % text}])
     request = AsyncMock(return_value={"raw": raw, "parsed": None, "parsing_error": ValueError("expected JSON")})
     google, dash = Mock(), Mock()
     google.return_value.with_structured_output.return_value.ainvoke = request

@@ -2,7 +2,11 @@ from decimal import Decimal
 
 import pytest
 
-from backend.citations import AliasBook, definitive_order, figures, mask_receipts, unlisted_number
+from backend.citations import AliasBook, _figures, definitive_order, mask_receipts, unlisted_number
+
+
+def figures(text):
+    return {value for _, value in _figures(text)}
 
 
 def test_aliases_follow_first_seen_order_and_repeat_for_the_same_receipt():

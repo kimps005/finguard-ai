@@ -343,12 +343,11 @@ def test_the_graphs_workers_share_four_bodies(monkeypatch):
     assert {i.stock_code for i in read} == {"000001", "000002", "000003"}
 
 
-def test_the_card_bridge_keeps_the_summary_not_the_body(market):
+def test_the_row_for_the_client_carries_no_article_body(market):
     market.external.read_body.side_effect = lambda url: "긴 본문"
     part = asyncio.run(stock_part(market))
     part.card = {"band": card_fixture("018880", "한온시스템", docs=())["band"]}
-    row = portfolio_graph.worker_row(part)
-    assert "긴 본문" not in str(row) and row["card"]["materials"]["news"][0]["summary"] == "요약 1"
+    assert "긴 본문" not in str(portfolio_graph.worker_row(part))
 
 
 async def stock_part(market):
@@ -546,11 +545,12 @@ def test_chat_starts_no_analyst_call_or_build(market, monkeypatch):
     assert [call.args[0] for call in invoke.await_args_list] == ["answer"]
     assert price_card.card_builds == {} and market.broker.redis.set.await_count == 0
     price_card.record_card.assert_not_awaited()
-    # The local card has no materials of its own; the row still carries the collected filings and news.
+    # The local card has no filings of its own; the row still carries the collected ones.
     row, = result["verified_stock_results"]
     assert row["card"]["ai_status"] == "local" and list(row["doc_map"]) == ["DOC-1"]
     context = json.loads(invoke.await_args.args[2])
-    assert context["cards"][0]["docs"][0]["text"] == "본문입니다." and context["cards"][0]["news"]
+    assert {"news", "filing", "card", "price"} <= {row["kind"] for row in context["evidence"]}
+    assert "본문입니다." in [row["text"] for row in context["evidence"]]
 
 
 def test_card_failure_still_answers_with_the_other_evidence(market):
@@ -563,22 +563,18 @@ def test_card_failure_still_answers_with_the_other_evidence(market):
     assert row["card"] is None and list(row["doc_map"]) == ["DOC-1"]
 
 
-def test_cached_card_keeps_its_own_materials(market):
-    row = portfolio_graph.worker_row(evidence.StockEvidence("000001", "종목000001", card={"band": {
-        **card_fixture("000001", "종목000001")["band"],
-        "materials": {"docs": [], "news": [{"alias": "NEWS-1", "title": "캐시", "link": "", "summary": "",
-                                            "published_at": None}]}}}))
-    assert row["card"]["materials"]["news"][0]["title"] == "캐시" and row["doc_map"] == {"DOC-1": RECEIPT}
+def test_finished_card_keeps_its_own_filing_numbers():
+    row = portfolio_graph.worker_row(evidence.StockEvidence(
+        "000001", "종목000001", card=card_fixture("000001", "종목000001"), chunks=[chunk("20261120000009")]))
+    assert row["doc_map"] == {"DOC-1": RECEIPT}
 
 
-def test_local_card_carries_each_passage_as_the_card_path_does():
+def test_local_card_row_numbers_the_searched_filings():
     local = card_fixture("000001", "종목000001", docs=())["band"]
     row = portfolio_graph.worker_row(evidence.StockEvidence("000001", "종목000001", card={"band": local}, chunks=[
         chunk(text="첫 부분"), chunk(text="둘째 부분"), chunk("20261120000009")]))
-    assert [(doc["alias"], doc["text"]) for doc in row["card"]["materials"]["docs"]] == [
-        ("DOC-1", "첫 부분"), ("DOC-1", "둘째 부분"), ("DOC-2", "본문입니다.")]
     assert row["doc_map"] == {"DOC-1": RECEIPT, "DOC-2": "20261120000009"} and len(row["disclosures"]) == 2
-    assert "materials" not in local  # a cached band is never edited in place
+    assert row["card"] is local  # a cached band is never edited in place
 
 
 def test_evidence_never_reaches_the_client(market):

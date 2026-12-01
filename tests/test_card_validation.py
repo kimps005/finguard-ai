@@ -6,7 +6,6 @@ from backend.card_validation import (
     CardAnalysis, LevelProposal, Materials, Risk, parse_price, validate_card,
 )
 from backend.chart_levels import Fact
-from backend.citations import TagBook
 
 FACTS = [
     Fact("P-1", "현재가", D(3100)),
@@ -161,14 +160,6 @@ def test_zone_fact_distance_is_zero_inside_interval():
     assert card["levels"]["ceiling"]["source"] == "ai"
 
 
-def test_tagbook_renumbers_per_kind_across_cards():
-    book = TagBook()
-    assert book.rewrite("[NEWS-1] 와 [DOC-1]", {"NEWS-1": book.alias("NEWS", "a"), "DOC-1": book.alias("DOC", "r1")}) == "[NEWS-1] 와 [DOC-1]"
-    assert book.alias("NEWS", "b") == "NEWS-2"
-    assert book.alias("NEWS", "a") == "NEWS-1"
-    assert book.rewrite("[NEWS-1] x [P-3]", {"NEWS-1": "NEWS-2"}) == "[NEWS-2] x [P-3]"
-
-
 def test_unbracketed_tag_before_hangul_is_detected():
     bad = validate_card(proposal(low=("2982", ["P-2"], "NEWS-9에 따르면 지지")), M, LOCAL)
     assert bad["levels"]["low"]["source"] == "local"
@@ -177,7 +168,6 @@ def test_unbracketed_tag_before_hangul_is_detected():
     assert [n["alias"] for n in good["news"]] == ["NEWS-1"]
     zero = validate_card(proposal(low=("2982", ["P-2"], "NEWS-0 따르면 지지")), M, LOCAL)
     assert zero["levels"]["low"]["source"] == "local"
-    assert TagBook().rewrite("NEWS-1에 따르면", {"NEWS-1": "NEWS-4"}) == "NEWS-4에 따르면"
 
 
 def test_level_basis_must_be_all_existing_tags():

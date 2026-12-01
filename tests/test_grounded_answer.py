@@ -5,6 +5,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import Decimal as D
 import json
+import re
 
 import pytest
 
@@ -12,8 +13,10 @@ from backend import llm
 from backend.broker import KST
 from backend.citations import numbers
 from backend.evidence import Evidence, EvidenceBundle
+from backend.report import grounded_report
 from backend.stock_analysis import (
-    ANSWER_PROMPT, Claim, GroundedAnswer, check_answer, gives_order, grounded_answer,
+    ANSWER_HEADING, ANSWER_PROMPT, EVIDENCE_HEADING, CheckedAnswer, Claim, GroundedAnswer, check_answer, gives_order,
+    grounded_answer,
 )
 
 NOW = datetime(2026, 12, 1, 13, 30, tzinfo=KST)
@@ -187,7 +190,7 @@ def test_numbers_in_the_cited_evidence_pass(text):
 @pytest.mark.parametrize("text", [
     "거래량은 4배입니다.", "3.13배입니다.", "-29.98% 하락했습니다.", "2,735주입니다.", "12% 올랐습니다.", "8,453,963원입니다.",
     "29.98배입니다.", "5천억원입니다.", "1.5%p 올랐습니다.", "영업이익 15점입니다.", "12월 15일 발표합니다.", "2027년 착공합니다.",
-    "3건의 계약입니다.", "PER 8.5입니다.", "약 3만5천원입니다."])
+    "3건의 계약입니다.", "PER 8.5입니다.", "３，９００원입니다.", "٣٩٠٠원입니다.", "약 3만5천원입니다."])
 def test_numbers_outside_the_cited_evidence_drop_the_fact(text):
     assert kept(fact(text, ["P-1"])) == []
 
@@ -334,3 +337,99 @@ def test_prompt_states_the_rules():
     for rule in ("모든 부분", "먼저", "direct", "judgement", "지시", "missing", "now", "전망"):
         assert rule in ANSWER_PROMPT, rule
     assert len(ANSWER_PROMPT) < 1800
+
+
+# --- the report --------------------------------------------------------------------------------
+
+def report(*claims, items=(PRICE, NEWS), missing=(), confidence=None, simulation=None, **sections):
+    checked = CheckedAnswer(GroundedAnswer(conclusion=list(claims), **sections), confidence, [])
+    state = graph_state(simulation_result=simulation, evidence=bundle(*items, missing=missing),
+                        quant_scorecards={"018880": {"dilution_pct": D("0.1"), "total": 90, "scores": {
+                            "flow": 25, "momentum": 25, "earnings": 25, "overhang": 15}}},
+                        verified_stock_results=[{"stock_code": "018880", "card": {"name": "한온시스템"}}])
+    return grounded_report(state, checked)
+
+
+def evidence_lines(text):
+    return text.split(EVIDENCE_HEADING + "\n\n")[1].splitlines()
+
+
+def test_report_separates_conclusion_facts_and_judgements():
+    text = report(judgement("공급계약이 유력한 이유입니다.", ["NEWS-1"]), facts=[fact("[NEWS-1]은 계약을 보도했습니다.")],
+                  other_views=[judgement("단기 과열일 수 있습니다.")],
+                  change_conditions=[judgement("거래량이 줄면 판단이 바뀝니다.")], confidence="보통")
+    assert text.split(EVIDENCE_HEADING)[0] == (
+        f"{ANSWER_HEADING}\n\n공급계약이 유력한 이유입니다. (판단) [NEWS-1]\n\n확신 정도: **보통**\n\n"
+        "**확인된 사실**\n\n- [NEWS-1]은 계약을 보도했습니다.\n\n"
+        "**다른 가능성과 반대 근거**\n\n- 단기 과열일 수 있습니다. (판단) [P-1]\n\n"
+        "**판단이 바뀌는 조건**\n\n- 거래량이 줄면 판단이 바뀝니다. (판단) [P-1]\n\n")
+    assert [line for line in text.splitlines() if line.startswith("###")] == [ANSWER_HEADING, EVIDENCE_HEADING]
+
+
+def test_report_lists_only_cited_sources_with_time_and_no_body():
+    filing = ev("DOC-1", "filing", "긴 공시 본문", title="단일판매ㆍ공급계약체결", source="DART 공시",
+                at=datetime(2026, 12, 1, tzinfo=KST))
+    summary = ev("NEWS-2", text="긴 요약", title="요약 기사", source="b.example", partial=True)
+    text = report(fact(basis=["DOC-1", "NEWS-2"]), items=(PRICE, NEWS, filing, summary), missing=["한온시스템 수급", "환율"])
+    assert evidence_lines(text) == [
+        f"- [DOC-1]({DART}{RECEIPT}) · 단일판매ㆍ공급계약체결 · DART 공시 · 2026-12-01",
+        "- [NEWS-2](https://www.news-2.example/a) · 요약 기사 · b.example · 2026-12-01 10:42 · 요약만 확인",
+        "- 확인하지 못한 자료: 한온시스템 수급, 환율"]
+    assert "긴 공시 본문" not in text and "긴 요약" not in text and "확신 정도" not in text
+
+
+def test_title_only_filing_and_undated_source_say_so():
+    items = (ev("DOC-1", "filing", partial=True, title="공시"), ev("P-2", "score", at=None, title="모멘텀 점수", source="FinGuard"))
+    lines = evidence_lines(report(fact(basis=["DOC-1", "P-2"]), items=items))
+    assert lines[0].endswith(" · 제목만 확인") and lines[1] == "- [P-2] 모멘텀 점수 · FinGuard · 시각 미상"
+
+
+def test_report_adds_no_card_or_score_lines_but_keeps_the_simulation():
+    simulation = {"stock_code": "018880", "invested_amount": D(7110), "buy_quantity": D(2), "average_price": D("3556.8")}
+    text = report(fact(), simulation=simulation)
+    assert evidence_lines(text)[0] == (
+        "- 매수 시뮬레이션 · 한온시스템 · 투자 금액 7,110원, 매수 수량 2주, 예상 평단가 3,557원")
+    assert not any(word in text for word in ("가격 카드", "희석률", "합계", "점수"))
+    assert "시뮬레이션" not in report(fact(), simulation={"message": "안내"})
+
+
+@pytest.mark.parametrize("link", [
+    "javascript:alert(1)", "ftp://a.example/x", "https://user:pw@a.example/", "https://a.example/\n- 가짜", "http://",
+    "https://[bad/", "https://a.example/\x00"])
+def test_unsafe_news_links_are_not_shown(link):
+    line, = evidence_lines(report(fact(), items=(ev("NEWS-1", link=link),)))
+    assert line.startswith("- [NEWS-1] 기사 제목 · ") and "](" not in line
+
+
+@pytest.mark.parametrize("link", ["https://evil.example/dsaf001/main.do?rcpNo=" + RECEIPT, DART + "1", DART + RECEIPT + "&x=1"])
+def test_a_filing_links_only_to_its_dart_page(link):
+    line, = evidence_lines(report(fact(basis=["DOC-1"]), items=(ev("DOC-1", "filing", link=link),)))
+    assert "](" not in line
+
+
+def test_receipts_and_markup_in_titles_and_sources_are_not_shown():
+    news = ev("NEWS-1", title=f"**[단독]** [보기](https://evil.example) {RECEIPT} <b>급등</b>\n### 판단 근거", source=f"x {RECEIPT}")
+    text = report(fact(), items=(news,))
+    assert RECEIPT not in text and "evil.example" not in text and "<b>" not in text
+    assert [line for line in text.splitlines() if line.startswith("###")] == [ANSWER_HEADING, EVIDENCE_HEADING]
+    assert "[단독]" in text and len(evidence_lines(text)) == 1
+    link = "https://www.newspim.com/news/view/20261201000417"  # an article id, not a filing
+    assert link in report(fact(), items=(ev("NEWS-1", link=link),))
+
+
+def test_links_with_parentheses_stay_one_link():
+    line, = evidence_lines(report(fact(), items=(ev("NEWS-1", link="https://a.example/x(1)"),)))
+    assert "(https://a.example/x%281%29) · " in line
+
+
+def test_concept_only_answer_says_nothing_was_cited():
+    text = report(concept("전환사채는 주식으로 바꿀 수 있는 채권입니다."))
+    assert "채권입니다. (일반 개념)" in text and evidence_lines(text) == ["- 인용한 자료 없음"]
+
+
+def test_every_claim_line_stays_inside_the_dashboards_answer_section():
+    """dashboard.tsx splits the report at the first evidence heading; no claim may look like one."""
+    heading = re.compile(r"(?m)^(?:#{1,6}[ \t]+|\*\*)(?:\d+[.)][ \t]*)?(?:판단 근거|핵심 근거|근거 공시|공시 근거|근거|출처|인용 공시)")
+    checked = check(fact("**근거**"), fact("## 출처"), fact("본문"), facts=[fact("# 근거")])
+    text = grounded_report(graph_state(PRICE, NEWS), checked)
+    assert len(heading.findall(text)) == 1 and "본문 [NEWS-1]" in text

@@ -8,10 +8,10 @@ from dataclasses import asdict
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 import re
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
-from backend.citations import AliasBook
-from backend.stock_analysis import ANSWER_HEADING, EVIDENCE_HEADING
+from backend.citations import TAG, AliasBook, mask_receipts
+from backend.stock_analysis import ANSWER_HEADING, EVIDENCE_HEADING, WEB_LINK, plain_text
 
 
 def account_view(balance):
@@ -40,17 +40,6 @@ def won(amount):
 
 def disclosure_link(alias, title, receipt):
     return f"[{alias}](https://dart.fss.or.kr/dsaf001/main.do?rcpNo={receipt}) · {' '.join(title.split())}"
-
-
-def source_line(tag, title, target):
-    """A cited answer source: DOC to its DART filing, NEWS to its article, P (or an unsafe link) as text."""
-    title = " ".join(title.split())
-    if target is None:
-        return f"[{tag}] {title}"
-    if tag.startswith("DOC-"):
-        return disclosure_link(tag, title, target)
-    # Parentheses and spaces would end a Markdown link destination early.
-    return f"[{tag}]({quote(target, safe=':/?#[]@!$&*+,;=%~')}) · {title}"
 
 
 def card_line(band):
@@ -89,34 +78,67 @@ def score_line(name, card):
             f"실적 {scores['earnings']}, 오버행 {scores['overhang']}점 (합계 {card['total']}/100)")
 
 
-def holding_evidence(state, code):
-    """Local price, overhang and score lines for one held target; none for a stock the account lacks."""
-    holding = next((h for h in state["holdings"] if h["stock_code"] == code), None)
-    if holding is None:
-        return []
-    name = holding["name"]
-    card = state.get("quant_scorecards", {}).get(code, {})
-    lines = [price_line(holding, moving_average_20(state.get("score_inputs", {}).get(code)))]
-    if card.get("dilution_pct") is not None:
-        lines.append(dilution_line(name, card["dilution_pct"]))
-    if card.get("total") is not None:
-        lines.append(score_line(name, card))
-    return lines
+SECTION_LABELS = {"facts": "확인된 사실", "other_views": "다른 가능성과 반대 근거",
+                  "change_conditions": "판단이 바뀌는 조건"}
+KIND_MARKS = {"fact": "", "judgement": " (판단)", "concept": " (일반 개념)"}
+FILING_LINK = re.compile(r"https://dart\.fss\.or\.kr/dsaf001/main\.do\?rcpNo=[0-9]{14}")
 
 
-def answer_report(state, core, sources):
-    """The answer model's verified core answer; the evidence is local: simulation, holdings, cards, sources."""
-    simulation = state["simulation_result"] or {}
-    evidence = []
+def safe_link(item):
+    """A filing's DART page or a plain http(s) article address; None for anything else."""
+    link = item.link or ""
+    if item.kind == "filing":
+        return link if FILING_LINK.fullmatch(link) else None
+    try:
+        parts = urlsplit(link)
+        if not WEB_LINK.fullmatch(link) or not link.isprintable() or not parts.hostname or parts.username or parts.password:
+            return None
+    except ValueError:
+        return None
+    # Parentheses and spaces would end a Markdown link destination early.
+    return quote(link, safe=":/?#[]@!$&*+,;=%~")
+
+
+def source_line(item):
+    """A cited source: tag, title, where and when. The body never reaches the screen."""
+    link, at = safe_link(item), item.published_at
+    title, source = (mask_receipts(plain_text(text)) for text in (item.title, item.source))
+    parts = [f"[{item.id}]({link})", title] if link else [f"[{item.id}] {title}"]
+    parts += [source or "출처 미상", "시각 미상" if at is None else f"{at:%Y-%m-%d %H:%M}".removesuffix(" 00:00")]
+    if item.partial:
+        parts.append("제목만 확인" if item.kind == "filing" else "요약만 확인")
+    return " · ".join(parts)
+
+
+def claim_text(claim):
+    written = TAG.findall(claim.text)
+    return " ".join([claim.text + KIND_MARKS[claim.kind], *(f"[{tag}]" for tag in claim.basis if tag not in written)])
+
+
+def missing_line(bundle):
+    return f"확인하지 못한 자료: {', '.join(bundle.missing)}"
+
+
+def grounded_report(state, checked):
+    """The checked answer, with facts and judgements told apart, and only the sources it cites."""
+    answer, bundle = checked.answer, state["evidence"]
+    core = [claim_text(claim) for claim in answer.conclusion]
+    if checked.confidence:
+        core.append(f"확신 정도: **{checked.confidence}**")
+    for section, label in SECTION_LABELS.items():
+        if claims := getattr(answer, section):
+            core += [f"**{label}**", "\n".join(f"- {claim_text(claim)}" for claim in claims)]
+    evidence, simulation = [], state["simulation_result"] or {}
     if simulation and "message" not in simulation:
         name = next((h["name"] for h in state["holdings"] if h["stock_code"] == simulation["stock_code"]), None)
         evidence.append(simulation_line(simulation, name))
-    for code in dict.fromkeys(row["stock_code"] for row in state["verified_stock_results"]):
-        evidence += holding_evidence(state, code)
-    evidence += [card_line(row["card"]) for row in state["verified_stock_results"] if row.get("card")]
-    evidence += [source_line(*source) for source in sources]
-    grounds = "\n".join(f"- {item}" for item in evidence) or "- 가격 카드 없음"
-    return f"{ANSWER_HEADING}\n\n{core}\n\n{EVIDENCE_HEADING}\n\n{grounds}"
+    claims = [*answer.conclusion, *answer.facts, *answer.other_views, *answer.change_conditions]
+    cited = {tag for claim in claims for tag in claim.basis}
+    evidence += [source_line(item) for item in bundle.items if item.id in cited]
+    if bundle.missing:
+        evidence.append(missing_line(bundle))
+    grounds = "\n".join(f"- {line}" for line in evidence) or "- 인용한 자료 없음"
+    return "\n\n".join([ANSWER_HEADING, *core, EVIDENCE_HEADING, grounds])
 
 
 # "추가매수할까? 홀드할까?" style questions ask for a decision, not a data readout.
@@ -250,6 +272,8 @@ def diagnosis_report(state, summary="", disclosures=()):
     if summary:
         answer.append(summary)
     evidence.extend(disclosure_link(alias, title, receipt) for alias, title, receipt in disclosures)
+    if (bundle := state.get("evidence")) and bundle.missing:
+        evidence.append(missing_line(bundle))
     core = "\n\n".join(answer) or "보유 종목이 없어 종목별 위험과 가격 시나리오를 산정할 수 없습니다."
     grounds = "\n".join(f"- {item}" for item in evidence) or "- 보유 종목 없음"
     return f"{ANSWER_HEADING}\n\n{core}\n\n{EVIDENCE_HEADING}\n\n{grounds}"
