@@ -9,7 +9,7 @@ import httpx
 from langchain_core.messages import AIMessage
 import pytest
 
-from backend import dart_rag, llm, portfolio_market, price_card, stock_analysis
+from backend import dart_rag, llm, portfolio_graph, portfolio_market, price_card, stock_analysis
 from backend.broker import (
     KST, LIVE, VIRTUAL, Balance, BrokerConnector, BrokerError, BrokerSettings, Credentials, DailyBar,
     FiveDayFlow, Holding, InvestorFlow,
@@ -77,6 +77,8 @@ def setup_market(monkeypatch, positions):
     stocks = {h.stock_code: Stock(h.stock_code, h.corp_code, h.isin_cd, None, h.name, h.asset_type,
                                   "261", D(10000)) for h in positions}
     monkeypatch.setattr(portfolio_market, "fetch_stocks", AsyncMock(return_value=stocks))
+    # Graph tests never read stock_master; held names still match through the account's own labels.
+    monkeypatch.setattr(portfolio_graph, "mentioned_stocks", AsyncMock(return_value=[]))
     event = {"corp_code": "00000001", "rcept_no": RECEIPT, "event_type": "CB",
              "board_resolution_date": DAY, "convertible_shares": 10}
     monkeypatch.setattr(portfolio_market, "outstanding_events", AsyncMock(return_value=[event]))
@@ -485,7 +487,7 @@ def test_done_event_exposes_every_public_state_field_and_no_internal_one():
     from backend.portfolio_graph import PortfolioState
 
     internal = {"user_query", "selected_stock_code", "stock_analysis_results", "balance", "as_of",
-                "score_inputs"}
+                "score_inputs", "mentioned_codes"}
     assert set(PUBLIC_FIELDS) == set(PortfolioState.__annotations__) - internal
 
 

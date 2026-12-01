@@ -1,5 +1,7 @@
 """Read access to stock_master, which backend.sync_stock_master writes."""
 
+import re
+
 from psycopg.rows import dict_row
 
 from backend import db
@@ -15,6 +17,43 @@ async def fetch_stocks(codes: list[str]) -> dict[str, Stock]:
             "SELECT stock_code, corp_code, isin_cd, crno, corp_name, asset_type, induty_code, "
             "listed_shares::numeric, market FROM stock_master WHERE stock_code = ANY(%s)", (codes,))
         return {row["stock_code"]: Stock(**row) for row in await cursor.fetchall()}
+
+
+def match_labels(query: str, labels: list[tuple[str, str]]) -> list[str]:
+    """Codes whose (label, code) occurs in the query, in order; of overlapping labels only the longest counts.
+
+    Latin letters and digits never match inside a longer word or number. A name of two or fewer
+    characters must also start a word, because it is often the tail of an ordinary one.
+    """
+    query, spans = query.lower(), []
+    for label, code in labels:
+        if not (label := label.strip().lower()):
+            continue
+        before = r"(?<!\w)" if len(label) <= 2 else r"(?<![0-9a-z])" if label[0].isascii() else ""
+        after = r"(?![0-9a-z])" if label[-1].isascii() else ""
+        if label.isdigit():
+            after += "(?!원)"  # a six-digit amount, not a code
+        spans += [(*found.span(), code) for found in re.finditer(before + re.escape(label) + after, query)]
+    kept = []
+    for span in sorted(spans, key=lambda s: (s[0] - s[1], s[0])):
+        if all(span[1] <= other[0] or other[1] <= span[0] for other in kept):
+            kept.append(span)
+    return list(dict.fromkeys(code for _, _, code in sorted(kept)))
+
+
+async def mentioned_stocks(query: str) -> list[Stock]:
+    """Stocks, held or not, that the question names by name or code, in question order."""
+    if not query.strip():
+        return []
+    async with db.connection(row_factory=dict_row) as conn:
+        cursor = await conn.execute(
+            "SELECT stock_code, corp_code, isin_cd, crno, corp_name, asset_type, induty_code, "
+            "listed_shares::numeric, market FROM stock_master "
+            "WHERE strpos(lower(%(q)s), lower(corp_name)) > 0 OR strpos(lower(%(q)s), lower(stock_code)) > 0",
+            {"q": query})
+        stocks = {row["stock_code"]: Stock(**row) for row in await cursor.fetchall()}
+    labels = [(label, code) for code, stock in stocks.items() for label in (stock.corp_name, code)]
+    return [stocks[code] for code in match_labels(query, labels)]
 
 
 async def search_stocks(query: str) -> list[dict]:

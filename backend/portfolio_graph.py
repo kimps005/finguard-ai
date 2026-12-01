@@ -19,6 +19,7 @@ from backend.broker import Balance
 from backend.finance_calc import calculate_scorecard, simulate_purchase
 from backend.portfolio_market import MarketData, ScoreInputs
 from backend.report import account_view, answer_report, diagnosis_report, quote_parts
+from backend.stock_master import match_labels, mentioned_stocks
 from backend.timing import timed
 
 
@@ -26,6 +27,8 @@ logger = logging.getLogger(__name__)
 MAX_TARGETS = 3
 # Chat waits this long for the analyst's card after the local card, then answers with the local card.
 CARD_WAIT_SECONDS = 45
+# A slow stock_master lookup falls back to the held names instead of delaying the answer.
+MENTION_TIMEOUT = 3
 SLOW_CARD_WARNING = "가격 카드 AI 분석이 늦어 기본 계산 카드로 답합니다."
 
 
@@ -51,6 +54,7 @@ class PortfolioState(Query, total=False):
     balance: Balance
     as_of: date
     score_inputs: dict[str, ScoreInputs]
+    mentioned_codes: list[str]
 
 
 async def router_node(state):
@@ -59,9 +63,13 @@ async def router_node(state):
     diagnosis = re.search(
         r"분석|위험|리스크|진단|공시|환율|금리|수급|뉴스|전망|영향|이유|왜|악재|어때|유리|불리|"
         r"보호예수|오버행|실적|추천|전환사채|신주인수권|증자|희석|채권|모멘텀|스코어|금융|cb|bw", query)
+    # Questions that ask for a judgment are never a plain lookup, whatever figure they mention.
+    judgment = re.search(
+        r"언제|[할팔살갈오를릴질될]까|오르|올라|올랐|내리|내려|내릴|떨어|팔아|팔지|매도|사야|살지|"
+        r"보유할|보유해|홀드|줄여|줄일|늘려|늘릴|회복|본전|손절|익절|급등|급락", query)
     if re.search(r"물타|추매|추가매수|시뮬|리밸런|매수하면|사면|simulation", query):
         intent = "simulation"
-    elif lookup and not diagnosis:
+    elif lookup and not (diagnosis or judgment):
         intent = "fast_lookup"
     else:
         intent = "deep_diagnosis"
@@ -70,25 +78,35 @@ async def router_node(state):
 
 
 def target_codes(state) -> list[str]:
-    """The selected stock, then the holdings the question names in order, at most three.
+    """The stocks the question names; else the selected one; else the heaviest STOCK holdings, at most three.
 
-    A question that names no holding is about the portfolio: the selected stock is followed by the
-    heaviest STOCK holdings. Score inputs are not required: a selected stock the account does not
-    hold has none, and price_card decides held or not on its own.
+    A question about the whole account uses the heaviest holdings even when a stock is selected.
+    Score inputs are not required: a stock the account does not hold has none, and price_card
+    decides held or not on its own.
     """
-    query, holdings = state["user_query"], state["holdings"]
-    codes = [selected] if (selected := state.get("selected_stock_code")) else []
-    mentions = []
-    for holding in holdings:
-        found = [query.find(label) for label in (holding["stock_code"], holding["name"]) if label and label in query]
-        if found:
-            mentions.append((min(found), holding["stock_code"]))
-    if mentions:
-        codes += [code for _, code in sorted(mentions)]
+    query = re.sub(r"\s+", "", state["user_query"])
+    selected = state.get("selected_stock_code")
+    if mentioned := state.get("mentioned_codes", []):
+        codes = mentioned
+    elif selected and not re.search(r"내계좌|포트폴리오|보유종목", query):
+        codes = [selected]
     else:
-        stocks = [h for h in holdings if h["asset_type"] == "STOCK"]
-        codes += [h["stock_code"] for h in sorted(stocks, key=lambda h: (-h["weight"], h["stock_code"]))]
+        stocks = [h for h in state["holdings"] if h["asset_type"] == "STOCK"]
+        codes = [h["stock_code"] for h in sorted(stocks, key=lambda h: (-h["weight"], h["stock_code"]))]
     return list(dict.fromkeys(codes))[:MAX_TARGETS]
+
+
+async def find_mentions(query, holdings) -> list[str]:
+    """Codes the question names, from stock_master and the account's own labels."""
+    try:
+        async with asyncio.timeout(MENTION_TIMEOUT):
+            stocks = await mentioned_stocks(query)
+    except Exception as exc:  # The account's own labels still find held stocks.
+        logger.warning("Mentioned stock lookup failed (%s)", type(exc).__name__)
+        stocks = []
+    labels = [(label, h["stock_code"]) for h in holdings for label in (h["stock_code"], h["name"])]
+    labels += [(label, s.stock_code) for s in stocks for label in (s.stock_code, s.corp_name)]
+    return match_labels(query, labels)
 
 
 def route_to_stock_workers(state: PortfolioState) -> str | list[Send]:
@@ -153,7 +171,8 @@ def build_graph(market: MarketData):
         for row in view["holdings"]:
             if entry := inputs.get(row["stock_code"]):
                 row.update(asset_type=entry.stock.asset_type, corp_code=entry.stock.corp_code)
-        return {**view, "balance": balance, "as_of": on, "macro_context": macro, "score_inputs": inputs,
+        mentioned = await find_mentions(state["user_query"], view["holdings"])
+        return {**view, "mentioned_codes": mentioned, "balance": balance, "as_of": on, "macro_context": macro, "score_inputs": inputs,
                 "guardrail_warnings": state["guardrail_warnings"] + warnings}
 
     async def quant_scorecard_node(state):

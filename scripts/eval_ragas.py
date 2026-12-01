@@ -28,7 +28,7 @@ if __package__ in (None, ""):
 import psycopg
 from psycopg import sql
 
-from backend import dart_rag, llm, price_card, stock_analysis
+from backend import dart_rag, llm, portfolio_graph, price_card, stock_analysis
 from backend.broker import Balance, DailyBar, FiveDayFlow, Holding, InvestorFlow, Quote
 from backend.dart_etl import INSERT_CHUNK
 from backend.finance_calc import ANNUAL, THIRD, LockupRelease, calculate_scorecard, simulate_purchase
@@ -234,6 +234,7 @@ async def run_case(case, *, dry_run):
     done = None
     with (patch.object(llm, "invoke", invoke), patch.object(llm, "invoke_gemini", invoke_gemini),
           patch.object(price_card, "fetch_stocks", AsyncMock(return_value={stock.stock_code: stock})),
+          patch.object(portfolio_graph, "mentioned_stocks", AsyncMock(return_value=[stock])),
           patch.object(price_card, "record_card", AsyncMock())):
         async for frame in chat_events(graph, query):
             event, data, *_ = frame.splitlines()

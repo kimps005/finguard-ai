@@ -21,7 +21,7 @@ import uvicorn
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend import dart_rag, llm, price_card, stock_analysis
+from backend import dart_rag, llm, portfolio_graph, price_card, stock_analysis
 from backend.broker import Balance, FiveDayFlow, Holding, InvestorFlow, Quote
 from backend.main import app
 from backend.market_time import KST
@@ -131,6 +131,7 @@ async def run_backend(client, first_status_received):
         patch.object(dart_rag, "search", AsyncMock(return_value=rows)),
         patch.object(llm, "invoke", offline_invoke),
         patch.object(price_card, "fetch_stocks", AsyncMock(return_value={STOCK.stock_code: STOCK})),
+        patch.object(portfolio_graph, "mentioned_stocks", AsyncMock(return_value=[STOCK])),
         patch.object(price_card, "record_card", AsyncMock()),
         socket.socket() as listener,
     ):
