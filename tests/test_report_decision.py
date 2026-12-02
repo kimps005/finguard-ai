@@ -5,18 +5,20 @@ from types import SimpleNamespace
 import pytest
 
 from backend.report import diagnosis_report
+from backend.stock_analysis import EVIDENCE_HEADING
 
 
 QUESTION = "한온시스템 추가매수할까? 홀드할까? 더 오를 것 같은데 어떻게 해?"
 
 
-def state(query, *, current="3100", ma20="3168", foreign="750879", institution="1325060", simulation=None):
+def state(query, *, current="3100", ma20="3168", foreign="750879", institution="1325060", simulation=None,
+          card=None):
     holding = {"stock_code": "018880", "name": "한온시스템", "current_price": D(current),
                "average_price": D("3557.727272"), "weight": D("0.5")}
     bars = tuple(SimpleNamespace(close=D(ma20)) for _ in range(20))
     flow = SimpleNamespace(foreign_net_buy=D(foreign), institution_net_buy=D(institution))
     return {"user_query": query, "simulation_result": simulation, "holdings": [holding],
-            "stock_analysis_results": [], "quant_scorecards": {},
+            "stock_analysis_results": [], "quant_scorecards": {"018880": card} if card else {},
             "score_inputs": {"018880": SimpleNamespace(bars=bars, flow=flow, events=[])},
             "as_of": date(2026, 11, 20)}
 
@@ -50,3 +52,61 @@ def test_plain_diagnosis_has_no_decision_verdict():
     report = diagnosis_report(state("한온시스템 공시 위험을 진단해 줘"))
     assert "추가매수·보유 판단" not in report
     assert first_paragraph(report).startswith("**한온시스템** 현재가 3,100원")
+
+
+def scorecard(earnings, overhang, flow, momentum):
+    scores = {"earnings": earnings, "overhang": overhang, "flow": flow, "momentum": momentum}
+    total = None if None in scores.values() else sum(scores.values())
+    return {"scores": scores, "total": total, "dilution_pct": None}
+
+
+def evidence_lines(report):
+    return report.split(EVIDENCE_HEADING, 1)[1]
+
+
+@pytest.mark.parametrize("card,reasons", [
+    (scorecard(0, 25, 20, 20), ("실적 점수 0점",)),
+    (scorecard(20, 0, 20, 20), ("오버행 점수 0점",)),
+    (scorecard(10, 10, 15, 10), ("합계 점수 45/100",)),
+    (scorecard(0, 0, 10, 5), ("실적 점수 0점", "오버행 점수 0점", "합계 점수 15/100")),
+])
+def test_met_technical_condition_is_lowered_by_weak_scores(card, reasons):
+    report = diagnosis_report(state(QUESTION, current="3300", card=card))
+    answer = first_paragraph(report)
+    assert "기술적 조건은 충족했지만" in answer
+    assert "추가매수는 보수적으로 검토할 조건" in answer
+    assert "추가매수를 검토할 조건이 충족됐습니다" not in answer
+    assert all(reason in answer for reason in reasons)
+    # Every score the verdict names is in the score evidence line.
+    grounds = evidence_lines(report)
+    assert f"합계 {card['total']}/100" in grounds
+    if "실적 점수 0점" in reasons:
+        assert "실적 0," in grounds
+    if "오버행 점수 0점" in reasons:
+        assert "오버행 0점" in grounds
+
+
+def test_met_technical_condition_with_sound_scores_stays_met():
+    answer = first_paragraph(diagnosis_report(state(QUESTION, current="3300", card=scorecard(20, 25, 20, 15))))
+    assert "추가매수를 검토할 조건이 충족됐습니다" in answer
+    assert "보수적으로" not in answer
+
+
+@pytest.mark.parametrize("kwargs", [
+    {},
+    {"current": "3300", "foreign": "-10"},
+    {"foreign": "-10", "institution": "-20"},
+])
+def test_unmet_technical_condition_with_high_score_names_both(kwargs):
+    report = diagnosis_report(state(QUESTION, card=scorecard(20, 25, 20, 15), **kwargs))
+    answer = first_paragraph(report)
+    assert "합계 점수 80/100으로 점수는 양호하지만" in answer
+    assert "20일선·수급 조건이 아직 모두 갖춰지지 않았습니다" in answer
+    assert "합계 80/100" in evidence_lines(report)
+
+
+def test_unknown_score_keeps_the_technical_verdict():
+    card = scorecard(None, 0, 20, 20)
+    answer = first_paragraph(diagnosis_report(state(QUESTION, current="3300", card=card)))
+    assert "추가매수를 검토할 조건이 충족됐습니다" in answer
+    assert "점수" not in answer.split(" 평단가는")[0]

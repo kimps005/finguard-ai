@@ -151,28 +151,63 @@ DECISION_QUESTION = re.compile(
     r"어떻게\s*(?:해|할)|어떡")
 
 
-def decision_verdict(current, ma20, flow):
-    """Conditional add/hold verdict from price-vs-MA20 and five-day flow. Never a firm order."""
-    if ma20 is None or flow is None:
-        return "20일선이나 수급 자료가 부족해 추가매수 조건을 판단할 수 없습니다."
+# Scorecard thresholds the verdict must not contradict (scores are 0..25 each, total 0..100).
+RISK_ITEM_SCORE = 0      # an earnings or overhang score at this level is a named risk
+WEAK_TOTAL_SCORE = 50    # a total below this lowers a met technical condition
+STRONG_TOTAL_SCORE = 70  # a total at or above this is called sound even when the price is not ready
+RISK_ITEMS = {"earnings": "실적", "overhang": "오버행"}
+
+
+def score_risks(card):
+    """Why the scorecard weakens an add-on purchase, in words score_line() backs up."""
+    reasons = [f"{label} 점수 {RISK_ITEM_SCORE}점" for item, label in RISK_ITEMS.items()
+               if card["scores"][item] <= RISK_ITEM_SCORE]
+    if card["total"] < WEAK_TOTAL_SCORE:
+        reasons.append(f"합계 점수 {card['total']}/100")
+    return reasons
+
+
+def technical_verdict(current, ma20, flow):
+    """(met, verdict) from price-vs-MA20 and five-day flow alone."""
     line = won(ma20)
     foreign, institution = flow.foreign_net_buy, flow.institution_net_buy
     buying, selling = foreign > 0 and institution > 0, foreign < 0 and institution < 0
     if current > ma20:
         if buying:
-            return (f"20일선 위에서 외국인·기관 순매수가 이어져 추가매수를 검토할 조건이 충족됐습니다. "
-                    f"20일선 {line}을 다시 밑돌면 이 조건은 깨집니다.")
-        return ("현재가는 20일선 위지만 외국인·기관 순매수가 함께 이어지지 않아 추가매수 조건은 일부만 충족됐습니다. "
-                "순매수가 확인될 때까지는 보유 기준으로 보는 조건입니다.")
+            return True, (f"20일선 위에서 외국인·기관 순매수가 이어져 추가매수를 검토할 조건이 충족됐습니다. "
+                          f"20일선 {line}을 다시 밑돌면 이 조건은 깨집니다.")
+        return False, ("현재가는 20일선 위지만 외국인·기관 순매수가 함께 이어지지 않아 추가매수 조건은 일부만 "
+                       "충족됐습니다. 순매수가 확인될 때까지는 보유 기준으로 보는 조건입니다.")
     if buying:
-        return ("외국인·기관 순매수는 상승 기대를 뒷받침하지만 현재가가 20일선 아래라 추가매수 조건은 아직 "
-                f"충족되지 않았습니다. 지금은 보유하며 20일선 {line} 회복과 순매수 지속을 확인한 뒤 "
-                "추가매수를 검토하는 조건입니다.")
+        return False, ("외국인·기관 순매수는 상승 기대를 뒷받침하지만 현재가가 20일선 아래라 추가매수 조건은 아직 "
+                       f"충족되지 않았습니다. 지금은 보유하며 20일선 {line} 회복과 순매수 지속을 확인한 뒤 "
+                       "추가매수를 검토하는 조건입니다.")
     if selling:
-        return ("20일선 아래에서 외국인·기관이 함께 순매도해 추가매수 조건이 충족되지 않았고, "
-                "보유 여부도 하방 위험을 재평가할 구간입니다.")
-    return ("현재가가 20일선 아래이고 외국인·기관 수급이 엇갈려 추가매수 조건이 충족되지 않았습니다. "
-            f"20일선 {line} 회복 전까지는 보유 기준으로 보는 조건입니다.")
+        return False, ("20일선 아래에서 외국인·기관이 함께 순매도해 추가매수 조건이 충족되지 않았고, "
+                       "보유 여부도 하방 위험을 재평가할 구간입니다.")
+    return False, ("현재가가 20일선 아래이고 외국인·기관 수급이 엇갈려 추가매수 조건이 충족되지 않았습니다. "
+                   f"20일선 {line} 회복 전까지는 보유 기준으로 보는 조건입니다.")
+
+
+def decision_verdict(current, ma20, flow, card=None):
+    """Conditional add/hold verdict from price-vs-MA20 and five-day flow, kept consistent with the
+    scorecard the same report shows. `card` counts only with a total, as only then score_line()
+    lists its figures. Never a firm order."""
+    if ma20 is None or flow is None:
+        return "20일선이나 수급 자료가 부족해 추가매수 조건을 판단할 수 없습니다."
+    met, verdict = technical_verdict(current, ma20, flow)
+    if card is None or card.get("total") is None:
+        return verdict
+    if met:
+        if reasons := score_risks(card):
+            return (f"20일선 위에서 외국인·기관 순매수가 이어져 기술적 조건은 충족했지만, {'·'.join(reasons)}"
+                    "의 위험 때문에 추가매수는 보수적으로 검토할 조건입니다. "
+                    f"20일선 {won(ma20)}을 다시 밑돌면 기술적 조건도 깨집니다.")
+        return verdict
+    if card["total"] >= STRONG_TOTAL_SCORE:
+        verdict += (f" 합계 점수 {card['total']}/100으로 점수는 양호하지만 "
+                    "20일선·수급 조건이 아직 모두 갖춰지지 않았습니다.")
+    return verdict
 
 
 def diagnosis_report(state, summary="", disclosures=()):
@@ -231,7 +266,7 @@ def diagnosis_report(state, summary="", disclosures=()):
                             f"기관 {flow.institution_net_buy:,}주")
         if decision:
             # Answer the question before the figures that back it.
-            verdict = decision_verdict(h["current_price"], ma20, inputs.flow if inputs else None)
+            verdict = decision_verdict(h["current_price"], ma20, inputs.flow if inputs else None, card)
             scenario = scenario.replace(f"**{name}** ", f"**{name}** 추가매수·보유 판단: {verdict} ", 1)
         dilution, total = card.get("dilution_pct"), card.get("total")
         if dilution is not None:
