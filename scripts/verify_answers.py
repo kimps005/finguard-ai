@@ -261,7 +261,7 @@ def local_issues(claim, context):
         issues.append("receipt")
     if stray_numbers(claim, json.dumps(context, ensure_ascii=False)):
         issues.append("number")
-    if stock_analysis.gives_order(claim.text):
+    if stock_analysis.ungrounded_order(claim.text, tags):
         issues.append("order")
     cited = [items[tag] for tag in tags if tag in items]
     if claim.direct and cited and TODAY.search(claim.text) and all(

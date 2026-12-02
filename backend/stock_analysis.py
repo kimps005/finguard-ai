@@ -15,8 +15,8 @@ from pydantic import BaseModel, PrivateAttr, StringConstraints, ValidationError,
 
 from backend import dart_rag, llm
 from backend.citations import (
-    CITATION_MARK, CODE, COUNTS, PERIOD, RECEIPT, TAG, TAG_MARK, Number, definitive_order, listed, mask_receipts, numbers,
-    with_rounded,
+    CITATION_MARK, CODE, COUNTS, PERIOD, RECEIPT, TAG, TAG_MARK, Number, definitive_order, grounded_order, listed,
+    mask_receipts, numbers, with_rounded,
 )
 from backend.market_time import KST
 from backend.serialization import dump
@@ -124,10 +124,12 @@ ANSWER_PROMPT = (
     "- 질문의 모든 부분에 conclusion에서 먼저 직접 답하되 부분마다 서로 다른 conclusion 주장으로 나눠라. 원인을 물으면 이유를, 시점을 물으면 기간과 조건을 "
     "스스로 판단해 답한다. 카드 가격이나 자료를 나열하지 마라.\n"
     "- 근거가 있으면 '오늘 더 오르고 내일은 내릴 것 같다' 같은 방향 전망도 말하라. 결론이 미래 전망이면 "
-    "forecast=true다. 매수·매도를 지시하거나 권하지 말고 조건과 시나리오(최대 3개)로 말하라.\n"
+    "forecast=true다. 매수·매도 의견도 말할 수 있다. 그 주장의 basis에는 P- 또는 DOC- 근거를 넣고 가격·기간 조건을 "
+    "함께 말하라. 뉴스만으로는 매수·매도를 말하지 마라. '반드시'·'무조건'·'당장'·'꼭' 같은 단정 표현은 쓰지 마라. "
+    "판단이 갈리면 시나리오(최대 3개)로 나눠라.\n"
     "- 주장 하나에 내용 하나만 한두 문장으로 짧게 담고 kind를 정하라.\n"
     "  fact: 자료에 적힌 내용. 원인은 자료가 그 인과를 직접 말할 때만 fact이고 이때만 direct=true다.\n"
-    "  judgement: 원인 추정, 전망, 기간, 매도 조건. 가격·수급만 보고 추론한 원인도 judgement다.\n"
+    "  judgement: 원인 추정, 전망, 기간, 매수·매도 의견과 조건. 가격·수급만 보고 추론한 원인도 judgement다.\n"
     "  concept: 일반 개념 설명. 종목·계좌·현재 시장·금액·비율을 넣지 않는다.\n"
     "- fact와 judgement는 basis에 바탕이 된 evidence의 id를 반드시 넣어라(예: \"NEWS-1\"). account나 simulation을 "
     "쓴 주장에도 관련 evidence id를 붙여라. 없는 번호를 만들지 마라.\n"
@@ -253,6 +255,11 @@ def gives_order(text):
     return bool(ORDER.search(text)) or definitive_order(REJECTED_ORDER.sub(" ", text))
 
 
+def ungrounded_order(text, tags):
+    """True when the text tells the user to buy or sell without a [P-n]·[DOC-n] tag or with 반드시·무조건·당장·꼭."""
+    return gives_order(text) and not grounded_order(REJECTED_ORDER.sub(" ", text), tags)
+
+
 def evidence_numbers(item: "Evidence"):
     found = numbers(ascii_forms(f"{item.title}\n{item.text}"))
     for at in (item.published_at, item.collected_at):
@@ -366,7 +373,7 @@ def check_answer(raw: GroundedAnswer, bundle: "EvidenceBundle", allowed: set[Dec
             reason = "unknown"
         elif not TAG_MARK.sub("", text).strip(" .,·-"):
             reason = "malformed"
-        elif gives_order(text):
+        elif ungrounded_order(text, tags):
             reason = "order"
         elif claim.kind == "concept":
             reason = "concept" if _specific(text, bundle) else None
@@ -398,7 +405,7 @@ def check_answer(raw: GroundedAnswer, bundle: "EvidenceBundle", allowed: set[Dec
         warnings.append(f"등록되지 않은 근거 번호({', '.join(sorted(unknown))})가 있는 주장 {dropped['unknown']}개를 제외했습니다.")
     # Counts only: repeating an unverified figure in a warning would show it to the user anyway.
     for reason, label in (("receipt", "공시번호를 그대로 쓴"), ("number", "인용한 근거에 없는 수치가 있는"),
-                          ("order", "확정적 매수·매도 지시"), ("basis", "근거 번호가 없는"),
+                          ("order", "근거가 없거나 단정적인 매수·매도 지시"), ("basis", "근거 번호가 없는"),
                           ("concept", "개념 설명에 종목·계좌·시장·금액이 든"), ("malformed", "형식이 잘못된")):
         if dropped[reason]:
             warnings.append(f"{label} 주장 {dropped[reason]}개를 제외했습니다.")

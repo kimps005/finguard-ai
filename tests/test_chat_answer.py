@@ -148,7 +148,7 @@ def test_wrong_claims_are_dropped_with_warnings_and_the_rest_streams(monkeypatch
         {"kind": "judgement", "text": "95원을 지키는지가 관건입니다.", "basis": ["P-1", "P-2"]},
         {"kind": "fact", "text": "목표가는 3,900원입니다.", "basis": ["P-1"]},
         {"kind": "fact", "text": "호재 공시입니다.", "basis": ["DOC-9"]},
-        {"kind": "judgement", "text": "지금 매도하세요.", "basis": ["P-1"]},
+        {"kind": "judgement", "text": "무조건 매도하세요.", "basis": ["P-1"]},
         {"kind": "fact", "text": f"공시 {RECEIPT}입니다.", "basis": ["P-1"]}]}))
     done = stream(market, "왜 올라?", "000001")[-1][1]
     core = done["final_report"].split(EVIDENCE)[0]

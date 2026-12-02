@@ -215,12 +215,27 @@ def test_literal_two_week_horizon_is_allowed():
     assert validate_card(proposal(summary="12주 보유 중입니다."), M, LOCAL)["summary"] == ""
 
 
-@pytest.mark.parametrize("text", ["지금 매수하세요.", "삼성전자를 매수하세요.", "꼭 사세요."])
-def test_imperative_orders_are_rejected_in_card_text(text):
-    assert validate_card(proposal(summary=text), M, LOCAL)["summary"] == ""
+@pytest.mark.parametrize("text", ["반드시 매수하세요.", "꼭 사세요.", "당장 매도하십시오."])
+def test_orders_with_certainty_words_are_rejected_in_card_text(text):
+    assert validate_card(proposal(summary=f"[P-2] {text}"), M, LOCAL)["summary"] == ""
     assert validate_card(proposal(low=("2982", ["P-2"], text)), M, LOCAL)["levels"]["low"]["source"] == "local"
     card = validate_card(proposal(risks=[Risk(text=text, basis=["P-2"])]), M, LOCAL)
     assert card["risks"] == []
+
+
+@pytest.mark.parametrize("text", ["지금 매수하세요.", "삼성전자를 매수하세요.", "[NEWS-1] 악재라 매도하세요."])
+def test_orders_without_a_price_or_filing_tag_are_rejected_in_card_text(text):
+    assert validate_card(proposal(summary=text), M, LOCAL)["summary"] == ""
+    card = validate_card(proposal(risks=[Risk(text=text, basis=["NEWS-1"])]), M, LOCAL)
+    assert card["risks"] == []
+
+
+def test_orders_citing_a_price_or_filing_tag_are_kept_in_card_text():
+    text = "[P-2] 스윙 저점 부근이라 분할 매수하세요."
+    assert validate_card(proposal(summary=text), M, LOCAL)["summary"] == text
+    assert validate_card(proposal(low=("2982", ["P-2"], "지금 매수하세요.")), M, LOCAL)["levels"]["low"]["source"] == "ai"
+    risk = Risk(text="실적 부진이 이어지면 매도하세요.", basis=["DOC-1"])
+    assert validate_card(proposal(risks=[risk]), M, LOCAL)["risks"] == [{"text": risk.text, "basis": ["DOC-1"]}]
 
 
 def test_review_condition_is_not_an_order_in_card_text():

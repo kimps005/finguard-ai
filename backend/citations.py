@@ -25,9 +25,21 @@ DEFINITIVE_ORDER = re.compile(
     r"(?![^.!?\n]{0,6}?(?:검토|고려))")
 
 
+HYPED_ORDER = re.compile(
+    rf"(?:반드시|무조건|지금\s*바로|당장|꼭)\s*.{{0,6}}?(?:{_ORDER_VERB}|매수|매도|사야|팔아야)"
+    r"(?![^.!?\n]{0,6}?(?:검토|고려))")
+# A buy/sell call must lean on a price fact or a filing; news alone is not enough.
+ORDER_BASIS = ("P-", "DOC-")
+
+
 def definitive_order(text: str) -> bool:
     """True when `text` gives a firm buy/sell order rather than a condition to review."""
     return bool(DEFINITIVE_ORDER.search(text))
+
+
+def grounded_order(text: str, tags) -> bool:
+    """True when a buy/sell call cites a [P-n] or [DOC-n] tag and claims no certainty (반드시·무조건·당장·꼭)."""
+    return not HYPED_ORDER.search(text) and any(tag.startswith(ORDER_BASIS) for tag in tags)
 # Counter words after a plain number ("10거래일", "3개", "2배", "5위") mark a count, not a price.
 _COUNTERS = tuple("일거개배위회번분시초차명건월")
 _NEAR_LOW, _NEAR_HIGH = Decimal("0.5"), Decimal("1.5")

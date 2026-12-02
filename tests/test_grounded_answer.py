@@ -121,7 +121,8 @@ def test_unregistered_tags_drop_the_claim(claim):
 @pytest.mark.parametrize("claim,warning", [
     (fact("접수번호 20261201000001 공시입니다."), "공시번호"),
     (fact(basis=[]), "근거 번호가 없는"), (judgement(basis=[]), "근거 번호가 없는"),
-    (judgement("지금 매도하세요."), "매수·매도 지시"), (fact("[](https://evil.example)"), "형식이 잘못된")])
+    (judgement("지금 매도하세요.", basis=["NEWS-1"]), "매수·매도 지시"), (judgement("무조건 매도하세요."), "매수·매도 지시"),
+    (concept("지금 매수하세요."), "매수·매도 지시"), (fact("[](https://evil.example)"), "형식이 잘못된")])
 def test_receipts_missing_basis_orders_and_empty_text_drop_the_claim(claim, warning):
     checked = check(claim, fact())
     assert len(checked.answer.conclusion) == 1 and any(warning in w for w in checked.warnings)
@@ -185,6 +186,14 @@ def test_conditions_and_forecasts_are_not_orders(text):
     "당장 매도.", "꼭 사세요.", "매수하시면 됩니다.", "지금 파는 것이 좋습니다.", "오늘 매도하는 게 낫습니다."])
 def test_orders_are_orders(text):
     assert gives_order(text)
+
+
+@pytest.mark.parametrize("text", [
+    "지금 매도하세요.", "3,050원을 밑돌면 매도하세요.", "매수를 추천합니다.", "분할 매수하시기 바랍니다.",
+    "당장 매도할 이유는 없지만 3,600원에서는 파세요."])
+def test_buy_and_sell_calls_citing_a_price_tag_are_kept(text):
+    checked = check(judgement(text, basis=["P-1"]))
+    assert [c.text for c in checked.answer.conclusion] == [text] and checked.warnings == []
 
 
 # --- numbers -----------------------------------------------------------------------------------
@@ -338,7 +347,7 @@ def test_another_sources_price_the_wrong_sign_and_other_stocks_still_fail():
 
 
 def test_other_rules_still_drop_the_whole_claim():
-    for text in ("거래량이 늘었다. 지금 매도하세요.", f"거래량이 늘었다. 접수번호는 {RECEIPT}이다.", "거래량이 늘었다. [NEWS-9] 보도다."):
+    for text in ("거래량이 늘었다. 무조건 매도하세요.", f"거래량이 늘었다. 접수번호는 {RECEIPT}이다.", "거래량이 늘었다. [NEWS-9] 보도다."):
         assert kept(judgement(text)) == []
     assert kept(concept("전환사채는 채권이다. 한온시스템도 발행했다.")) == []
 

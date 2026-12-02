@@ -7,7 +7,9 @@ from decimal import Decimal
 from pydantic import BaseModel
 
 from backend.chart_levels import Fact, round_to_tick
-from backend.citations import RECEIPT, TAG, definitive_order, unlisted_number, with_rounded as _with_rounded
+from backend.citations import (
+    RECEIPT, TAG, definitive_order, grounded_order, unlisted_number, with_rounded as _with_rounded,
+)
 from backend.stock_analysis import cited_sentences
 
 LEVELS = ("low", "high", "ceiling")
@@ -60,8 +62,11 @@ def _known_tags(m: Materials) -> set[str]:
     return {f.id for f in m.facts} | set(m.news) | set(m.docs)
 
 
-def _text_ok(text: str, m: Materials, allowed: set[Decimal]) -> bool:
-    if RECEIPT.search(text) or definitive_order(text) or any(tag not in _known_tags(m) for tag in TAG.findall(text)):
+def _text_ok(text: str, m: Materials, allowed: set[Decimal], basis=()) -> bool:
+    tags = TAG.findall(text)
+    if RECEIPT.search(text) or any(tag not in _known_tags(m) for tag in tags):
+        return False
+    if definitive_order(text) and not grounded_order(text, [*tags, *basis]):
         return False
     return unlisted_number(text, allowed, (m.current,)) is None
 
@@ -92,7 +97,7 @@ def _level_ok(p: LevelProposal, m: Materials, allowed: set[Decimal]) -> Decimal 
         known = _known_tags(m)
         if not any(t.startswith(("NEWS-", "DOC-")) and t in known for t in TAG.findall(p.reason)):
             return None
-    if not _text_ok(p.reason, m, allowed | _with_rounded({parsed, price})):
+    if not _text_ok(p.reason, m, allowed | _with_rounded({parsed, price}), p.basis):
         return None
     return price
 
@@ -154,7 +159,7 @@ def validate_card(analysis: CardAnalysis | None, materials: Materials, local: di
     for risk in analysis.risks:
         if len(result["risks"]) == MAX_RISKS:
             break
-        if (len(risk.text) <= MAX_RISK and _text_ok(risk.text, m, allowed)
+        if (len(risk.text) <= MAX_RISK and _text_ok(risk.text, m, allowed, risk.basis)
                 and all(t in known for t in risk.basis)):
             result["risks"].append({"text": risk.text, "basis": list(risk.basis)})
             cited |= set(TAG.findall(risk.text)) | set(risk.basis)

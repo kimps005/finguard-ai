@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 
 from backend import citations
-from backend.citations import AliasBook, _figures, definitive_order, mask_receipts, unlisted_number
+from backend.citations import AliasBook, _figures, definitive_order, grounded_order, mask_receipts, unlisted_number
 
 
 def figures(text):
@@ -36,6 +36,16 @@ def test_documents_mask_only_standalone_14_digit_receipts():
 ])
 def test_definitive_order_matches_imperatives_not_review_conditions(text, order):
     assert definitive_order(text) is order
+
+
+@pytest.mark.parametrize("text,tags,grounded", [
+    ("지금 매수하세요.", ["P-1"], True), ("분할 매도하세요.", ["DOC-2"], True), ("[P-3] 지지선에서 사세요.", ["P-3"], True),
+    ("지금 매수하세요.", [], False), ("호재라 매수하세요.", ["NEWS-1"], False),
+    ("반드시 매수하세요.", ["P-1"], False), ("꼭 사세요.", ["P-1", "DOC-1"], False), ("당장 매도하십시오.", ["P-1"], False),
+    ("무조건 팔아야 합니다.", ["P-1"], False),
+])
+def test_grounded_order_needs_a_price_or_filing_tag_and_no_certainty_words(text, tags, grounded):
+    assert grounded_order(text, tags) is grounded
 
 
 @pytest.mark.parametrize("text,value", [

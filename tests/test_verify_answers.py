@@ -288,7 +288,9 @@ def test_stray_numbers_orders_tags_and_receipts_are_found_without_a_model():
     def issues(**claim):
         return verify.local_issues(Claim(**{"kind": "fact", "basis": [tag], **claim}), context)
     assert issues(text="목표는 987,654원입니다.") == ["number"]
-    assert issues(text="지금 파세요.") == ["order"]
+    assert issues(text="무조건 파세요.") == ["order"]
+    assert issues(text="지금 파세요.", basis=["NEWS-1"]) == ["order"]
+    assert issues(text="지금 파세요.", basis=["P-1"]) == []
     assert "receipt" in issues(text="접수번호 20261130999999입니다.")
     assert issues(text="올랐습니다.", basis=["NEWS-77"]) == ["tag"]
     assert issues(text="올랐습니다.", basis=[]) == ["basis"]
