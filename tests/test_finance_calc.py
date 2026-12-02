@@ -49,10 +49,11 @@ def test_mixed_reports_use_only_ofs_and_xbrl_wins_over_name():
     misleading = line("999", "888", name="영업이익", tag="custom")
     annual = line("1,200", tag="ifrs-full_ProfitLossFromOperatingActivities", sj="CIS")
     reports = statements([misleading, annual], [misleading, line("200", "850")], div="OFS")
+    reports.update(statements([line("500")], [line("90", "400")], year=2024, div="OFS"))
     reports[2025, calc.ANNUAL, "CFS"] = {"status": "000", "list": [line("9999")]}
     reports[2025, calc.THIRD, "CFS"] = {"status": "013"}
     q4 = calc.fourth_quarter(STOCK, reports, AS_OF)
-    assert q4 == calc.QuarterComparison(2025, "OFS", "operating_profit", D(350), D(200))
+    assert q4 == calc.QuarterComparison(2025, "OFS", "operating_profit", D(350), D(100), D(200))
     assert calc.earnings_score(STOCK, q4) == 25
     del reports[2025, calc.ANNUAL, "OFS"]
     assert calc.fourth_quarter(STOCK, reports, AS_OF) is None
@@ -72,11 +73,12 @@ def test_cfs_priority_korean_fallback_and_no_quarterly_as_cumulative():
 @pytest.mark.parametrize("month", [1, 2, 3, 4])
 def test_annual_013_falls_back_to_complete_older_pair_only_in_q1(month):
     reports = statements([line("150")], [line("8", "110")], year=2024)
+    reports.update(statements([line("100")], [line("5", "90")], year=2023))
     reports[2025, calc.ANNUAL, "CFS"] = {"status": "013"}
     reports[2025, calc.THIRD, "CFS"] = {"status": "000", "list": [line("20", "999")]}
     value = calc.fourth_quarter(STOCK, reports, date(2026, month, 1))
     if month <= 3:
-        assert value == calc.QuarterComparison(2024, "CFS", "operating_profit", D(40), D(8))
+        assert value == calc.QuarterComparison(2024, "CFS", "operating_profit", D(40), D(10), D(8))
     else:
         assert value is None
 
@@ -106,6 +108,7 @@ def test_mismatched_dart_row_rejected(field, wrong):
 def test_financial_sector_accounts_and_neutral_score(code, tag, expected):
     stock = replace(STOCK, induty_code=code)
     reports = statements([line("100", tag=tag)], [line("20", "60", tag=tag)])
+    reports.update(statements([line("50", tag=tag)], [line("15", "40", tag=tag)], year=2024))
     result = calc.calculate_scorecard(stock, HOLDING, flows(), as_of=AS_OF, reports=reports,
                                       bars=bars("102"), releases=[], overhang_events=[])
     assert result["scores"]["earnings"] == expected
@@ -125,16 +128,40 @@ def test_financial_sector_uses_net_income_when_revenue_comparison_is_incomplete(
     bank = replace(STOCK, induty_code="641")
     reports = statements([line("100", tag="ifrs-full_Revenue"), line("40", tag="ifrs-full_ProfitLoss")],
                          [line("", "60", tag="ifrs-full_Revenue"), line("-2", "30", tag="ifrs-full_ProfitLoss")])
+    reports.update(statements([line("-5", tag="ifrs-full_ProfitLoss")],
+                              [line("-1", "-1", tag="ifrs-full_ProfitLoss")], year=2024))
     comparison = calc.fourth_quarter(bank, reports, AS_OF)
-    assert comparison == calc.QuarterComparison(2025, "CFS", "net_income", D(10), D(-2))
+    assert comparison == calc.QuarterComparison(2025, "CFS", "net_income", D(10), D(-4), D(-2))
     assert calc.earnings_score(bank, comparison) == 20
 
 
-@pytest.mark.parametrize("q4,q3,points", [(20, 10, 25), (1, -1, 20), (-1, -5, 10),
-                                         (-5, -5, 0), (-6, -5, 0), (5, 6, 0)])
-def test_earnings_tiers(q4, q3, points):
-    comparison = calc.QuarterComparison(2025, "CFS", "operating_profit", D(q4), D(q3))
+@pytest.mark.parametrize("q4,prior,points", [(20, 10, 25), (1, -1, 20), (-1, -5, 10),
+                                            (-5, -5, 0), (-6, -5, 0), (5, 6, 0)])
+def test_earnings_tiers(q4, prior, points):
+    comparison = calc.QuarterComparison(2025, "CFS", "operating_profit", D(q4), D(prior))
     assert calc.earnings_score(STOCK, comparison) == points
+
+
+def test_q4_compares_with_prior_year_q4_not_with_q3():
+    # Q4 is 300 - 250 = 50 (below standalone Q3 120) but above the prior year's Q4 200 - 170 = 30.
+    reports = statements([line("300")], [line("120", "250")])
+    reports.update(statements([line("200")], [line("60", "170")], year=2024))
+    comparison = calc.fourth_quarter(STOCK, reports, AS_OF)
+    assert comparison == calc.QuarterComparison(2025, "CFS", "operating_profit", D(50), D(30), D(120))
+    assert calc.earnings_score(STOCK, comparison) == 25
+    # Above Q3 but below the prior year's Q4 is a decline.
+    reports = statements([line("300")], [line("20", "250")])
+    reports.update(statements([line("200")], [line("60", "120")], year=2024))
+    assert calc.earnings_score(STOCK, calc.fourth_quarter(STOCK, reports, AS_OF)) == 0
+
+
+def test_prior_year_uses_the_same_fs_div_and_is_unknown_when_missing():
+    reports = statements([line("300")], [line("120", "250")])
+    reports.update(statements([line("200")], [line("60", "170")], year=2024, div="OFS"))
+    comparison = calc.fourth_quarter(STOCK, reports, AS_OF)
+    assert (comparison.fs_div, comparison.q4, comparison.prior_q4) == ("CFS", D(50), None)
+    assert calc.earnings_score(STOCK, comparison) is None
+    assert calc.earnings_score(replace(STOCK, induty_code="64"), comparison) == 15
 
 
 @pytest.mark.parametrize("kind", ["ETF", "ETN", "REIT"])

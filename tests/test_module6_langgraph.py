@@ -93,8 +93,11 @@ def setup_market(monkeypatch, positions):
     monkeypatch.setattr(portfolio_market, "outstanding_events", AsyncMock(return_value=[event]))
     statement = {"account_id": "dart_OperatingIncomeLoss", "sj_div": "IS",
                  "thstrm_amount": "10", "thstrm_add_amount": "60"}
-    reports = {(DAY.year - 1, period, "CFS"): {"status": "000", "list": [row]} for period, row in
-               (("11011", statement | {"thstrm_amount": "100"}), ("11014", statement))}
+    # Q4 = 100 - 60 = 40 against the prior year's Q4 = 50 - 30 = 20 (YoY growth, 25 points).
+    reports = {(year, period, "CFS"): {"status": "000", "list": [row]}
+               for year, annual, cumulative in ((DAY.year - 1, "100", "60"), (DAY.year - 2, "50", "30"))
+               for period, row in (("11011", statement | {"thstrm_amount": annual}),
+                                   ("11014", statement | {"thstrm_add_amount": cumulative}))}
     monkeypatch.setattr(portfolio_market, "financial_reports", AsyncMock(return_value=reports))
     monkeypatch.setattr(dart_rag, "search", AsyncMock(return_value=[
         {"rcept_no": RECEIPT, "report_nm": "발행결정", "chunk_text": "희석률은 3.5%다."}]))

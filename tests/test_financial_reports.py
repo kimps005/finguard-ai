@@ -32,28 +32,38 @@ def run(on, available):
 
 
 def test_consolidated_statements_stop_the_search():
+    reports, calls = run(date(2026, 5, 1), {(2025, "CFS"): COMPLETE, (2024, "CFS"): COMPLETE})
+    expected = sorted((year, period, "CFS") for year in (2024, 2025) for period in (ANNUAL, THIRD))
+    assert calls == expected
+    assert sorted(reports) == expected
+
+
+def test_prior_year_reports_are_requested_for_the_yoy_comparison():
     reports, calls = run(date(2026, 5, 1), {(2025, "CFS"): COMPLETE})
-    assert calls == [(2025, ANNUAL, "CFS"), (2025, THIRD, "CFS")]
-    assert set(reports) == {(2025, ANNUAL, "CFS"), (2025, THIRD, "CFS")}
+    assert (2024, ANNUAL, "CFS") in calls and (2024, THIRD, "CFS") in calls
+    assert reports[2024, ANNUAL, "CFS"] == MISSING
 
 
 def test_separate_statements_are_used_when_consolidated_are_missing():
     reports, calls = run(date(2026, 5, 1), {(2025, "OFS"): COMPLETE})
-    assert calls == sorted((2025, period, basis) for period in (ANNUAL, THIRD) for basis in ("CFS", "OFS"))
+    assert calls == sorted((year, period, basis) for year in (2024, 2025)
+                           for period in (ANNUAL, THIRD) for basis in ("CFS", "OFS"))
     assert reports[2025, ANNUAL, "OFS"] == COMPLETE
 
 
 def test_before_april_an_unfiled_annual_report_falls_back_one_year():
     reports, calls = run(date(2026, 3, 31), {(2024, "CFS"): COMPLETE})
-    assert {year for year, _, _ in calls} == {2024, 2025}
+    assert {year for year, _, _ in calls} == {2023, 2024, 2025}
+    assert len(calls) == len(set(calls))
     assert reports[2024, THIRD, "CFS"] == COMPLETE
 
 
 def test_after_march_or_on_other_errors_there_is_no_older_fallback():
+    # 2024 is still requested, but only as the prior year of the 2025 comparison.
     _, calls = run(date(2026, 4, 1), {(2024, "CFS"): COMPLETE})
-    assert {year for year, _, _ in calls} == {2025}
+    assert {year for year, _, _ in calls} == {2024, 2025}
     _, calls = run(date(2026, 2, 1), {(2025, "CFS"): {"status": "020", "list": []}, (2024, "CFS"): COMPLETE})
-    assert {year for year, _, _ in calls} == {2025}
+    assert {year for year, _, _ in calls} == {2024, 2025}
 
 
 def test_dart_statement_request_and_decimal_amounts():

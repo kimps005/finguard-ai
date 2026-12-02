@@ -106,19 +106,32 @@ def _account_amount(rows, account, field):
 
 @dataclass(frozen=True)
 class QuarterComparison:
+    """Q4 of fiscal_year against Q4 of the prior year (YoY). Standalone Q3 is reference only."""
     fiscal_year: int
     fs_div: str
     account: str | None
     q4: Decimal | None
-    q3: Decimal | None
+    prior_q4: Decimal | None
+    q3: Decimal | None = None
 
 
 def _financial_sector(stock: Stock) -> bool:
     return (stock.induty_code or "").strip().removeprefix("K").startswith(("64", "65", "66"))
 
 
+def _q4(annual, third, account):
+    """Q4 = annual - Q3 cumulative, both from the same fs_div."""
+    full = _account_amount(annual, account, "thstrm_amount")
+    ytd = _account_amount(third, account, "thstrm_add_amount")
+    return None if full is None or ytd is None else full - ytd
+
+
 def fourth_quarter(stock: Stock, reports: DartReports, as_of: date) -> QuarterComparison | None:
-    """Compare Q4 to standalone Q3, falling back one fiscal year only on Q1 annual 013."""
+    """Compare Q4 to the prior year's Q4 (same fs_div), falling back one fiscal year only on Q1 annual 013.
+
+    Korean issuers often book one-off costs (bonuses, inventory write-downs) in Q4, so a
+    sequential comparison with Q3 would penalise seasonality rather than a weaker business.
+    """
     year = as_of.year - 1
     annual_statuses = {reports[year, ANNUAL, div]["status"] for div in ("CFS", "OFS")
                        if (year, ANNUAL, div) in reports}
@@ -131,14 +144,16 @@ def fourth_quarter(stock: Stock, reports: DartReports, as_of: date) -> QuarterCo
             third = _statement_rows(reports, year, THIRD, div, stock.corp_code)
             if not annual or not third:
                 continue
+            prior_annual = _statement_rows(reports, year - 1, ANNUAL, div, stock.corp_code)
+            prior_third = _statement_rows(reports, year - 1, THIRD, div, stock.corp_code)
             partial = QuarterComparison(year, div, None, None, None)
             for account in ((REVENUE, NET) if _financial_sector(stock) else (OPERATING,)):
-                full = _account_amount(annual, account, "thstrm_amount")
-                ytd = _account_amount(third, account, "thstrm_add_amount")
-                if full is not None and ytd is not None:
+                q4 = _q4(annual, third, account)
+                if q4 is not None:
+                    prior = _q4(prior_annual, prior_third, account)
                     q3 = _account_amount(third, account, "thstrm_amount")
-                    comparison = QuarterComparison(year, div, account.name, full - ytd, q3)
-                    if q3 is not None:
+                    comparison = QuarterComparison(year, div, account.name, q4, prior, q3)
+                    if prior is not None:
                         return comparison
                     if partial.q4 is None:
                         partial = comparison
@@ -147,9 +162,9 @@ def fourth_quarter(stock: Stock, reports: DartReports, as_of: date) -> QuarterCo
 
 
 def earnings_score(stock: Stock, comparison: QuarterComparison | None) -> int | None:
-    if comparison is None or comparison.q4 is None or comparison.q3 is None:
+    if comparison is None or comparison.q4 is None or comparison.prior_q4 is None:
         return 15 if _financial_sector(stock) and comparison is not None else None
-    current, previous = comparison.q4, comparison.q3
+    current, previous = comparison.q4, comparison.prior_q4
     if current > ZERO and previous <= ZERO:
         return 20
     if current > previous:
