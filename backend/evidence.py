@@ -12,7 +12,7 @@ from backend import dart_rag, price_card
 from backend.citations import mask_receipts
 from backend.market_time import CONFIRMATION_TIME, KST, krx_calendar, previous_close, session_close
 from backend.news_body import BodyReader
-from backend.price_bands import pct
+from backend.price_bands import pct, with_fundamental_warning
 from backend.report import won
 from backend.stock_analysis import LEVEL_LABELS, SHARE_FACTS, WEB_LINK, fact_text, mask_accounts
 from backend.stock_master import fetch_stocks
@@ -289,7 +289,10 @@ async def collect_stock(market, state, code, question, deadline, bodies=None) ->
         part.items.append(flow_item(known, data, now))
 
     async def card():
-        part.card = await price_card.first_update(market, code)
+        card = await price_card.first_update(market, code)
+        # Price levels ignore fundamentals; a zero earnings or overhang score marks the buy level instead.
+        scorecard = state.get("quant_scorecards", {}).get(code)
+        part.card = {**card, "band": with_fundamental_warning(card["band"], scorecard)}
         part.items += card_items(known, part.card, now)
 
     async def news():

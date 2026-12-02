@@ -87,6 +87,32 @@ def calculate_market_band(stock_code, name, current, bars, flow):
     return result, signals
 
 
+def fundamental_warning(scorecard) -> str | None:
+    """A warning when the earnings or overhang score is zero; numbers come only from the scorecard."""
+    scores = (scorecard or {}).get("scores") or {}
+    reasons = []
+    if scores.get("earnings") == 0:
+        reasons.append("실적 점수 0점")
+    if scores.get("overhang") == 0:
+        dilution = scorecard.get("dilution_pct")
+        reasons.append(f"오버행 희석률 {dilution:f}%" if dilution is not None else "오버행 점수 0점")
+    if not reasons:
+        return None
+    return f"펀더멘털 위험({', '.join(reasons)})이 큰 종목이라 매수 검토가는 기술적 참고선일 뿐입니다."
+
+
+def with_fundamental_warning(band, scorecard):
+    """The band with the warning on its buy level and in `warnings`; prices are untouched and the input
+    (possibly a cached or shared card) is never mutated. Without a zero score the band itself is returned."""
+    warning = fundamental_warning(scorecard)
+    levels = band.get("levels")
+    if warning is None or not levels:
+        return band
+    buy = "buy_zone" if "buy_zone" in levels else "buy"
+    return {**band, "levels": {**levels, buy: {**levels[buy], "warning": warning}},
+            "warnings": [*band.get("warnings", []), warning]}
+
+
 def calculate_band(holding, bars, flow):
     result, signals = calculate_market_band(
         holding.stock_code, holding.name, holding.current_price, bars, flow)

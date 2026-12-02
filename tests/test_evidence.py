@@ -581,3 +581,18 @@ def test_local_card_row_numbers_the_searched_filings():
 def test_evidence_never_reaches_the_client(market):
     from backend.main import PUBLIC_FIELDS
     assert not {"evidence", "stock_evidence", "collect_deadline"} & set(PUBLIC_FIELDS)
+
+
+def test_chat_card_carries_the_fundamental_warning_of_its_scorecard(market):
+    score = {"scores": {"earnings": 10, "overhang": 0, "flow": 25, "momentum": 15}, "total": 50,
+             "dilution_pct": D("12.5")}
+
+    async def run():
+        return await evidence.collect_stock(
+            market, state(quant_scorecards={"018880": score}), "018880", "왜?", evidence.loop_time() + 5)
+
+    part = asyncio.run(run())
+    band = part.card["band"]
+    warning = "펀더멘털 위험(오버행 희석률 12.5%)이 큰 종목이라 매수 검토가는 기술적 참고선일 뿐입니다."
+    assert band["warnings"] == [warning] and band["levels"]["buy_zone"]["warning"] == warning
+    assert band["levels"]["buy_zone"]["price"] == D(95)
