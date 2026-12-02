@@ -164,26 +164,53 @@ class LockupRelease:
     shares: Decimal
 
 
+# A convertible whose current price sits below 80% of its conversion price is unlikely to be
+# converted soon, so it is left out of the overhang.
+DEEP_OUT_OF_MONEY_RATIO = Decimal("0.8")
+
+
+def deep_out_of_money(event: Mapping, current_price: Decimal | None) -> bool:
+    """True only when both prices are known and current < conversion price x 0.8."""
+    price = event.get("conversion_price")
+    if current_price is None or price is None:
+        return False
+    with localcontext(CALC_CONTEXT):
+        price = _nonnegative(price)
+        return bool(price) and _nonnegative(current_price) < price * DEEP_OUT_OF_MONEY_RATIO
+
+
 def overhang_safety(stock: Stock, as_of: date, releases: Sequence[LockupRelease],
-                    overhang_events: Sequence[Mapping]) -> tuple[Decimal | None, int | None]:
-    """Use FSC releases through day 30 inclusive and outstanding issuer-level DB rows."""
+                    overhang_events: Sequence[Mapping], current_price: Decimal | None = None
+                    ) -> tuple[Decimal | None, int | None, Decimal | None]:
+    """Use FSC releases through day 30 inclusive and outstanding issuer-level DB rows.
+
+    Return (dilution %, points, excluded %). Convertible shares that are deep out of the money
+    at current_price are excluded and reported separately; lockup releases always count.
+    """
     with localcontext(CALC_CONTEXT):
         shares = _nonnegative(stock.listed_shares)
         if not shares:
-            return None, None
+            return None, None, None
         end = as_of + timedelta(days=30)
         locked = sum((_nonnegative(row.shares) for row in releases
                       if row.isin_cd == stock.isin_cd and as_of <= row.release_date <= end), ZERO)
-        convertible = sum((_nonnegative(row["convertible_shares"]) for row in overhang_events
-                           if row["corp_code"] == stock.corp_code
-                           and row["board_resolution_date"] <= as_of
-                           and (row.get("exercise_end_date") or date.max) >= as_of), ZERO)
+        outstanding = [row for row in overhang_events
+                       if row["corp_code"] == stock.corp_code
+                       and row["board_resolution_date"] <= as_of
+                       and (row.get("exercise_end_date") or date.max) >= as_of]
+        convertible = excluded = ZERO
+        for row in outstanding:
+            if deep_out_of_money(row, current_price):
+                excluded += _nonnegative(row["convertible_shares"])
+            else:
+                convertible += _nonnegative(row["convertible_shares"])
         pct = (locked + convertible) * HUNDRED / shares
+        excluded_pct = excluded * HUNDRED / shares
         if pct == ZERO:
-            return pct, 25
+            return pct, 25, excluded_pct
         if pct < 3:
-            return pct, 15
-        return pct, 5 if pct < 5 else 0
+            return pct, 15, excluded_pct
+        return pct, 5 if pct < 5 else 0, excluded_pct
 
 
 def flow_score(flow: FiveDayFlow) -> int:
@@ -236,12 +263,14 @@ def calculate_scorecard(stock: Stock, holding: Holding, flow: FiveDayFlow, *, as
                                   "institution_net_buy": flow.institution_net_buy}}
 
     quarter = fourth_quarter(stock, reports, as_of) if reports is not None else None
-    dilution, safety = (overhang_safety(stock, as_of, releases, overhang_events)
-                        if releases is not None and overhang_events is not None else (None, None))
+    dilution, safety, excluded = (
+        overhang_safety(stock, as_of, releases, overhang_events, holding.current_price)
+        if releases is not None and overhang_events is not None else (None, None, None))
     scores = {"earnings": earnings_score(stock, quarter), "overhang": safety,
               "flow": flow_score(flow), "momentum": momentum_score(holding.current_price, bars)}
     return {"scores": scores, "total": sum(scores.values()) if None not in scores.values() else None,
-            "earnings_comparison": quarter, "dilution_pct": dilution}
+            "earnings_comparison": quarter, "dilution_pct": dilution,
+            "excluded_dilution_pct": excluded}
 
 
 @dataclass(frozen=True)

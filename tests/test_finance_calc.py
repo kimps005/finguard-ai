@@ -163,8 +163,46 @@ def test_overhang_dates_issuer_isin_and_exact_thresholds(locked, convertible, pc
            "board_resolution_date": AS_OF, "exercise_start_date": None, "exercise_end_date": None}
     events = [row, dict(row, exercise_end_date=AS_OF-timedelta(days=1)), dict(row, corp_code="OTHER"),
               dict(row, board_resolution_date=AS_OF+timedelta(days=1))]
-    assert calc.overhang_safety(STOCK, AS_OF, releases, events) == (D(pct), points)
-    assert calc.overhang_safety(replace(STOCK, listed_shares=D(0)), AS_OF, [], []) == (None, None)
+    assert calc.overhang_safety(STOCK, AS_OF, releases, events) == (D(pct), points, D(0))
+    assert calc.overhang_safety(replace(STOCK, listed_shares=D(0)), AS_OF, [], []) == (None, None, None)
+
+
+def convertible(shares, price):
+    return {"corp_code": STOCK.corp_code, "convertible_shares": shares, "conversion_price": price,
+            "board_resolution_date": AS_OF, "exercise_start_date": None, "exercise_end_date": None}
+
+
+@pytest.mark.parametrize("current,price,pct,points,excluded", [
+    # 125 < 200 x 0.8: deep out of the money, so only the lockup release counts.
+    ("125", D(200), "1", 15, "4"),
+    # 125 == 156.25 x 0.8 is the boundary and still counts.
+    ("125", D("156.25"), "5", 0, "0"),
+    ("125", D(100), "5", 0, "0"),
+    # Unknown price or conversion price: conservatively keep the shares.
+    ("125", None, "5", 0, "0"), ("125", D(0), "5", 0, "0"), (None, D(200), "5", 0, "0"),
+])
+def test_deep_out_of_the_money_convertibles_leave_the_overhang(current, price, pct, points, excluded):
+    releases = [calc.LockupRelease(STOCK.isin_cd, AS_OF, D(100))]
+    result = calc.overhang_safety(STOCK, AS_OF, releases, [convertible(400, price)],
+                                  None if current is None else D(current))
+    assert result == (D(pct), points, D(excluded))
+
+
+def test_only_the_deep_out_of_the_money_tranche_is_excluded():
+    events = [convertible(400, D(200)), convertible(150, D(120))]
+    assert calc.overhang_safety(STOCK, AS_OF, [], events, D(125)) == (D("1.5"), 15, D(4))
+    assert calc.deep_out_of_money(events[0], D(125)) and not calc.deep_out_of_money(events[1], D(125))
+    assert calc.DEEP_OUT_OF_MONEY_RATIO == D("0.8")
+
+
+def test_scorecard_passes_the_holding_price_to_the_overhang():
+    result = calc.calculate_scorecard(STOCK, HOLDING, flows(), as_of=AS_OF, reports={},
+                                      bars=bars("102"), releases=[],
+                                      overhang_events=[convertible(400, D(200))])
+    assert result["scores"]["overhang"] == 25
+    assert result["dilution_pct"] == D(0) and result["excluded_dilution_pct"] == D(4)
+    unknown = calc.calculate_scorecard(STOCK, HOLDING, flows(), as_of=AS_OF, reports={}, bars=bars("102"))
+    assert unknown["dilution_pct"] is None and unknown["excluded_dilution_pct"] is None
 
 
 @pytest.mark.parametrize("foreign,institution,points", [

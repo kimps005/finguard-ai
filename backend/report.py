@@ -11,6 +11,7 @@ import re
 from urllib.parse import quote, urlsplit
 
 from backend.citations import TAG, AliasBook, mask_receipts
+from backend.finance_calc import deep_out_of_money
 from backend.stock_analysis import ANSWER_HEADING, EVIDENCE_HEADING, WEB_LINK, plain_text
 
 
@@ -70,6 +71,10 @@ def price_line(holding, ma20):
 
 def dilution_line(name, dilution):
     return f"{name} · 오버행 희석률 {dilution:f}%"
+
+
+def excluded_line(name, excluded):
+    return f"{name} · 전환가액의 80% 미만이라 오버행에서 제외한 전환 물량 {excluded:f}%"
 
 
 def score_line(name, card):
@@ -234,9 +239,14 @@ def diagnosis_report(state, summary="", disclosures=()):
             verdict = decision_verdict(h["current_price"], ma20, inputs.flow if inputs else None)
             scenario = scenario.replace(f"**{name}** ", f"**{name}** 추가매수·보유 판단: {verdict} ", 1)
         dilution, total = card.get("dilution_pct"), card.get("total")
+        excluded = card.get("excluded_dilution_pct")
         if dilution is not None:
             scenario += f" 오버행 희석률은 {dilution:f}%입니다."
             evidence.append(dilution_line(name, dilution))
+            if excluded:
+                scenario += (" 현재가가 전환가액의 80% 미만이어서 오버행에서 제외한 전환 물량은 "
+                             f"{excluded:f}%입니다.")
+                evidence.append(excluded_line(name, excluded))
             if dilution > 0:
                 scenario += " 해당 물량이 실제로 출회되면 매물 부담이 커질 수 있습니다."
             if dilution > 0 and not summary and inputs:
@@ -245,7 +255,8 @@ def diagnosis_report(state, summary="", disclosures=()):
                             if event["convertible_shares"] > 0
                             and event["corp_code"] == inputs.stock.corp_code
                             and event["board_resolution_date"] <= on
-                            and (event.get("exercise_end_date") or date.max) >= on}
+                            and (event.get("exercise_end_date") or date.max) >= on
+                            and not deep_out_of_money(event, h["current_price"])}
                 row = rows.get(code, {})
                 titles = {doc["source"]: doc["title"] for doc in row.get("disclosures", [])}
                 for alias, receipt in row.get("doc_map", {}).items():

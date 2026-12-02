@@ -222,6 +222,10 @@ def score_items(name, code, card, now):
     if card.get("dilution_pct") is not None:
         items.append(Evidence("", "score", code, f"{name} 오버행 희석률", f"{name} 오버행 희석률 {card['dilution_pct']:f}%",
                               "FinGuard 로컬 계산", None, None, now))
+    if card.get("excluded_dilution_pct"):
+        items.append(Evidence("", "score", code, f"{name} 오버행 제외 물량",
+                              f"{name} 현재가가 전환가액의 80% 미만이어서 오버행에서 제외한 전환 물량 "
+                              f"{card['excluded_dilution_pct']:f}%", "FinGuard 로컬 계산", None, None, now))
     return items, missing
 
 

@@ -259,6 +259,8 @@ class PortfolioState(TypedDict):
 
 2. **오버행 안전성 (25점):** `(FSC 보호예수 API + overhang_events DB 희석률 합산 / stock_master.listed_shares)`
 
+   * **깊은 아웃오브더머니 전환 물량 제외:** `overhang_events` 행 중 `현재가 < conversion_price × 0.8`(`DEEP_OUT_OF_MONEY_RATIO`)인 CB/BW/EB 물량은 당장 전환될 가능성이 낮으므로 희석률 합산에서 뺀다. `conversion_price`가 NULL이거나 0이면, 또는 현재가를 모르면 보수적으로 포함한다. 보호예수 해제 물량은 가격과 무관하게 항상 포함한다. 뺀 물량은 `excluded_dilution_pct`(상장주식수 대비 %)로 따로 남기고, 리포트와 근거 목록에 "현재가가 전환가액의 80% 미만이어서 오버행에서 제외한 전환 물량"으로 표시한다. 제외된 공시는 "오버행 산정에 반영된 공시"로 인용하지 않는다.
+
    * 향후 30일 내 물량 0%: 25점 | 3% 미만: 15점 | 3%\~5% 미만: 5점 | 5% 이상: 0점
 
 3. **수급 전환도 (25점):**

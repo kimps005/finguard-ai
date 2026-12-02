@@ -154,7 +154,16 @@ def test_macro_series_and_scores_are_separate_evidence(market):
     score = texts(bundle, "score")
     assert len(score) == 4 and any("3.5%" in t for t in score) and any("수급 점수 25점" in t for t in score)
     assert not any("실적" in t for t in score)
+    assert not any("제외" in t for t in score)
     assert "한온시스템 실적 점수" in bundle.missing and "국고채 3년 금리" in bundle.missing
+
+
+def test_excluded_out_of_the_money_shares_are_their_own_evidence(market):
+    card = {"scores": {"flow": 25, "momentum": 15, "earnings": None, "overhang": 15}, "total": None,
+            "dilution_pct": D("1.5"), "excluded_dilution_pct": D("4")}
+    score = texts(collect(market, quant_scorecards={"018880": card}), "score")
+    excluded, = [t for t in score if "제외" in t]
+    assert "전환가액의 80% 미만" in excluded and "4%" in excluded
 
 
 def test_no_scores_and_no_macro_make_no_evidence(market):
