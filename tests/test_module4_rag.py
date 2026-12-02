@@ -490,6 +490,50 @@ def test_background_ingest_is_shared_and_survives_its_caller():
     run(scenario())
 
 
+def test_resumed_ingests_take_turns_and_join_a_running_one():
+    async def scenario():
+        service, running, order = etl.DartETL(None, None, "test"), [], []
+
+        async def ingest(stock_code, *_):
+            running.append(stock_code)
+            # Concurrent issuers share one GPU, and each must fit its own LOCK_SECONDS.
+            assert len(running) == 1 or "000009" in running
+            await asyncio.sleep(0.02)
+            running.remove(stock_code)
+            order.append(stock_code)
+
+        service.ingest_stock = AsyncMock(side_effect=ingest)
+        for n in (1, 2, 3):
+            service.resume_ingest(f"{n:06}", f"{n:08}", DAY, DAY)
+            service.resume_ingest(f"{n:06}", f"{n:08}", DAY, DAY)  # already queued
+        await service.start_ingest("000009", "00000009", DAY, DAY)  # a question never waits for the queue
+        assert "000009" in order and len(order) < 3
+        while service._resuming:
+            await asyncio.sleep(0.01)
+        assert sorted(order) == ["000001", "000002", "000003", "000009"]
+
+    run(scenario())
+
+
+def test_closing_cancels_running_and_queued_resumes():
+    async def scenario():
+        service, started = etl.DartETL(None, None, "test"), []
+
+        async def ingest(stock_code, *_):
+            started.append(stock_code)
+            await asyncio.sleep(30)
+
+        service.ingest_stock = AsyncMock(side_effect=ingest)
+        service.resume_ingest("000001", "00000001", DAY, DAY)
+        service.resume_ingest("000002", "00000002", DAY, DAY)
+        await asyncio.sleep(0.01)
+        async with asyncio.timeout(1):
+            await service.close()
+        assert started == ["000001"] and service._resuming == {} and service._pending_ingests == {}
+
+    run(scenario())
+
+
 class FakeLock:
     def __init__(self, acquire_wait=0.0, release_wait=0.0):
         self.held, self.waits, self.acquiring = False, (acquire_wait, release_wait), asyncio.Event()

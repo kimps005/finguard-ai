@@ -126,6 +126,8 @@ class DartETL:
         # Filings that answered 014. They can never be indexed, so on-demand ingestion does not retry them.
         self._without_document: set[str] = set()
         self._lock_calls: set[asyncio.Task] = set()
+        self._resuming: dict[str, asyncio.Task] = {}
+        self._resume_turn = asyncio.Semaphore(1)
 
     async def has_recent_chunks(self, corp_code: str, start: date, end: date) -> bool:
         async with db.connection() as conn:
@@ -157,6 +159,20 @@ class DartETL:
             task = self._pending_ingests[corp_code] = asyncio.create_task(ingest())
         return task
 
+    def resume_ingest(self, stock_code: str, corp_code: str, start: date, end: date) -> None:
+        """Finish a cut-off ingest in the background, one issuer at a time.
+
+        Issuers resumed together would share the GPU and could all run out of LOCK_SECONDS before any
+        large filing is committed. start_ingest() does not queue, so a question's own stocks go first.
+        """
+        async def resume():
+            async with self._resume_turn:
+                await asyncio.shield(self.start_ingest(stock_code, corp_code, start, end))
+
+        if corp_code not in self._resuming:
+            task = self._resuming[corp_code] = asyncio.create_task(resume())
+            task.add_done_callback(lambda _: self._resuming.pop(corp_code, None))
+
     async def unindexed_filings(self, corp_code: str, start: date, end: date) -> list[dict]:
         """Filings DART lists for the issuer that have no chunk yet, newest first.
 
@@ -184,7 +200,7 @@ class DartETL:
         return sorted(rows, key=lambda row: (row["rcept_dt"], row["rcept_no"]), reverse=True)
 
     async def close(self):
-        tasks = tuple(self._pending_ingests.values())
+        tasks = (*self._resuming.values(), *self._pending_ingests.values())
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)

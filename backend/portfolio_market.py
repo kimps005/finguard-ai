@@ -98,10 +98,18 @@ class MarketData:
 
         async def issuer_data(stock):
             # Module 4 owns the issuer lock, index and correction-safe event upserts. A timed-out
-            # ingest keeps the receipts it finished; the next request resumes from there.
+            # ingest keeps the receipts it finished and the rest is indexed in the background: a filing
+            # longer than INGEST_TIMEOUT would otherwise start over in every request.
             async def ingest():
-                async with asyncio.timeout_at(min(clock() + INGEST_TIMEOUT, deadline - EVENT_RESERVE)):
-                    await self.etl.ingest_stock(stock.stock_code, on - timedelta(days=90), on)
+                window = on - timedelta(days=90), on
+                try:
+                    async with asyncio.timeout_at(min(clock() + INGEST_TIMEOUT, deadline - EVENT_RESERVE)):
+                        finished = await self.etl.ingest_stock(stock.stock_code, *window)
+                except TimeoutError:
+                    self.etl.resume_ingest(stock.stock_code, stock.corp_code, *window)
+                    raise
+                if not finished:
+                    raise RuntimeError("Another ingest holds the issuer lock")
 
             await optional(ingest(), f"{stock.corp_name} 최신 공시 적재가 끝나지 않아 저장된 공시로 분석했습니다.")
             return await optional(outstanding_events(stock.corp_code, on),
