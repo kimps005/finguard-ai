@@ -534,6 +534,65 @@ def test_closing_cancels_running_and_queued_resumes():
     run(scenario())
 
 
+def partly_indexed(db, monkeypatch, receipts):
+    """The first receipt has chunks; the card path must not take that for a finished issuer."""
+    db.execute("INSERT INTO dart_chunks (corp_code, rcept_no, chunk_no, report_nm, rcept_dt, chunk_text, "
+               "embedding, search_tsv) VALUES (%s, %s, 0, '공시', '2026-11-20', '본문', %s::vector, '')",
+               (CORP, receipts[0], json.dumps(VECTOR)))
+    service = etl.DartETL(None, None, "test")
+    service._list = AsyncMock(return_value=([filing(receipt) for receipt in receipts], 1))
+    return service
+
+
+def test_card_path_finishes_a_partly_indexed_issuer_without_waiting(db, monkeypatch):
+    service = partly_indexed(db, monkeypatch, ["20261120000002", "20261120000001"])
+    release = asyncio.Event()
+
+    async def scenario():
+        async def ingest(*_):
+            await release.wait()
+
+        service.ingest_stock = AsyncMock(side_effect=ingest)
+        async with asyncio.timeout(2):  # the card has chunks to search, so it does not wait
+            await service.ingest_missing_stock("005930", CORP, date(2026, 11, 1), date(2026, 11, 20))
+        task = service._pending_ingests[CORP]
+        release.set()
+        await task
+        service.ingest_stock.assert_awaited_once_with("005930", date(2026, 11, 1), date(2026, 11, 20))
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("receipts", [["20261120000002"], ["20261120000002", "20261120000001"]])
+def test_card_path_does_not_ingest_when_only_filings_without_a_document_are_missing(db, monkeypatch, receipts):
+    service = partly_indexed(db, monkeypatch, receipts)
+    service._without_document.add("20261120000001")
+    service.ingest_stock = AsyncMock()
+
+    async def scenario():
+        await service.ingest_missing_stock("005930", CORP, date(2026, 11, 1), date(2026, 11, 20))
+        while service._pending_ingests:
+            await asyncio.sleep(0.01)
+
+    run(scenario())
+    service.ingest_stock.assert_not_awaited()
+
+
+def test_card_path_survives_a_failing_filing_list(db, monkeypatch, caplog):
+    service = partly_indexed(db, monkeypatch, ["20261120000002"])
+    service._list = AsyncMock(side_effect=RuntimeError("DART list.json returned HTTP 500"))
+    service.ingest_stock = AsyncMock()
+
+    async def scenario():
+        await service.ingest_missing_stock("005930", CORP, date(2026, 11, 1), date(2026, 11, 20))
+        while service._pending_ingests:
+            await asyncio.sleep(0.01)
+
+    run(scenario())
+    service._list.assert_awaited()
+    service.ingest_stock.assert_not_awaited()
+
+
 class FakeLock:
     def __init__(self, acquire_wait=0.0, release_wait=0.0):
         self.held, self.waits, self.acquiring = False, (acquire_wait, release_wait), asyncio.Event()

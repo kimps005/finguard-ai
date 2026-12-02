@@ -137,17 +137,28 @@ class DartETL:
             return await cursor.fetchone() is not None
 
     async def ingest_missing_stock(self, stock_code: str, corp_code: str, start: date, end: date):
-        if not self.api_key or await self.has_recent_chunks(corp_code, start, end):
+        if not self.api_key:
             return
+        # Chunks of some filings do not mean every filing is indexed, so an indexed issuer is checked too.
+        # It already has something to search: the caller does not wait for the rest.
+        indexed = await self.has_recent_chunks(corp_code, start, end)
+        task = self.start_ingest(stock_code, corp_code, start, end, only_missing=indexed)
+        if not indexed:
+            # A short-lived SSE request can finish while the issuer continues indexing.
+            await asyncio.shield(task)
 
-        # A short-lived SSE request can finish while the issuer continues indexing.
-        await asyncio.shield(self.start_ingest(stock_code, corp_code, start, end))
+    def start_ingest(self, stock_code: str, corp_code: str, start: date, end: date, *,
+                     only_missing: bool = False) -> asyncio.Task:
+        """Index the issuer in the background, one task per issuer. Callers wait without cancelling it.
 
-    def start_ingest(self, stock_code: str, corp_code: str, start: date, end: date) -> asyncio.Task:
-        """Index the issuer in the background, one task per issuer. Callers wait without cancelling it."""
+        `only_missing` first asks DART whether any filing with a document is still unindexed.
+        """
         async def ingest():
             try:
                 async with asyncio.timeout(LOCK_SECONDS):
+                    if only_missing and not any(
+                            row["has_document"] for row in await self.unindexed_filings(corp_code, start, end)):
+                        return
                     await self.ingest_stock(stock_code, start, end)
             except Exception as exc:
                 logger.warning("On-demand DART ingestion failed (%s)", type(exc).__name__)
