@@ -305,7 +305,9 @@ class Judge:
         items = {row["id"]: row for row in context["evidence"]}
         if any(tag not in items for tag in tags):
             return {"verdict": "unsupported", "issues": ["tag"], "sentences": [], "error": None}
-        sentences = await asyncio.to_thread(lambda: list(stock_analysis.cited_sentences(claim.text)))
+        # Kiwi runs on this thread: 80 worker threads splitting at once took 49s cold, and a worker that never
+        # returns would hold asyncio.run open with no result saved.
+        sentences = list(stock_analysis.cited_sentences(claim.text))
         rows, error = await self.ask(CLAIM_PROMPT, {
             **context, "evidence": [items[tag] for tag in tags],
             "claim": {"kind": claim.kind, "text": claim.text, "direct": claim.direct}, "sentences": sentences,
@@ -546,12 +548,17 @@ def announce(calibrating, count):
           f"재시도까지 최대 {answers * (MAX_CLAIMS + 1) * tries}회")
 
 
-async def calibrate(labels, cases):
-    judge, by_id = Judge(), {case["id"]: case for case in cases}
+async def calibrate(labels, cases, report, path):
+    """Judge every label, saving the finished ones as they come so paid results survive a hang or crash."""
+    judge, by_id, done = Judge(), {case["id"]: case for case in cases}, []
+    list(stock_analysis.cited_sentences("준비. 완료."))  # load Kiwi once before the calls start
 
     async def one(row):
-        result = await judge.claim(Claim.model_validate(row["claim"]), case_context(by_id[row["case"]]))
-        return {**row, **result}
+        result = {**row, **await judge.claim(Claim.model_validate(row["claim"]), case_context(by_id[row["case"]]))}
+        done.append(result)
+        save(path, {**report, "labels": done, "complete": False, "passed": False})
+        print(f"[{len(done)}/{len(labels)}] {row['id']} {result['verdict']}", flush=True)
+        return result
 
     return await asyncio.gather(*(one(row) for row in labels))
 
@@ -630,7 +637,7 @@ def verify(args, cases, labels):
     path = args.out or OUT_DIR / f"{report['kind']}-{datetime.now(KST):%Y%m%d-%H%M%S-%f}.json"
     try:
         if args.calibrate:
-            rows = asyncio.run(calibrate(chosen, cases))
+            rows = asyncio.run(calibrate(chosen, cases, report, path))
             report |= {"labels": rows, **calibration_summary(rows, limited)}
         else:
             report |= {"answer_model": llm.model_name("answer"), "fallback_model": llm.model_name("fallback"),
