@@ -52,7 +52,8 @@ ASSUMED_SELL_REASON = "변동폭 자료가 부족해 현재가에 가정 변동�
 def resistances(bars, current) -> list[tuple[Decimal, str]]:
     """Resistance candidates above the price: swing highs, volume-zone lower edges, 20/60-day averages."""
     _, highs = swing_points(bars)
-    found = [(price, f"{day.month}/{day.day} 스윙 고점 매물") for day, price in highs if price > current]
+    # Most recent first, so the latest of equal swing highs names the resistance.
+    found = [(price, f"{day.month}/{day.day} 스윙 고점 매물") for day, price in reversed(highs) if price > current]
     found += [(low, "매물대 하단") for low, _, _ in volume_profile(bars) if low > current]
     for window, label in ((20, "20일선"), (60, "60일선")):
         average = moving_average(bars, window)
@@ -68,9 +69,9 @@ def sell_target(bars, current, atr, pressure) -> tuple[Decimal, str]:
         step = max(Decimal(1), current * Decimal("0.05"))
         return current + 2 * step * ASSUMED_FRACTION[direction], ASSUMED_SELL_REASON
     low, high = (current + atr * k for k in REACH_ATR)
-    reachable = sorted((price, label) for price, label in resistances(bars, current) if low <= price <= high)
+    reachable = [(price, label) for price, label in resistances(bars, current) if low <= price <= high]
     if reachable:
-        price, label = reachable[0]
+        price, label = min(reachable, key=lambda row: row[0])
         return price, f"10거래일 도달 범위 안에서 가장 가까운 저항인 {label}에서 차익 실현을 검토합니다."
     return current + atr * FLOW_ATR[direction], FLOW_SELL_REASONS[direction]
 

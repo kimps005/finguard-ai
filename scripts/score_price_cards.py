@@ -24,8 +24,8 @@ logger = logging.getLogger("score_price_cards")
 MAX_FETCH_DAYS = 45
 # (AI column, local column, the level's source column). A level whose source is 'local' carries the
 # local price in its AI column, so AI rates count only rows where that level came from the analyst.
-METRICS = (("low_held", "local_low_held", "low_source"), ("high_reached", "local_high_reached", "high_source"),
-           ("ceiling_held", "local_ceiling_held", "ceiling_source"))
+# Cards logged before the 2-week ceiling was removed keep their ceiling columns; they are no longer scored.
+METRICS = (("low_held", "local_low_held", "low_source"), ("high_reached", "local_high_reached", "high_source"))
 RESULT_COLUMNS = tuple(column for ai, local, _ in METRICS for column in (ai, local))
 
 

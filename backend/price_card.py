@@ -30,7 +30,8 @@ ANALYST_TIMEOUT = 60
 # Whole build (news, DART, analyst, validation, cache write); a hung build must not block its key forever.
 BUILD_TIMEOUT = 150
 BALANCE_TIMEOUT = 5
-CACHE_KEY = "finguard:price-card:v1:{code}:{session}"
+# v2: two levels (매수가·매도가); a cached v1 card with the 2-week ceiling is never restored.
+CACHE_KEY = "finguard:price-card:v2:{code}:{session}"
 NEWS_LIMIT = 10
 DISCLOSURE_DAYS = 60
 # Cold start, measured 2026-11-26 in a fresh process: Kiwi 1.8s + bge-m3/reranker load 16.3s + first encode
@@ -39,17 +40,21 @@ SEARCH_TIMEOUT = 30
 SESSION_TTL = 600
 MARKET_OPEN, MARKET_CLOSE, CARD_REFRESH = time(9), time(15, 30), time(8, 30)
 # calculate_market_band level -> validate_card level -> snapshot key the frontend reads.
-LOCAL_LEVELS = {"buy": "low", "sell": "high", "ceiling": "ceiling"}
+LOCAL_LEVELS = {"buy": "low", "sell": "high"}
 TARGETS = {LOCAL_LEVELS[key]: target for key, target in TARGET_LEVELS.items()}
 FLOW_LABELS = ("외국인 5일 순매수", "기관 5일 순매수")
 
 ANALYST_PROMPT = (
     "너는 한국 주식의 단기 가격 카드를 만드는 분석가다. 사용자 메시지의 JSON 재료만 근거로 "
-    "향후 10거래일 기준 가격 세 개를 제안하라. 기간을 쓸 때는 반드시 '10거래일'이라고 써라.\n"
-    "- low: 단기 저점(매수 검토 가격). high: 단기 고점(차익 실현 검토 가격). "
-    "ceiling: 10거래일 동안 넘기 어려운 상단.\n"
-    "- low ≤ 현재가 ≤ ceiling, low < high ≤ ceiling을 지켜라. price는 쉼표·단위 없는 양의 정수 문자열이다.\n"
-    "- 각 가격의 basis에는 근거가 된 지표 번호 P-n을 1개 이상 넣어라. 가격이 인용한 지표값에서 "
+    "향후 10거래일 기준 가격 두 개를 제안하라. 기간을 쓸 때는 반드시 '10거래일'이라고 써라.\n"
+    "- low: 매수가(매수 검토 가격, 현재가 아래 지지). high: 매도가(차익 실현 검토 가격, 현재가 위 저항).\n"
+    "- 매도가 산정 원칙: 10거래일 안에 닿을 수 있는 가장 가까운 저항이다. 도달 범위는 현재가+ATR14부터 "
+    "현재가+ATR14×3까지다. 현재가 위의 스윙 고점, 매물대 하단, 20일선·60일선 가운데 이 범위 안에서 "
+    "현재가에 가장 가까운 값을 고르고 그 P-n을 basis에 넣어라. 범위 안에 저항이 없으면 외국인·기관 5일 "
+    "순매수 합계가 양수면 ATR14×2.5, 0이면 ×2, 음수면 ×1.5를 현재가에 더하되 가장 가까운 저항 P-n을 "
+    "basis에 넣고 reason에 그 이유가 되는 [NEWS-n]이나 [DOC-n]을 인용하라.\n"
+    "- low < 현재가 < high를 지켜라. price는 쉼표·단위 없는 양의 정수 문자열이다.\n"
+    "- 각 가격의 basis에는 근거가 된 지표 번호 P-n을 1개 이상 넣어라. 매수가가 인용한 지표값에서 "
     "ATR14나 현재가의 3%보다 크게 벗어나면 reason에 그 이유가 되는 [NEWS-n]이나 [DOC-n]을 인용하라.\n"
     "- reason은 근거 번호를 포함한 한 문장, summary는 근거 번호를 포함한 2~3문장으로 써라. "
     "risks에는 실적 발표 같은 이벤트 위험을 0~3개 쓰고 basis에 근거 번호를 넣어라. "

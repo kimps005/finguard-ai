@@ -142,29 +142,30 @@ def test_target_stream_sends_local_band_then_cited_disclosure(monkeypatch):
     monkeypatch.setattr(price_card, "fetch_stocks", AsyncMock(return_value={"005930": STOCK}))
     monkeypatch.setattr(dart_rag, "search", AsyncMock(return_value=[
         {"rcept_no": RECEIPT, "report_nm": f"실적 공시 {RECEIPT}", "chunk_text": "영업이익이 늘었다."}]))
-    level = LevelProposal(price="100", basis=["P-2"], reason="[DOC-1] 실적 개선 공시가 지지 근거입니다.")
-    answer = CardAnalysis(low=level, high=LevelProposal(price="110", basis=["P-2"], reason="저항 후보"),
-                          ceiling=LevelProposal(price="120", basis=["P-2"], reason="상단 후보"),
-                          summary="", risks=[], citations=["DOC-1"])
+    level = LevelProposal(price="90", basis=["P-2"], reason="[DOC-1] 실적 개선 공시가 지지 근거입니다.")
+    sell = LevelProposal(price="115", basis=["P-2"], reason="[P-2] 5일선 위 저항 후보입니다.")
+    answer = CardAnalysis(low=level, high=sell, summary="", risks=[], citations=["DOC-1"])
     invoke = AsyncMock(return_value=answer)
     monkeypatch.setattr(llm, "invoke", invoke)
     data = market()
+    data.broker.get_quote.return_value = Quote("005930", D(95), "kis", change_pct=D("1.5"))
 
     events = parse(asyncio.run(collect(price_band_events(data, "005930"))))
     assert [event for event, _ in events] == ["status", "price_bands", "done"]
     preliminary, final = events[1][1], events[2][1]
     assert final["ok"] is True and final["mode"] == "price_bands"
     assert preliminary["as_of"] == final["as_of"] == "2026-11-20T16:00:00+09:00"
-    assert set(final["band"]["levels"]) == {"buy_zone", "sell_zone", "peak_limit"}
+    assert set(final["band"]["levels"]) == {"buy_zone", "sell_zone"}
     assert final["band"]["change_pct"] == "1.5"
     assert preliminary["band"]["disclosures"] == []
-    # 20 flat bars: P-2 is the 100-won 5-day average and ATR14 is 20 won, so all three levels pass.
+    # 20 flat bars at 95: P-2 is the 100-won 5-day average above the price and ATR14 is 20 won, so the buy
+    # price sits near it and the sell price 115 = 95 + 1 x ATR14 cites it as resistance; both levels pass.
     assert final["band"]["ai_status"] == "ai"
     assert final["band"]["disclosures"] == [
         {"alias": "DOC-1", "title": "실적 공시 (공시번호 생략)", "receipt": RECEIPT}]
     assert final["band"]["levels"]["buy_zone"]["reason"] == "[DOC-1] 실적 개선 공시가 지지 근거입니다."
     assert {key: level["price"] for key, level in final["band"]["levels"].items()} == {
-        "buy_zone": "100", "sell_zone": "110", "peak_limit": "120"}
+        "buy_zone": "90", "sell_zone": "115"}
     assert {level["source"] for level in preliminary["band"]["levels"].values()} == {"local"}
     # The cloud prompt carries masked disclosures, not receipts.
     assert RECEIPT not in invoke.await_args.args[2]

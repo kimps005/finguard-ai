@@ -20,12 +20,10 @@ M = Materials(facts=FACTS, news=NEWS, docs=DOCS, current=D(3100), atr=D(60), ass
 LOCAL = {
     "low": {"price": D(2950), "reason": "최근 저점 기준 기본 계산"},
     "high": {"price": D(3200), "reason": "20일선 기준 기본 계산"},
-    "ceiling": {"price": D(3350), "reason": "매물대 기준 기본 계산"},
 }
 BASE = {
     "low": ("2982", ["P-2"], "지지 후보"),
     "high": ("3170", ["P-3"], "저항 후보"),
-    "ceiling": ("3290", ["P-4"], "매물대 상단"),
 }
 
 
@@ -44,19 +42,24 @@ def sources(card):
 
 
 def test_valid_proposal_is_accepted_and_tick_rounded():
-    card = validate_card(proposal(low=("2982", ["P-2"]), high=("3170", ["P-3"]), ceiling=("3290", ["P-4"])), M, LOCAL)
+    card = validate_card(proposal(low=("2982", ["P-2"]), high=("3170", ["P-3"])), M, LOCAL)
     assert {k: (v["price"], v["source"]) for k, v in card["levels"].items()} == {
-        "low": (D(2980), "ai"), "high": (D(3170), "ai"), "ceiling": (D(3290), "ai")}
+        "low": (D(2980), "ai"), "high": (D(3170), "ai")}
     assert card["warnings"] == []
 
 
-@pytest.mark.parametrize("raw,ok", [("3,100원", True), ("3100.5", False), ("-3100", False), ("약 3천원", False)])
+@pytest.mark.parametrize("raw,ok", [("2,980원", True), ("2980.5", False), ("-2980", False), ("약 3천원", False)])
 def test_price_formats(raw, ok):
-    # low == current 3100 is valid (low <= current, low < high)
-    card = validate_card(proposal(low=(raw, ["P-1"])), M, LOCAL)
+    card = validate_card(proposal(low=(raw, ["P-2"])), M, LOCAL)
     assert (card["levels"]["low"]["source"] == "ai") is ok
     if ok:
-        assert card["levels"]["low"]["price"] == D(3100)
+        assert card["levels"]["low"]["price"] == D(2980)
+
+
+def test_low_equal_to_current_breaks_the_order():
+    # low < current < high: a buy price at the current price is not a buy level.
+    card = validate_card(proposal(low=("3100", ["P-1"])), M, LOCAL)
+    assert set(sources(card).values()) == {"local"}
 
 
 def test_parse_price():
@@ -108,11 +111,11 @@ def test_missing_atr_uses_local_for_all_levels():
 
 
 def test_mixed_ai_and_local_order_break_falls_back_entirely():
-    # high rejected (unknown tag) -> local 3200 exceeds accepted AI ceiling 3170
-    card = validate_card(proposal(high=("3170", ["P-3"], "[NEWS-9] 호재"), ceiling=("3170", ["P-3"])), M, LOCAL)
+    # low rejected (unknown tag) -> local 2950; the accepted AI sell 3090 sits under the current 3100.
+    card = validate_card(proposal(low=("2982", ["P-2"], "[NEWS-9] 호재"),
+                                  high=("3090", ["P-3"], "[NEWS-1] 악재로 낮춘 매도가")), M, LOCAL)
     assert set(sources(card).values()) == {"local"}
-    assert {k: v["price"] for k, v in card["levels"].items()} == {
-        "low": D(2950), "high": D(3200), "ceiling": D(3350)}
+    assert {k: v["price"] for k, v in card["levels"].items()} == {"low": D(2950), "high": D(3200)}
     assert any("순서" in w for w in card["warnings"])
 
 
@@ -124,7 +127,7 @@ def test_ai_levels_breaking_order_fall_back_entirely():
 def test_rejected_level_adds_named_warning():
     card = validate_card(proposal(low=("2982", ["P-2"], "[NEWS-9] 호재")), M, LOCAL)
     assert card["levels"]["low"]["source"] == "local"
-    assert card["warnings"] == ["AI 단기 저점 검증 실패로 기본 계산을 사용했습니다."]
+    assert card["warnings"] == ["AI 매수가 검증 실패로 기본 계산을 사용했습니다."]
 
 
 def test_llm_failure_returns_local():
@@ -156,8 +159,8 @@ def test_unused_sources_are_not_listed():
 
 
 def test_zone_fact_distance_is_zero_inside_interval():
-    card = validate_card(proposal(ceiling=("3290", ["P-4"], "매물대 안")), M, LOCAL)
-    assert card["levels"]["ceiling"]["source"] == "ai"
+    card = validate_card(proposal(high=("3260", ["P-4"], "매물대 안")), M, LOCAL)
+    assert card["levels"]["high"]["source"] == "ai"
 
 
 def test_unbracketed_tag_before_hangul_is_detected():
@@ -208,10 +211,10 @@ def test_period_words_after_ju_are_not_share_counts():
 
 
 def test_literal_two_week_horizon_is_allowed():
-    text = "2주 상단은 [P-4] 매물대입니다."
+    text = "2주 안의 저항은 [P-4] 매물대입니다."
     assert validate_card(proposal(summary=text), M, LOCAL)["summary"] == text
-    ok = validate_card(proposal(ceiling=("3290", ["P-4"], "2주 상단 매물대")), M, LOCAL)
-    assert ok["levels"]["ceiling"]["source"] == "ai"
+    ok = validate_card(proposal(high=("3260", ["P-4"], "2주 안의 매물대 저항")), M, LOCAL)
+    assert ok["levels"]["high"]["source"] == "ai"
     assert validate_card(proposal(summary="12주 보유 중입니다."), M, LOCAL)["summary"] == ""
 
 
@@ -253,7 +256,7 @@ def test_overlong_fields_are_trimmed_by_the_validator_not_the_schema():
         risks=[Risk(text=long_risk, basis=["P-2"])] + [Risk(text=f"위험 {n}번", basis=["P-2"]) for n in "1234"])
     card = validate_card(analysis, M, LOCAL)
     # One overlong reason only sends that level to the local calculation.
-    assert sources(card) == {"low": "local", "high": "ai", "ceiling": "ai"}
+    assert sources(card) == {"low": "local", "high": "ai"}
     # The summary keeps whole sentences up to 400 characters.
     assert 0 < len(card["summary"]) <= 400 and card["summary"].endswith("흐름입니다.")
     # The overlong risk is dropped and at most three valid risks are kept.
@@ -275,10 +278,36 @@ def test_compound_man_won_prices_above_one_million_pass_when_listed():
     m = Materials(facts=facts, news=NEWS, docs=DOCS, current=D(1030000), atr=D(40000))
     analysis = proposal(
         low=("1014000", ["P-2"], "코스피 급락과 함께 기록한 101만4000원의 단기 저점을 매수 검토 기준으로 설정하였다."),
-        high=("1113800", ["P-3"], "5일 이동평균선이자 매물대 하단인 111만3800원을 단기 고점으로 본다."),
-        ceiling=("1186000", ["P-4"], "2주 상단은 매물대 상단인 118만 6,000원이다."))
+        high=("1113800", ["P-3"], "5일 이동평균선이자 매물대 하단인 111만3800원을 매도가로 본다."))
     card = validate_card(analysis, m, LOCAL)
-    assert sources(card) == {"low": "ai", "high": "ai", "ceiling": "ai"}, card["warnings"]
+    assert sources(card) == {"low": "ai", "high": "ai"}, card["warnings"]
+    zone = proposal(high=("1150000", ["P-4"], "매물대 상단인 118만 6,000원 아래 하단에서 차익 실현을 검토한다."))
+    assert sources(validate_card(zone, m, LOCAL))["high"] == "ai"
     # A compound amount that is not in the input is still dropped.
     bad = proposal(low=("1014000", ["P-2"], "101만4000원과 100만5000원 사이 저점"))
     assert validate_card(bad, m, LOCAL)["levels"]["low"]["source"] == "local"
+
+
+@pytest.mark.parametrize("basis", [["P-2"], ["P-1"], ["P-5"]])
+def test_sell_must_cite_a_resistance_above_the_current_price(basis):
+    # A swing low, the current price, or a volume zone wholly under the price is not a resistance.
+    facts = [*FACTS, Fact("P-5", "매물대", D(3000), D(3050))]
+    m = Materials(facts=facts, news=NEWS, docs=DOCS, current=D(3100), atr=D(60))
+    card = validate_card(proposal(high=("3170", basis, "[NEWS-1] 저항 후보")), m, LOCAL)
+    assert card["levels"]["high"]["source"] == "local"
+    assert "AI 매도가 검증 실패로 기본 계산을 사용했습니다." in card["warnings"]
+
+
+@pytest.mark.parametrize("price,basis", [
+    ("3150", ["P-3"]),   # under the reach: 3100 + 1 x ATR 60 = 3160
+    ("3240", ["P-3"]),   # in reach, but 71.6 from the 20-day average: more than one ATR
+])
+def test_sell_off_the_reach_or_resistance_needs_news_or_doc(price, basis):
+    assert sources(validate_card(proposal(high=(price, basis, "저항 후보")), M, LOCAL))["high"] == "local"
+    for reason in ("[NEWS-1] 수급 부담을 반영", "[DOC-1] 공시 일정 반영"):
+        assert sources(validate_card(proposal(high=(price, basis, reason)), M, LOCAL))["high"] == "ai"
+
+
+def test_sell_in_reach_on_a_resistance_needs_no_event():
+    for price, basis in (("3170", ["P-3"]), ("3250", ["P-4"]), ("3280", ["P-4"])):
+        assert sources(validate_card(proposal(high=(price, basis, "저항 후보")), M, LOCAL))["high"] == "ai", price
