@@ -38,6 +38,9 @@ DISCLOSURE_DAYS = 60
 # 1.0s = 19.1s. Steady state is 0.6s. Worst case 8 + 3 + 30 + ANALYST 60 + fallback 30 = 131s < BUILD_TIMEOUT.
 SEARCH_TIMEOUT = 30
 SESSION_TTL = 600
+# A card whose daily-bar lookup failed is kept only long enough to absorb a burst of chat/screen requests.
+FAILED_CARD_TTL = 60
+BAR_RETRY_DELAY = 1
 MARKET_OPEN, MARKET_CLOSE, CARD_REFRESH = time(9), time(15, 30), time(8, 30)
 # calculate_market_band level -> validate_card level -> snapshot key the frontend reads.
 LOCAL_LEVELS = {"buy": "low", "sell": "high", "ceiling": "ceiling"}
@@ -131,6 +134,10 @@ async def chart_inputs(market, stock, now) -> tuple[dict, list[Fact]]:
         daily_bars(broker, stock.stock_code, end - timedelta(days=BAR_DAYS), end, asset_type=stock.asset_type),
         optional_data(broker.get_five_day_flow(stock.stock_code, as_of=now, asset_type=stock.asset_type), 10),
     )
+    if bars is None:  # often a passing KIS hiccup or a Semaphore(2) queue; one more try before giving up
+        await asyncio.sleep(BAR_RETRY_DELAY)
+        bars = await daily_bars(broker, stock.stock_code, end - timedelta(days=BAR_DAYS), end,
+                                asset_type=stock.asset_type)
     current, change = current_price(quote, bars or (), now)
     # None (lookup failed) goes through so the band says "조회 실패", not "자료 부족".
     band, _ = calculate_market_band(stock.stock_code, stock.corp_name, current, bars, flow)
@@ -366,22 +373,33 @@ async def built_card(market, stock, now, key, band, facts, holding) -> dict:
     materials = build_materials(band, facts, news, docs, stock, holding)
 
     llm.last_model.set(None)
-    try:
-        analysis = await llm.invoke("analyst", ANALYST_PROMPT, analyst_context(stock, now, materials, holding),
-                                    CardAnalysis, timeout=ANALYST_TIMEOUT)
-    except llm.LLMUnavailable as exc:
-        logger.warning("Analyst card unavailable (%s)", exc.reason)
-        analysis = None
+    analysis = None
+    # Without bars there is no ATR or [P-n] range, so validate_card would discard every AI level anyway.
+    if not materials.bars_failed:
+        try:
+            analysis = await llm.invoke("analyst", ANALYST_PROMPT,
+                                        analyst_context(stock, now, materials, holding),
+                                        CardAnalysis, timeout=ANALYST_TIMEOUT)
+        except llm.LLMUnavailable as exc:
+            logger.warning("Analyst card unavailable (%s)", exc.reason)
     # Kiwi sentence splitting is CPU-bound; keep it off the event loop.
     with timed("card.validate", code=stock.stock_code):
         card = await asyncio.to_thread(validate_card, analysis, materials, local)
     final = snapshot(now, band, facts, card, retrieved)
-    # A local-only card is kept briefly so the next selection retries the analyst.
-    ttl = min(card_ttl(now), SESSION_TTL) if final["band"]["ai_status"] == "local" else card_ttl(now)
+    # A local-only card is kept briefly so the next selection retries the analyst; one built without daily
+    # bars only for a minute, so a passing KIS failure does not pin the ±5% card.
+    if materials.bars_failed:
+        ttl = min(card_ttl(now), FAILED_CARD_TTL)
+    elif final["band"]["ai_status"] == "local":
+        ttl = min(card_ttl(now), SESSION_TTL)
+    else:
+        ttl = card_ttl(now)
     try:
         await broker.redis.set(key, dump(final), ex=ttl)
     except Exception as exc:
         logger.warning("Price card cache write failed (%s)", type(exc).__name__)
+    if materials.bars_failed:
+        return final  # the hit-rate log scores real levels only; a later rebuild logs this stock's card
     # The log feeds the hit-rate script only; a database failure never reaches the stream.
     # The model that actually answered: DashScope's analyst model or the Gemini fallback.
     model = "local" if final["band"]["ai_status"] == "local" else llm.last_model.get() or llm.model_name("analyst")

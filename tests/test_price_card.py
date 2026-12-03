@@ -597,6 +597,7 @@ def test_warm_cards_builds_each_code_once_and_logs_failures(monkeypatch, caplog)
 
 def test_failed_bar_lookup_is_reported_as_a_lookup_failure(monkeypatch):
     patch(monkeypatch, analyst())
+    monkeypatch.setattr(price_card, "BAR_RETRY_DELAY", 0)
     data = card_market()
     data.broker.get_daily_bars.side_effect = RuntimeError("KIS down")
     snapshots = asyncio.run(collect(card_updates(data, "005930")))
@@ -616,3 +617,35 @@ def test_listing_without_bars_still_reads_as_too_little_data(monkeypatch):
     final = asyncio.run(get_or_build_card(data, "005930"))["band"]
     assert final["range_status"] == "insufficient"
     assert final["warnings"] == ["변동성 자료 부족으로 기본 계산을 사용했습니다."]
+
+
+def test_a_failed_bar_lookup_is_retried_once_after_a_short_pause(monkeypatch):
+    patch(monkeypatch, analyst())
+    pauses = []
+    real_sleep = asyncio.sleep
+
+    async def sleep(delay):
+        pauses.append(delay)
+        await real_sleep(0)
+    monkeypatch.setattr(price_card.asyncio, "sleep", sleep)
+    data = card_market()
+    data.broker.get_daily_bars.side_effect = [TimeoutError(), zigzag()]
+    final = asyncio.run(get_or_build_card(data, "005930"))["band"]
+    assert pauses == [price_card.BAR_RETRY_DELAY] and data.broker.get_daily_bars.await_count == 2
+    assert final["range_status"] == "ok" and final["ai_status"] == "ai"
+
+
+def test_card_without_bars_skips_the_analyst_and_is_cached_for_a_minute(monkeypatch):
+    invoke = analyst()
+    patch(monkeypatch, invoke)
+    monkeypatch.setattr(price_card, "BAR_RETRY_DELAY", 0)
+    record = AsyncMock()
+    monkeypatch.setattr(price_card, "record_card", record)
+    data = card_market()
+    data.broker.get_daily_bars.side_effect = RuntimeError("KIS down")
+    final = asyncio.run(get_or_build_card(data, "005930"))
+    assert data.broker.get_daily_bars.await_count == 2
+    assert final["band"]["range_status"] == "unavailable" and final["band"]["ai_status"] == "local"
+    invoke.assert_not_awaited()
+    assert data.broker.redis.set.await_args.kwargs["ex"] == price_card.FAILED_CARD_TTL == 60
+    record.assert_not_awaited()

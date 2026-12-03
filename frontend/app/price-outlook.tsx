@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertTriangle, ExternalLink, HelpCircle, LoaderCircle, RefreshCw, Search } from "lucide-react";
 import TossTenMinuteChart from "./toss-ten-minute-chart";
-import { cardWarnings, ladderRows, priceFacts, rangeNote, sourceBadge, type LevelNotice } from "./price-card-rows";
+import { cacheableCard, cardWarnings, ladderRows, priceFacts, rangeNote, sourceBadge, type LevelNotice } from "./price-card-rows";
 import {
   SessionExpired, streamChat, type DecimalString, type StockPriceBand,
   type StockPriceBands, type StockSearchResult,
@@ -207,12 +207,13 @@ export default function PriceOutlook({ pin, pinHeader, stock, onStockChange, onU
     setRunning(true);
 
     // Preliminary frames are shown (and kept as previews) but never cached, so an interrupted
-    // build never pins the 기본 계산 card; only the done frame reaches the caches.
+    // build never pins the 기본 계산 card; only the done frame reaches the caches, and only when its
+    // daily bars loaded, so a passing 시세 조회 failure is retried on the next selection.
     function show(snapshot: StockPriceBands, final: boolean) {
       if (snapshot.band.stock_code !== code) return;
       const entry = { as_of: snapshot.as_of, band: snapshot.band };
       if (activeCode.current === code) setResult(entry);
-      if (!final) {
+      if (!final || !cacheableCard(snapshot.band)) {
         previews.current.set(code, entry);
         return;
       }
