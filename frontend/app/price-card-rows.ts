@@ -32,6 +32,12 @@ export function cardWarnings(band: StockPriceBand): string[] {
   return band.warnings.filter((warning) => warning !== shown);
 }
 
+/** Why the levels sit on an assumed ±5% range: a failed daily-bar lookup, or too few bars. Null for a real range. */
+export function rangeNote(band: Pick<StockPriceBand, "indicative" | "range_status">): string | null {
+  if (band.range_status === "unavailable") return "시세(일봉) 조회에 실패해 현재가 기준 참고 가격입니다.";
+  return band.indicative ? "변동폭 자료가 부족해 현재가 기준 참고 가격입니다." : null;
+}
+
 export const sourceBadge = (source: PriceSource) => (source === "ai" ? "AI" : "기본 계산");
 
 /** Four ladder rows, highest price first. Number() only orders rows; displayed values stay decimal strings. */

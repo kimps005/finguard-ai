@@ -299,3 +299,25 @@ def test_no_warning_without_a_zero_fundamental_score(card, status, message):
 def test_band_without_levels_is_left_alone():
     band = {"levels": None, "disclosures": []}
     assert price_bands.with_fundamental_warning(band, scorecard(earnings=0)) is band
+
+
+def test_market_band_tells_a_failed_bar_lookup_from_too_few_bars():
+    failed, _ = price_bands.calculate_market_band("005930", "삼성전자", D(100), None, None)
+    short, _ = price_bands.calculate_market_band("005930", "삼성전자", D(100), bars()[-1:], None)
+    full, _ = price_bands.calculate_market_band("005930", "삼성전자", D(105), bars(), None)
+    assert (failed["range_status"], short["range_status"], full["range_status"]) == (
+        "unavailable", "insufficient", "ok")
+    assert failed["indicative"] is short["indicative"] is True and full["indicative"] is False
+    # Same assumed ±5% levels either way; only the stated cause differs.
+    assert [failed["levels"][k]["price"] for k in price_bands.LEVELS] == [D(95), D(107), D(110)]
+    assert failed["levels"]["buy"]["reason"].startswith("시세(일봉) 조회에 실패해")
+    assert short["levels"]["buy"]["reason"].startswith("변동폭 자료가 부족해")
+
+
+def test_daily_bars_returns_none_on_failure_and_the_empty_tuple_as_is():
+    data = market()
+    data.broker.get_daily_bars.side_effect = RuntimeError("down")
+    assert asyncio.run(price_bands.daily_bars(data.broker, "005930", NOW.date(), NOW.date())) is None
+    data.broker.get_daily_bars.side_effect = None
+    data.broker.get_daily_bars.return_value = ()
+    assert asyncio.run(price_bands.daily_bars(data.broker, "005930", NOW.date(), NOW.date())) == ()

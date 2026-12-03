@@ -152,7 +152,7 @@ def test_analyst_outage_still_finishes_with_local_card(monkeypatch):
     assert final["band"]["levels"] == events[1][1]["band"]["levels"]
 
 
-BAND_KEYS = {"stock_code", "name", "current_price", "change_pct", "position_pct", "indicative", "ma20",
+BAND_KEYS = {"stock_code", "name", "current_price", "change_pct", "position_pct", "indicative", "range_status", "ma20",
              "recent_range", "flow", "levels", "disclosures", "horizon_sessions", "summary", "risks", "news",
              "facts", "ai_status", "warnings"}
 
@@ -593,3 +593,26 @@ def test_warm_cards_builds_each_code_once_and_logs_failures(monkeypatch, caplog)
     assert calls == ["005930", "000660"]
     assert price_card.card_warmups == {}
     assert "Price card warm-up failed (StockPriceUnavailable)" in caplog.text
+
+
+def test_failed_bar_lookup_is_reported_as_a_lookup_failure(monkeypatch):
+    patch(monkeypatch, analyst())
+    data = card_market()
+    data.broker.get_daily_bars.side_effect = RuntimeError("KIS down")
+    snapshots = asyncio.run(collect(card_updates(data, "005930")))
+    for snapshot in snapshots:
+        band = snapshot["band"]
+        assert band["range_status"] == "unavailable" and band["indicative"] is True
+        assert band["levels"]["buy_zone"]["reason"].startswith("시세(일봉) 조회에 실패해")
+    final = snapshots[-1]["band"]
+    assert final["ai_status"] == "local"
+    assert final["warnings"] == ["시세(일봉) 조회 실패로 기본 계산을 사용했습니다."]
+
+
+def test_listing_without_bars_still_reads_as_too_little_data(monkeypatch):
+    patch(monkeypatch, analyst())
+    data = card_market()
+    data.broker.get_daily_bars.return_value = ()
+    final = asyncio.run(get_or_build_card(data, "005930"))["band"]
+    assert final["range_status"] == "insufficient"
+    assert final["warnings"] == ["변동성 자료 부족으로 기본 계산을 사용했습니다."]

@@ -13,7 +13,8 @@ from backend.chart_levels import Fact, chart_facts
 from backend.citations import AliasBook, mask_receipts
 from backend.market_time import KST, confirmed_day
 from backend.price_bands import (
-    DISCLOSURE_QUERY, TARGET_LEVELS, StockPriceUnavailable, calculate_market_band, optional_data, pct,
+    DISCLOSURE_QUERY, RANGE_UNAVAILABLE, TARGET_LEVELS, StockPriceUnavailable, calculate_market_band, daily_bars,
+    optional_data, pct,
 )
 from backend.serialization import dump
 from backend.stock_master import fetch_stocks
@@ -127,14 +128,14 @@ async def chart_inputs(market, stock, now) -> tuple[dict, list[Fact]]:
     end = confirmed_day(now)
     quote, bars, flow = await asyncio.gather(
         optional_data(broker.get_quote(stock.stock_code, asset_type=stock.asset_type), 10),
-        optional_data(broker.get_daily_bars(stock.stock_code, end - timedelta(days=BAR_DAYS), end,
-                                            asset_type=stock.asset_type), 10, default=()),
+        daily_bars(broker, stock.stock_code, end - timedelta(days=BAR_DAYS), end, asset_type=stock.asset_type),
         optional_data(broker.get_five_day_flow(stock.stock_code, as_of=now, asset_type=stock.asset_type), 10),
     )
-    current, change = current_price(quote, bars, now)
+    current, change = current_price(quote, bars or (), now)
+    # None (lookup failed) goes through so the band says "조회 실패", not "자료 부족".
     band, _ = calculate_market_band(stock.stock_code, stock.corp_name, current, bars, flow)
     band["change_pct"] = change
-    valid = [bar for bar in bars if 0 < bar.low <= bar.close <= bar.high]
+    valid = [bar for bar in bars or () if 0 < bar.low <= bar.close <= bar.high]
     return band, quantized_facts(valid, current, flow)
 
 
@@ -180,7 +181,12 @@ def build_materials(band, facts, news, docs, stock, holding) -> Materials:
     atr = next((f.value for f in facts if f.label == "ATR14"), None)
     return Materials(facts=facts, news=news, docs=docs, current=band["current_price"],
                      atr=atr if atr is not None and atr > 0 else None, asset_type=stock.asset_type,
-                     extra_numbers=set(holding_numbers(holding).values()) if holding is not None else set())
+                     extra_numbers=set(holding_numbers(holding).values()) if holding is not None else set(),
+                     bars_failed=bars_failed(band))
+
+
+def bars_failed(band) -> bool:
+    return band.get("range_status") == RANGE_UNAVAILABLE
 
 
 async def gather_materials(market, stock, holding, now) -> tuple[Materials, dict]:

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertTriangle, ExternalLink, HelpCircle, LoaderCircle, RefreshCw, Search } from "lucide-react";
 import TossTenMinuteChart from "./toss-ten-minute-chart";
-import { cardWarnings, ladderRows, priceFacts, sourceBadge, type LevelNotice } from "./price-card-rows";
+import { cardWarnings, ladderRows, priceFacts, rangeNote, sourceBadge, type LevelNotice } from "./price-card-rows";
 import {
   SessionExpired, streamChat, type DecimalString, type StockPriceBand,
   type StockPriceBands, type StockSearchResult,
@@ -415,7 +415,7 @@ export default function PriceOutlook({ pin, pinHeader, stock, onStockChange, onU
         <section aria-labelledby="ladder-title">
           <div className="block-head">
             <h2 id="ladder-title">2주 가격 구간</h2>
-            {band?.indicative && <p>변동폭 자료가 부족해 현재가 기준 참고 가격입니다.</p>}
+            {band && rangeNote(band) && <p>{rangeNote(band)}</p>}
           </div>
           {band ? <PriceLadder band={band} /> : (
             <div className="ladder-placeholder" role="status">

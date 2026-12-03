@@ -19,6 +19,14 @@ class StockPriceUnavailable(RuntimeError):
     pass
 
 
+# Why the 20-session range exists or not: "unavailable" means the daily-bar lookup itself failed (timeout, or a
+# KIS error whose PyKRX fallback also failed); "insufficient" means it answered with fewer than two usable bars.
+RANGE_OK, RANGE_INSUFFICIENT, RANGE_UNAVAILABLE = "ok", "insufficient", "unavailable"
+BARS_UNAVAILABLE_REASON = "시세(일봉) 조회에 실패해 현재가에 가정 변동폭을 적용한 하방 참고선입니다."
+BARS_INSUFFICIENT_REASON = "변동폭 자료가 부족해 현재가에 가정 변동폭을 적용한 하방 참고선입니다."
+BAR_TIMEOUT = 10
+
+
 async def optional_data(operation, timeout, *, default=None):
     try:
         async with asyncio.timeout(timeout):
@@ -28,6 +36,11 @@ async def optional_data(operation, timeout, *, default=None):
         return default
 
 
+async def daily_bars(broker, stock_code, start, end, *, asset_type=None):
+    """Daily bars, or None when the lookup failed; an empty tuple means the source had no bars."""
+    return await optional_data(broker.get_daily_bars(stock_code, start, end, asset_type=asset_type), BAR_TIMEOUT)
+
+
 def pct(amount, base):
     if base <= 0:
         return None
@@ -35,6 +48,9 @@ def pct(amount, base):
 
 
 def calculate_market_band(stock_code, name, current, bars, flow):
+    """`bars` None means the daily-bar lookup failed; the band then says so instead of "not enough data"."""
+    failed = bars is None
+    bars = bars or ()
     result = {"stock_code": stock_code, "name": name, "current_price": current,
               "levels": None, "disclosures": []}
     if current <= 0:
@@ -49,7 +65,7 @@ def calculate_market_band(stock_code, name, current, bars, flow):
     if indicative:
         step = max(Decimal(1), current * Decimal("0.05"))
         support, resistance = current - step, current + 2 * step
-        buy_reason = "변동폭 자료가 부족해 현재가에 가정 변동폭을 적용한 하방 참고선입니다."
+        buy_reason = BARS_UNAVAILABLE_REASON if failed else BARS_INSUFFICIENT_REASON
         ceiling_reason = "현재가 기준 가정 범위의 상단입니다. 도달하면 비중 확대 전에 저항을 다시 확인하세요."
     else:
         step = max(Decimal(1), sum((bar.high - bar.low for bar in window), Decimal(0)) / count)
@@ -78,6 +94,7 @@ def calculate_market_band(stock_code, name, current, bars, flow):
                 "ceiling": {"price": ceiling, "reason": ceiling_reason, "current_pct": pct(ceiling, current)}},
         position_pct=position.quantize(Decimal("0.01")),
         indicative=indicative,
+        range_status=RANGE_UNAVAILABLE if failed else RANGE_INSUFFICIENT if indicative else RANGE_OK,
         ma20=ma20.quantize(Decimal(1), rounding=ROUND_HALF_UP) if ma20 is not None else None,
         recent_range={"sessions": count, "low": low, "high": high} if count else None,
         flow={"foreign": flow.foreign_net_buy, "institution": flow.institution_net_buy} if flow is not None else None,
@@ -195,8 +212,8 @@ async def price_band_updates(market):
 
     async def collect(holding):
         bars, flow = await asyncio.gather(
-            optional_data(market.broker.get_daily_bars(holding.stock_code, end - timedelta(days=60), end,
-                                                       asset_type=holding.asset_type), 10, default=()),
+            daily_bars(market.broker, holding.stock_code, end - timedelta(days=60), end,
+                       asset_type=holding.asset_type),
             optional_data(market.broker.get_five_day_flow(holding.stock_code, as_of=now,
                                                          asset_type=holding.asset_type), 10),
         )
