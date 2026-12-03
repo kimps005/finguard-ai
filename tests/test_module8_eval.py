@@ -53,7 +53,7 @@ def test_answer_model_flag_is_recorded(monkeypatch, capsys):
     assert ragas.main(["--dry-run", "--answer-model", "gemini-3.8-flash"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["answer_model"] == "gemini-3.8-flash" and seen == ["gemini-3.8-flash"]
-    assert report["judge_model"] == "gemini-3.8-flash"
+    assert report["judge_model"] == "gemini-3.5-flash-lite"
     assert report["passed"] is True and report["numeric_failures"] == 0
     # The override lasts only for the run.
     assert ragas.os.environ["ANSWER_MODEL"] == "qwen3.8-flash"

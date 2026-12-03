@@ -26,7 +26,7 @@ def test_role_defaults(monkeypatch):
     clear_models(monkeypatch)
     assert llm.model_name("analyst") == "qwen3.7-plus"
     assert llm.model_name("answer") == "qwen3.8-flash"
-    assert llm.model_name("judge") == "gemini-3.8-flash"
+    assert llm.model_name("judge") == "gemini-3.5-flash-lite"
     assert llm.model_name("fallback") == "gemini-3.8-flash"
     monkeypatch.setenv("ANSWER_MODEL", "qwen-custom")
     assert llm.model_name("answer") == "qwen-custom"

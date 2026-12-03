@@ -169,7 +169,7 @@ FastAPI는 그래프 실행 전에 첫 `status(router_node, started)`를 먼저 
 | 2주 가격 카드 분석가 | `ANALYST_MODEL=qwen3.7-plus` | `DASHSCOPE_API_KEY` |
 | 채팅 질문 답변 (Node 6) | `ANSWER_MODEL=qwen3.8-flash` | `DASHSCOPE_API_KEY` |
 | 장애 대체 (분석가·답변 공통) | `FALLBACK_MODEL=gemini-3.8-flash` | `GEMINI_API_KEY` |
-| Module 8 RAGAS Judge | `JUDGE_MODEL=gemini-3.8-flash` | `GEMINI_API_KEY` |
+| Module 8 RAGAS·답변 검증 Judge | `JUDGE_MODEL=gemini-3.5-flash-lite` | `GEMINI_API_KEY` |
 
 의도 분류는 LLM 없이 로컬 정규식이 맡고, 종목별 위험 분석문을 쓰던 워커 LLM 호출도 없앴습니다. Gemini는 평소 호출하지 않고 DashScope가 429·403·할당량 오류, 시간초과, 5xx를 내면 한 번만 호출합니다. 그래도 실패하면 로컬 결과를 냅니다.
 
@@ -591,7 +591,7 @@ OpenDART 공개 공시에서 5개 유형(전환사채·신주인수권부사채 
 ```
 
 ```powershell
-.\.venv\Scripts\python.exe -X utf8 scripts/eval_ragas.py --judge-model gemini-3.8-flash --format markdown
+.\.venv\Scripts\python.exe -X utf8 scripts/eval_ragas.py --judge-model gemini-3.5-flash-lite --format markdown
 ```
 
 ```powershell
@@ -641,7 +641,7 @@ TTFE, Fast Path TTFT, Warm Cache는 표본의 최댓값을 사용하고 Cold Cac
 | 질문의 부분에 답함 | 95% 이상 (로컬 리포트는 답하지 않은 것) |
 | 실행 | 90회 모두 그 모델의 답 (대체 모델이 답한 실행은 세지 않음) |
 
-통과 여부는 사용자에게 보이는 검사 후 답변으로 정하고, 검사 전 원본의 판정은 따로 집계합니다. 0건은 이 문항에서 발견되지 않았다는 뜻이며 할루시네이션이 없다는 증명은 아닙니다. Judge와 대체 모델이 같은 Gemini이므로 편향이 있을 수 있습니다.
+통과 여부는 사용자에게 보이는 검사 후 답변으로 정하고, 검사 전 원본의 판정은 따로 집계합니다. 0건은 이 문항에서 발견되지 않았다는 뜻이며 할루시네이션이 없다는 증명은 아닙니다. Judge(gemini-3.5-flash-lite)와 대체 모델(gemini-3.8-flash)은 모델은 다르지만 같은 Gemini 계열이므로 편향이 있을 수 있습니다.
 
 1. 검수 파일을 만들어 라벨 80개를 사람이 확인하고 `verifier_labels.json`의 `reviewed`를 `true`로 바꿉니다. LLM을 호출하지 않습니다.
 

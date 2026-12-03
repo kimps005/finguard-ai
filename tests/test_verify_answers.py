@@ -22,6 +22,7 @@ CASES = verify.load_cases(verify.CASES)
 LABELS = verify.load_labels(verify.LABELS, CASES)
 CASE = CASES[0]
 QWEN, GEMINI = "qwen3.8-flash", "gemini-3.8-flash"
+JUDGE = "gemini-3.5-flash-lite"  # differs from the fallback answer model
 
 
 @pytest.fixture(autouse=True)
@@ -57,7 +58,7 @@ def good_answer(context):
 class Model:
     """Stands in for llm.invoke: answers, and judges every sentence and part as told."""
 
-    def __init__(self, answer=good_answer, verdict="supported", answered=True, answer_model=QWEN, judge_model=GEMINI):
+    def __init__(self, answer=good_answer, verdict="supported", answered=True, answer_model=QWEN, judge_model=JUDGE):
         self.answer, self.verdict, self.answered = answer, verdict, answered
         self.answer_model, self.judge_model = answer_model, judge_model
         self.calls = []
@@ -191,7 +192,7 @@ def test_judge_sees_the_claim_its_basis_only_the_clock_and_the_account(monkeypat
 
 def test_one_wrong_sentence_decides_the_claim(monkeypatch):
     async def reply(role, instruction, context, schema, **_):
-        llm.last_model.set(GEMINI)
+        llm.last_model.set(JUDGE)
         assert json.loads(context)["sentences"] == ["거래량이 늘었습니다.", "주가는 10% 내렸습니다."]
         return schema(sentences=[{"verdict": "supported", "issue": "none", "reason": "맞음"},
                                  {"verdict": "contradicted", "issue": "direction", "reason": "올랐음"}])
@@ -218,7 +219,7 @@ def test_a_failed_judge_is_an_error_after_one_retry(monkeypatch, reply):
 
     async def invoke(role, instruction, context, schema, **_):
         calls.append(role)
-        llm.last_model.set("other" if reply == "other_model" else GEMINI)
+        llm.last_model.set("other" if reply == "other_model" else JUDGE)
         if reply == "exception":
             raise llm.LLMUnavailable("judge unavailable test-gemini-key-0001", reason="429 한도초과")
         count = 2 if reply == "count" else 1
@@ -462,7 +463,7 @@ def test_calibration_records_everything_but_the_keys(reviewed, tmp_path, monkeyp
     assert len(model.judged()) == 80
     assert not any(word in json.dumps(model.judged(), ensure_ascii=False) for word in ('"truth"', '"expected"', '"reason"'))
     (data,) = results(tmp_path, "calibration")
-    assert data["passed"] is True and len(data["labels"]) == 80 and data["judge_model"] == GEMINI
+    assert data["passed"] is True and len(data["labels"]) == 80 and data["judge_model"] == JUDGE
     assert re.fullmatch("[0-9a-f]{64}", data["judge_prompt_hash"]) and re.fullmatch("[0-9a-f]{64}", data["labels_hash"])
     assert data["commit"] and "dirty" in data
     assert not re.search(r"test-(gemini|dashscope)-key", json.dumps(data))
@@ -504,7 +505,7 @@ def test_full_run_passes_and_records_every_verdict(reviewed, tmp_path, monkeypat
     assert sum(call[0] == "answer" for call in model.calls) == 90
     (data,) = results(tmp_path, "run")
     assert data["passed"] is True and data["complete"] is True and len(data["runs"]) == 90
-    assert data["answer_model"] == QWEN and data["judge_model"] == GEMINI and data["calibration"]
+    assert data["answer_model"] == QWEN and data["judge_model"] == JUDGE and data["calibration"]
     for key in ("answer_prompt_hash", "judge_prompt_hash", "cases_hash", "labels_hash"):
         assert re.fullmatch("[0-9a-f]{64}", data[key])
     assert all(row["verdict"] == "supported" for run in data["runs"] for row in run["shown"])

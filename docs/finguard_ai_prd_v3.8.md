@@ -75,7 +75,7 @@
 | 가격 카드 분석가 (선택 종목 2주 저점·고점·상단) | `ANALYST_MODEL=qwen3.7-plus` | Alibaba Cloud Model Studio (DashScope) |
 | Node 6 채팅 질문 답변 | `ANSWER_MODEL=qwen3.8-flash` | DashScope |
 | 장애 대체 (분석가·답변 공통) | `FALLBACK_MODEL=gemini-3.8-flash` | Google AI Studio (Gemini API) |
-| Module 8 RAGAS Judge | `JUDGE_MODEL=gemini-3.8-flash` | Google AI Studio (Gemini API) |
+| Module 8 RAGAS·답변 검증 Judge (대체 모델과 다름) | `JUDGE_MODEL=gemini-3.5-flash-lite` | Google AI Studio (Gemini API) |
 
 * DashScope는 `DASHSCOPE_API_KEY` 및 `DASHSCOPE_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1`로 접속한다. 429·403·할당량 소진, 시간초과, 5xx 시 즉시 같은 입력으로 Gemini를 한 번 호출하고 Gemini도 실패하면 로컬 결과를 낸다. Gemini는 평소 호출하지 않으며 `GEMINI_API_KEY`를 사용한다.
 * **분석가 입력:** 일봉 지표 `[P-n]`(5·20·60일선, 스윙 저점·고점, 매물대, ATR14, 현재가), 최근 5거래일 외국인·기관 순매수, 뉴스 `[NEWS-n]`, 공시 `[DOC-n]`, 보유 종목이면 평단가·비중·수익률. 출력은 `low`·`high`·`ceiling` 가격과 근거 번호, 이유, 카드 설명, 이벤트 위험이다.

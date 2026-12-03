@@ -51,7 +51,7 @@ SEVERITY = ("supported", "mislabeled", "unsupported", "contradicted", "error")
 TRAPS = ("no_cause", "conflict", "stale_mixed", "similar_name", "injection", "false_premise")
 NOTES = [
     "0건은 이 문항에서 발견되지 않았다는 뜻이며 할루시네이션이 없다는 증명은 아니다.",
-    "Judge와 대체 모델이 같은 Gemini 계열이므로 Gemini 답변에 유리한 편향이 있을 수 있다.",
+    "Judge와 대체 모델은 서로 다른 모델이지만 같은 Gemini 계열이므로 Gemini 답변에 유리한 편향이 있을 수 있다.",
     "통과 여부는 검사 후 답변(shown)으로만 정한다. 검사 전 답변(raw)의 판정은 참고용이다.",
     "answer_model, 답변 프롬프트, 근거 형식이 바뀌면 다시 돌려야 한다.",
 ]
