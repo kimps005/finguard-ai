@@ -46,6 +46,20 @@ def test_lookups_stay_fast(query):
     assert asyncio.run(router_node({"user_query": query}))["intent_type"] == "fast_lookup"
 
 
+@pytest.mark.parametrize("query", [
+    "삼성전자 40% 추매하면?", "삼성전자 200만원 더 사면 평단은?",
+    "삼성전자 100만원 더 담으면 평단 얼마야?", "삼성전자 예수금 30%로 추가로 매수하면?",
+    "삼성전자에 50만원 추가로 사면?", "삼성전자 100만원 산다면 평단가는?", "삼성전자 100만원 매수한다면?",
+    "삼성전자 100만원 구매하면?", "삼성전자 100만원 사들이면?", "삼성전자 평단 낮추려면 얼마 사야 해?"])
+def test_purchase_questions_are_simulated(query):
+    assert asyncio.run(router_node({"user_query": query}))["intent_type"] == "simulation"
+
+
+@pytest.mark.parametrize("query", ["담보대출 금리 영향 있어?", "추가 상장 물량 있어?", "삼성전자 매수 시점 언제야?"])
+def test_lookalike_words_are_not_simulated(query):
+    assert asyncio.run(router_node({"user_query": query}))["intent_type"] != "simulation"
+
+
 def test_mentioned_stocks_replace_the_selected_stock_and_are_capped():
     assert targets("종목 왜 올라?", ["018880"], "999999") == ["018880"]
     assert targets("비교해줘", ["4", "3", "2", "1"], "999999") == ["4", "3", "2"]
