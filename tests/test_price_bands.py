@@ -12,6 +12,7 @@ import pytest
 
 from backend import dart_rag, fundamentals, llm, price_bands, price_card
 from backend.broker import KST, BrokerConnector, Candle, DailyBar, FiveDayFlow, Holding, InvestorFlow, Quote
+from backend.broker.models import BrokerError
 from backend.card_validation import CardAnalysis, LevelProposal
 from backend.dart_etl import DartETL
 from backend.main import app, price_band_events
@@ -321,3 +322,65 @@ def test_daily_bars_returns_none_on_failure_and_the_empty_tuple_as_is():
     data.broker.get_daily_bars.side_effect = None
     data.broker.get_daily_bars.return_value = ()
     assert asyncio.run(price_bands.daily_bars(data.broker, "005930", NOW.date(), NOW.date())) == ()
+
+
+def bar_failure_log(monkeypatch, caplog, failure):
+    data = market()
+    data.broker.get_daily_bars.side_effect = failure
+    monkeypatch.setattr(price_bands, "BAR_TIMEOUT", 0.01)
+    with caplog.at_level("WARNING", logger="backend.price_bands"):
+        assert asyncio.run(price_bands.daily_bars(data.broker, "012200", NOW.date(), NOW.date())) is None
+    [record] = [r for r in caplog.records if r.name == "backend.price_bands"]
+    return record.getMessage()
+
+
+def pykrx_fallback_failure(kis_message):
+    """The chain KISBroker._with_fallback raises: PyKRX error caused, KIS error as its context."""
+    try:
+        try:
+            raise BrokerError(kis_message)
+        except BrokerError:
+            raise ValueError("KRX login failed")
+    except ValueError as pykrx:
+        try:
+            raise BrokerError("PyKRX fallback failed") from pykrx
+        except BrokerError as exc:
+            return exc
+
+
+def test_bar_timeout_is_logged_as_a_timeout(monkeypatch, caplog):
+    async def hang(*args, **kwargs):
+        await asyncio.sleep(1)
+    message = bar_failure_log(monkeypatch, caplog, hang)
+    assert message == "Daily bars 012200 unavailable [timeout]: no answer within 0.01s"
+
+
+def test_kis_error_is_logged_with_its_message_code(monkeypatch, caplog):
+    message = bar_failure_log(monkeypatch, caplog, BrokerError(
+        "KIS HTTP 500, rt_cd=1, msg_cd=EGW00123, msg1=기간이 만료된 token 입니다."))
+    assert message.startswith("Daily bars 012200 unavailable [kis]: BrokerError: KIS HTTP 500, rt_cd=1, "
+                              "msg_cd=EGW00123")
+
+
+def test_pykrx_fallback_failure_names_both_the_fallback_and_the_kis_error(monkeypatch, caplog):
+    message = bar_failure_log(monkeypatch, caplog, pykrx_fallback_failure(
+        "KIS HTTP 200, rt_cd=1, msg_cd=EGW00201, msg1=초당 거래건수를 초과하였습니다."))
+    assert message == ("Daily bars 012200 unavailable [pykrx_fallback]: BrokerError: PyKRX fallback failed "
+                       "<- ValueError <- BrokerError: KIS HTTP 200, rt_cd=1, msg_cd=EGW00201, "
+                       "msg1=초당 거래건수를 초과하였습니다.")
+
+
+def test_bar_failure_log_masks_account_numbers_and_credentials(monkeypatch, caplog):
+    message = bar_failure_log(monkeypatch, caplog, BrokerError(
+        "rejected account 12345678-01 (1234567801234) with Bearer abc.def appkey=PSxyz appsecret=s3cr3t"))
+    for secret in ("12345678", "1234567801234", "abc.def", "PSxyz", "s3cr3t"):
+        assert secret not in message
+    assert "[kis]" in message and "***" in message
+
+
+def test_unlabeled_inputs_still_log_only_the_error_type(caplog):
+    async def boom():
+        raise BrokerError("KIS HTTP 500, rt_cd=1, msg_cd=EGW00123")
+    with caplog.at_level("WARNING", logger="backend.price_bands"):
+        assert asyncio.run(price_bands.optional_data(boom(), 1)) is None
+    assert caplog.records[-1].getMessage() == "Short-term analysis input unavailable (BrokerError)"
