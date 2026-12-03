@@ -112,7 +112,13 @@ CREATE TABLE overhang_events (
     board_resolution_date DATE NOT NULL,
     event_type VARCHAR(20) NOT NULL,                  -- 'CB' | 'BW' | 'EB'
     convertible_shares BIGINT NOT NULL,               -- 전환 가능 주식수
-    conversion_price NUMERIC(18, 2),
+    conversion_price NUMERIC(18, 2),                  -- 발행결정 공시의 최초 가액(조정 공시로 덮어쓰지 않음)
+    refixing_floor_price NUMERIC(18, 2),              -- 리픽싱 최저 조정가액(조항 없으면 NULL, 007 마이그레이션)
+    adjusted_price NUMERIC(18, 2),                    -- 최신 조정 공시의 조정 후 가액
+    adjusted_shares BIGINT,                           -- 조정 공시의 조정 후 전환가능주식수(미기재 시 NULL)
+    adjusted_date DATE,                               -- 조정일(미기재 시 조정 공시 접수일)
+    adjusted_rcept_no VARCHAR(14),                    -- 마지막으로 반영한 조정 공시 접수번호
+    adjustment_uncertain BOOLEAN NOT NULL DEFAULT FALSE, -- 조정 공시를 파싱·매칭하지 못함
     exercise_start_date DATE,
     exercise_end_date DATE,
     rcept_no VARCHAR(14) NOT NULL,
@@ -154,6 +160,8 @@ CREATE TABLE overhang_events (
 2. **DART 공시 파싱 지뢰 방어 & `overhang_events` 복합키 Upsert:**
 
    * **기재정정 복합키 식별:** `cvbdIsDecsn.json` 등 정형 API 파싱 결과를 `overhang_events` 테이블에 적재할 때 `UNIQUE NULLS NOT DISTINCT (corp_code, bond_type_issue_no, board_resolution_date)` 기준으로 `ON CONFLICT DO UPDATE` 실행.
+
+   * **리픽싱(전환가액·행사가액·교환가액 조정) 수집:** CB·BW 발행결정의 `act_mktprcfl_cvprc_lwtrsprc`(시가하락에 따른 조정 최저 조정가액)를 `refixing_floor_price`에 적재한다. EB 발행결정에는 이 필드가 없어 NULL이다. 같은 기업의 `list.json` 공시 중 보고서명(공백 제거)에 `전환가액의조정`(CB)·`신주인수권행사가액의조정`(BW)·`교환가액의조정`(EB)이 든 공시는 `document.xml` 원문의 표에서 회차별 조정 후 가액, 조정 후 전환가능주식수, 조정일을 읽는다. 회차 숫자가 같은 같은 종류의 사채가 정확히 하나일 때만 `adjusted_*`에 기록하고 `conversion_price`는 덮어쓰지 않는다. 원문 파싱 실패·원문 없음(014)이면 그 종류의 사채 전체를, 같은 회차가 여럿이거나 가액을 못 읽으면 그 회차를, 회차가 맞는 사채가 없으면 회차 미기재 사채를 `adjustment_uncertain = TRUE`로 둔다. 접수번호가 이미 반영된 조정 공시보다 오래된 공시는 무시하고, 발행결정 재적재(Upsert)는 조정 컬럼을 건드리지 않는다.
 
    * **재무제표 4분기 역산 (`fs_div` 쌍 일치 & XBRL `account_id` 우선 매핑):**
 
@@ -258,6 +266,12 @@ class PortfolioState(TypedDict):
    * 영업이익 YoY/QoQ 흑자 확대: 25점 | 흑자 전환: 20점 | 적자 폭 축소: 10점 | 적자 지속/악화: 0점
 
 2. **오버행 안전성 (25점):** `(FSC 보호예수 API + overhang_events DB 희석률 합산 / stock_master.listed_shares)`
+
+   * **30일 창:** 이사회 결의일이 기준일 이전이고, 전환(행사)청구 시작일 `exercise_start_date`가 기준일 + 30일 이내(NULL이면 제한 없음)이며, 종료일이 지나지 않은 물량만 센다. 시작일이 30일 뒤인 물량은 감점에도 제외 물량에도 넣지 않는다.
+
+   * **리픽싱 반영 유효 가액:** 제외 판단에 쓰는 가액은 (a) 조정 공시로 확인한 최신 `adjusted_price`, (b) 그것이 없고 리픽싱 하한 `refixing_floor_price`가 최초 가액보다 낮으면 하한(주가가 더 내려가면 그 값까지 낮아질 수 있으므로 보수적으로 봄), (c) 둘 다 없으면 최초 `conversion_price` 순으로 정한다. `adjustment_uncertain`이면 유효 가액이 없는 것으로 보고 제외하지 않는다. 조정 가액이 있으면 주식 수는 조정 공시의 `adjusted_shares`, 없으면 `내림(최초 주식 수 × 최초 가액 ÷ 조정 가액)`이다(Decimal). 이미 전환·상환된 물량은 차감하지 않는다(미반영 한계).
+
+   * **깊은 아웃오브더머니 전환 물량 제외:** 30일 창 안의 CB/BW/EB 물량 중 `현재가 < 유효 가액 × 0.8`(`DEEP_OUT_OF_MONEY_RATIO`)인 물량은 당장 전환될 가능성이 낮으므로 희석률 합산에서 뺀다. 유효 가액이 NULL이거나 0이면, 또는 현재가를 모르면 보수적으로 포함한다. 보호예수 해제 물량은 가격과 무관하게 항상 포함한다. 뺀 물량은 `excluded_dilution_pct`(상장주식수 대비 %)로 따로 남기고, 리포트와 근거 목록에 "현재가가 전환가액의 80% 미만이어서 오버행에서 제외한 전환 물량"으로 표시한다. 제외된 공시는 "오버행 산정에 반영된 공시"로 인용하지 않는다. 30일 창 안의 물량에 조정 가액·리픽싱 하한·불확실 판정이 쓰이면 스코어카드의 `overhang_basis`로 남기고, 리포트와 근거 목록에 각각 "전환가액 조정 반영", "리픽싱 하한 기준으로 보수 산정", "조정 정보가 불확실해 제외하지 않고 포함"을 숫자 없이 쉬운 말로 표시한다. 시작일이 30일 뒤인 물량의 공시도 반영 공시로 인용하지 않는다.
 
    * 향후 30일 내 물량 0%: 25점 | 3% 미만: 15점 | 3%\~5% 미만: 5점 | 5% 이상: 0점
 

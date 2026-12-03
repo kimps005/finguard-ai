@@ -3,7 +3,7 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Context, Decimal, ROUND_HALF_UP, localcontext
+from decimal import Context, Decimal, ROUND_DOWN, ROUND_HALF_UP, localcontext
 import re
 
 from backend.broker import Balance, DailyBar, FiveDayFlow, Holding
@@ -164,26 +164,111 @@ class LockupRelease:
     shares: Decimal
 
 
+# A convertible whose current price sits below 80% of its conversion price is unlikely to be
+# converted soon, so it is left out of the overhang.
+DEEP_OUT_OF_MONEY_RATIO = Decimal("0.8")
+OVERHANG_DAYS = 30
+
+
+def _positive(value) -> Decimal | None:
+    if value is None:
+        return None
+    value = _nonnegative(value)
+    return value or None
+
+
+def effective_conversion(event: Mapping) -> tuple[Decimal, Decimal | None, str]:
+    """(shares, price that decides exclusion, basis) for one CB/BW/EB row after refixing.
+
+    The price is, in order: the latest adjustment filing's price ("adjusted"), the refixing floor
+    the price may still fall to ("floor"), the published price ("original"). An adjustment filing
+    that could not be read or matched ("uncertain") gives no price, so the bond is never excluded.
+    A lower price buys more shares from the same bonds: the filing's adjusted share count, else
+    floor(published shares x published price / adjusted price).
+    """
+    with localcontext(CALC_CONTEXT):
+        shares = _nonnegative(event["convertible_shares"])
+        original = _positive(event.get("conversion_price"))
+        adjusted = _positive(event.get("adjusted_price"))
+        if adjusted is not None:
+            if event.get("adjusted_shares") is not None:
+                shares = _nonnegative(event["adjusted_shares"])
+            elif original is not None:
+                shares = (shares * original / adjusted).to_integral_value(rounding=ROUND_DOWN)
+        if event.get("adjustment_uncertain"):
+            return shares, None, "uncertain"
+        if adjusted is not None:
+            return shares, adjusted, "adjusted"
+        floor = _positive(event.get("refixing_floor_price"))
+        if floor is not None and (original is None or floor < original):
+            return shares, floor, "floor"
+        return shares, original, "original"
+
+
+def deep_out_of_money(event: Mapping, current_price: Decimal | None) -> bool:
+    """True only when both prices are known and current < effective conversion price x 0.8."""
+    _, price, _ = effective_conversion(event)
+    if current_price is None or price is None:
+        return False
+    with localcontext(CALC_CONTEXT):
+        return _nonnegative(current_price) < price * DEEP_OUT_OF_MONEY_RATIO
+
+
+def in_overhang_window(event: Mapping, as_of: date) -> bool:
+    """Decided by as_of, convertible within the next 30 days and not yet expired."""
+    return (event["board_resolution_date"] <= as_of
+            and (event.get("exercise_start_date") or date.min) <= as_of + timedelta(days=OVERHANG_DAYS)
+            and (event.get("exercise_end_date") or date.max) >= as_of)
+
+
+# Plain-language notes for report and evidence, one per overhang_basis value.
+OVERHANG_BASIS_NOTES = {
+    "adjusted": "오버행 산정 기준: 전환가액 조정 반영(조정 공시의 낮아진 전환가액과 늘어난 전환 주식 수로 계산)",
+    "floor": "오버행 산정 기준: 리픽싱 하한 기준으로 보수 산정(주가가 더 내려가면 전환가액도 이 하한까지 "
+             "낮아질 수 있어 하한으로 판단)",
+    "uncertain": "오버행 산정 기준: 전환가액 조정 공시가 있으나 조정 정보가 불확실해 해당 전환 물량을 "
+                 "제외하지 않고 포함",
+}
+
+
+def overhang_basis(stock: Stock, as_of: date, overhang_events: Sequence[Mapping]) -> tuple[str, ...]:
+    """How the window's conversion prices were set: any of adjusted, floor, uncertain."""
+    bases = {effective_conversion(row)[2] for row in overhang_events
+             if row["corp_code"] == stock.corp_code and in_overhang_window(row, as_of)}
+    return tuple(sorted(bases - {"original"}))
+
+
 def overhang_safety(stock: Stock, as_of: date, releases: Sequence[LockupRelease],
-                    overhang_events: Sequence[Mapping]) -> tuple[Decimal | None, int | None]:
-    """Use FSC releases through day 30 inclusive and outstanding issuer-level DB rows."""
+                    overhang_events: Sequence[Mapping], current_price: Decimal | None = None
+                    ) -> tuple[Decimal | None, int | None, Decimal | None]:
+    """Use FSC releases through day 30 inclusive and outstanding issuer-level DB rows.
+
+    Return (dilution %, points, excluded %). Only bonds convertible within the 30 days count, with
+    refixed prices and share counts (effective_conversion). Those deep out of the money at
+    current_price are excluded and reported separately; lockup releases always count.
+    """
     with localcontext(CALC_CONTEXT):
         shares = _nonnegative(stock.listed_shares)
         if not shares:
-            return None, None
-        end = as_of + timedelta(days=30)
+            return None, None, None
+        end = as_of + timedelta(days=OVERHANG_DAYS)
         locked = sum((_nonnegative(row.shares) for row in releases
                       if row.isin_cd == stock.isin_cd and as_of <= row.release_date <= end), ZERO)
-        convertible = sum((_nonnegative(row["convertible_shares"]) for row in overhang_events
-                           if row["corp_code"] == stock.corp_code
-                           and row["board_resolution_date"] <= as_of
-                           and (row.get("exercise_end_date") or date.max) >= as_of), ZERO)
+        outstanding = [row for row in overhang_events
+                       if row["corp_code"] == stock.corp_code and in_overhang_window(row, as_of)]
+        convertible = excluded = ZERO
+        for row in outstanding:
+            if deep_out_of_money(row, current_price):
+                excluded += effective_conversion(row)[0]
+            else:
+                convertible += effective_conversion(row)[0]
         pct = (locked + convertible) * HUNDRED / shares
+        excluded_pct = excluded * HUNDRED / shares
         if pct == ZERO:
-            return pct, 25
+            return pct, 25, excluded_pct
         if pct < 3:
-            return pct, 15
-        return pct, 5 if pct < 5 else 0
+            return pct, 15, excluded_pct
+        return pct, 5 if pct < 5 else 0, excluded_pct
 
 
 def flow_score(flow: FiveDayFlow) -> int:
@@ -236,12 +321,16 @@ def calculate_scorecard(stock: Stock, holding: Holding, flow: FiveDayFlow, *, as
                                   "institution_net_buy": flow.institution_net_buy}}
 
     quarter = fourth_quarter(stock, reports, as_of) if reports is not None else None
-    dilution, safety = (overhang_safety(stock, as_of, releases, overhang_events)
-                        if releases is not None and overhang_events is not None else (None, None))
+    known = releases is not None and overhang_events is not None
+    dilution, safety, excluded = (
+        overhang_safety(stock, as_of, releases, overhang_events, holding.current_price)
+        if known else (None, None, None))
     scores = {"earnings": earnings_score(stock, quarter), "overhang": safety,
               "flow": flow_score(flow), "momentum": momentum_score(holding.current_price, bars)}
     return {"scores": scores, "total": sum(scores.values()) if None not in scores.values() else None,
-            "earnings_comparison": quarter, "dilution_pct": dilution}
+            "earnings_comparison": quarter, "dilution_pct": dilution,
+            "excluded_dilution_pct": excluded,
+            "overhang_basis": overhang_basis(stock, as_of, overhang_events) if known else None}
 
 
 @dataclass(frozen=True)

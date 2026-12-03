@@ -46,6 +46,44 @@ def test_decision_answer_precedes_a_simulation_prompt():
     assert "투자 금액(원)을 한 개 지정해 주세요" in report
 
 
+def test_excluded_out_of_the_money_shares_are_reported_but_not_credited_to_a_filing():
+    s = state("한온시스템 공시 위험을 진단해 줘")
+    event = {"rcept_no": "20261101000001", "convertible_shares": 400, "conversion_price": D("5000"),
+             "corp_code": "00123456", "board_resolution_date": date(2026, 11, 1), "exercise_end_date": None}
+    s["score_inputs"]["018880"] = SimpleNamespace(bars=s["score_inputs"]["018880"].bars,
+                                                  flow=s["score_inputs"]["018880"].flow, events=[event],
+                                                  stock=SimpleNamespace(corp_code="00123456"))
+    s["quant_scorecards"]["018880"] = {"dilution_pct": D("1"), "excluded_dilution_pct": D("4")}
+    s["stock_analysis_results"] = [{"stock_code": "018880", "doc_map": {"DOC-1": event["rcept_no"]},
+                                    "disclosures": [{"source": "DOC-1", "title": "전환사채권발행결정"}]}]
+    report = diagnosis_report(s)
+    assert "오버행 희석률은 1%입니다." in report
+    assert "전환가액의 80% 미만이어서 오버행에서 제외한 전환 물량은 4%입니다." in report
+    # 3,100 < 5,000 x 0.8, so the filing did not feed the overhang figure.
+    assert "전환가능 물량이 반영됐습니다" not in report
+
+
+def test_refixed_bond_is_reported_and_credited_to_its_filing():
+    s = state("한온시스템 공시 위험을 진단해 줘")
+    # Published at 5,000 but adjusted to 3,500: 3,100 >= 3,500 x 0.8, so it now counts.
+    event = {"rcept_no": "20261101000001", "convertible_shares": 400, "conversion_price": D("5000"),
+             "adjusted_price": D("3500"), "corp_code": "00123456",
+             "board_resolution_date": date(2026, 11, 1), "exercise_end_date": None}
+    late = dict(event, rcept_no="20261101000002", adjusted_price=None,
+                exercise_start_date=date(2027, 6, 1))
+    s["score_inputs"]["018880"] = SimpleNamespace(bars=s["score_inputs"]["018880"].bars,
+                                                  flow=s["score_inputs"]["018880"].flow, events=[event, late],
+                                                  stock=SimpleNamespace(corp_code="00123456"))
+    s["quant_scorecards"]["018880"] = {"dilution_pct": D("1"), "overhang_basis": ("adjusted", "floor")}
+    s["stock_analysis_results"] = [{"stock_code": "018880",
+                                    "doc_map": {"DOC-1": event["rcept_no"], "DOC-2": late["rcept_no"]},
+                                    "disclosures": [{"source": "DOC-1", "title": "전환사채권발행결정"},
+                                                    {"source": "DOC-2", "title": "전환사채권발행결정"}]}]
+    report = diagnosis_report(s)
+    assert "전환가액 조정 반영" in report and "리픽싱 하한 기준으로 보수 산정" in report
+    assert report.count("전환가능 물량이 반영됐습니다") == 1  # the bond not convertible for months is not
+
+
 def test_plain_diagnosis_has_no_decision_verdict():
     report = diagnosis_report(state("한온시스템 공시 위험을 진단해 줘"))
     assert "추가매수·보유 판단" not in report

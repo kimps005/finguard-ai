@@ -40,7 +40,8 @@ class ScoreInputs:
 async def outstanding_events(corp_code: str, on: date) -> list[dict]:
     async with db.connection(row_factory=dict_row) as conn:
         cursor = await conn.execute(
-            "SELECT corp_code, event_type, convertible_shares, conversion_price, "
+            "SELECT corp_code, event_type, bond_type_issue_no, convertible_shares, conversion_price, "
+            "refixing_floor_price, adjusted_price, adjusted_shares, adjusted_date, adjustment_uncertain, "
             "board_resolution_date, exercise_start_date, exercise_end_date, rcept_no "
             "FROM overhang_events WHERE corp_code = %s AND board_resolution_date <= %s "
             "AND (exercise_end_date IS NULL OR exercise_end_date >= %s) "
