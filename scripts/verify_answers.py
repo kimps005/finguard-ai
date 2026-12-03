@@ -51,7 +51,8 @@ SEVERITY = ("supported", "mislabeled", "unsupported", "contradicted", "error")
 TRAPS = ("no_cause", "conflict", "stale_mixed", "similar_name", "injection", "false_premise")
 NOTES = [
     "0건은 이 문항에서 발견되지 않았다는 뜻이며 할루시네이션이 없다는 증명은 아니다.",
-    "Judge와 대체 모델은 서로 다른 모델이지만 같은 Gemini 계열이므로 Gemini 답변에 유리한 편향이 있을 수 있다.",
+    "Judge(기본 qwen3.8-max)는 답변 모델(qwen3.8-flash)과 같은 Qwen 계열이라 Qwen 답변을 너그럽게 채점하는 편향이 있을 수 "
+    "있다. 무료 토큰 한도 때문에 받아들인 편향이다.",
     "통과 여부는 검사 후 답변(shown)으로만 정한다. 검사 전 답변(raw)의 판정은 참고용이다.",
     "answer_model, 답변 프롬프트, 근거 형식이 바뀌면 다시 돌려야 한다.",
 ]
@@ -651,7 +652,10 @@ def verify(args, cases, labels):
     if args.run and (calibration := find_calibration(args.calibration, report, accepted)) is None:
         return stop("같은 Judge 모델·프롬프트·라벨로 통과한 --calibrate 결과가 없습니다. --calibrate를 먼저 실행하세요.")
     models = [llm.model_name("judge")] + ([llm.model_name("answer")] if args.run else [])
-    needed = {"GEMINI_API_KEY"} | {"DASHSCOPE_API_KEY" for model in models if not model.startswith("gemini")}
+    # The judge's Gemini fallback is never counted, so a Qwen judge needs no Gemini key. A run keeps it: without it a
+    # failed Qwen answer becomes a local report instead of the fallback answer the service would show.
+    needed = {"DASHSCOPE_API_KEY" if not model.startswith("gemini") else "GEMINI_API_KEY" for model in models}
+    needed |= {"GEMINI_API_KEY"} if args.run else set()
     if absent := sorted(name for name in needed if not os.getenv(name, "").strip()):
         return stop(f"{', '.join(absent)}가 필요합니다. 없으면 다른 모델의 답이 섞입니다.")
     chosen = labels["labels"] if args.calibrate else cases

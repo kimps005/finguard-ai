@@ -26,7 +26,7 @@ def test_role_defaults(monkeypatch):
     clear_models(monkeypatch)
     assert llm.model_name("analyst") == "qwen3.7-plus"
     assert llm.model_name("answer") == "qwen3.8-flash"
-    assert llm.model_name("judge") == "gemini-3.5-flash-lite"
+    assert llm.model_name("judge") == "qwen3.8-max"
     assert llm.model_name("fallback") == "gemini-3.8-flash"
     monkeypatch.setenv("ANSWER_MODEL", "qwen-custom")
     assert llm.model_name("answer") == "qwen-custom"
@@ -165,7 +165,7 @@ def test_answer_reports_empty_and_blocked_responses(monkeypatch, metadata, reaso
 def test_thinking_budget_is_chosen_by_role(monkeypatch):
     clear_models(monkeypatch)
     monkeypatch.setenv("DASHSCOPE_API_KEY", "dash")
-    for role, budget in (("analyst", 1024), ("answer", 2048)):
+    for role, budget in (("analyst", 1024), ("answer", 2048), ("judge", 1024)):
         dash = Mock()
         dash.return_value.with_structured_output.return_value.ainvoke = AsyncMock(
             return_value=Analysis(analysis_text="x", citations=[]))

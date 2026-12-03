@@ -22,7 +22,7 @@ CASES = verify.load_cases(verify.CASES)
 LABELS = verify.load_labels(verify.LABELS, CASES)
 CASE = CASES[0]
 QWEN, GEMINI = "qwen3.8-flash", "gemini-3.8-flash"
-JUDGE = "gemini-3.5-flash-lite"  # differs from the fallback answer model
+JUDGE = "qwen3.8-max"  # the default judge, a DashScope model
 
 
 @pytest.fixture(autouse=True)
@@ -448,13 +448,31 @@ def test_the_shipped_labels_stop_both_modes(mode, capsys):
 def test_calls_are_announced_and_need_yes(reviewed, capsys):
     assert verify.main(["--calibrate"]) == 2
     out = capsys.readouterr().out
-    assert "80" in out and "160" in out and "--yes" in out
+    assert "80" in out and "320" in out and "--yes" in out  # a failed Qwen call is followed by a Gemini one
 
 
-def test_missing_keys_stop_before_any_call(reviewed, monkeypatch, capsys):
+@pytest.mark.parametrize("mode,key", [("--calibrate", "DASHSCOPE_API_KEY"), ("--run", "DASHSCOPE_API_KEY"),
+                                      ("--run", "GEMINI_API_KEY")])
+def test_missing_keys_stop_before_any_call(reviewed, monkeypatch, capsys, mode, key):
+    if mode == "--run":
+        assert calibrated(monkeypatch) == 0
+    monkeypatch.delenv(key)
+    monkeypatch.setattr(llm, "invoke", Model(verdict=truth))
+    assert verify.main([mode, "--yes"]) == 2
+    assert key in capsys.readouterr().out
+
+
+def test_a_qwen_judge_calibrates_without_a_gemini_key(reviewed, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY")
+    assert calibrated(monkeypatch) == 0
+
+
+def test_a_gemini_judge_needs_only_the_gemini_key(reviewed, monkeypatch, capsys):
+    monkeypatch.setenv("JUDGE_MODEL", "gemini-3.5-flash-lite")
+    monkeypatch.delenv("DASHSCOPE_API_KEY")
     monkeypatch.delenv("GEMINI_API_KEY")
     assert verify.main(["--calibrate", "--yes"]) == 2
-    assert "GEMINI_API_KEY" in capsys.readouterr().out
+    assert "GEMINI_API_KEY" in (out := capsys.readouterr().out) and "DASHSCOPE" not in out
 
 
 def test_calibration_records_everything_but_the_keys(reviewed, tmp_path, monkeypatch):

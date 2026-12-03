@@ -107,8 +107,8 @@ flowchart LR
     end
 
     subgraph LLM["LLM 공급자"]
-        Qwen["DashScope Qwen<br/>분석가 · 답변"]
-        Gemini["Gemini<br/>대체 호출 · Judge"]
+        Qwen["DashScope Qwen<br/>분석가 · 답변 · 검증 Judge"]
+        Gemini["Gemini<br/>대체 호출 · RAGAS 채점"]
     end
 
     UI -->|"POST /api/chat"| Proxy
@@ -169,7 +169,8 @@ FastAPI는 그래프 실행 전에 첫 `status(router_node, started)`를 먼저 
 | 2주 가격 카드 분석가 | `ANALYST_MODEL=qwen3.7-plus` | `DASHSCOPE_API_KEY` |
 | 채팅 질문 답변 (Node 6) | `ANSWER_MODEL=qwen3.8-flash` | `DASHSCOPE_API_KEY` |
 | 장애 대체 (분석가·답변 공통) | `FALLBACK_MODEL=gemini-3.8-flash` | `GEMINI_API_KEY` |
-| Module 8 RAGAS·답변 검증 Judge | `JUDGE_MODEL=gemini-3.5-flash-lite` | `GEMINI_API_KEY` |
+| Module 8 답변 검증 Judge | `JUDGE_MODEL=qwen3.8-max` | `DASHSCOPE_API_KEY` |
+| Module 8 RAGAS Judge | `eval_ragas.py --judge-model` (기본 `gemini-3.5-flash-lite`) | `GEMINI_API_KEY` |
 
 의도 분류는 LLM 없이 로컬 정규식이 맡고, 종목별 위험 분석문을 쓰던 워커 LLM 호출도 없앴습니다. Gemini는 평소 호출하지 않고 DashScope가 429·403·할당량 오류, 시간초과, 5xx를 내면 한 번만 호출합니다. 그래도 실패하면 로컬 결과를 냅니다.
 
@@ -305,10 +306,11 @@ finguard-ai/
 | --- | --- | --- |
 | 가격 카드 분석가 | Qwen 3.7-plus (`timeout=60`) | 403·429·할당량·시간초과·5xx면 Gemini를 한 번 호출하고, 그래도 실패하면 로컬 카드와 경고를 반환 |
 | 채팅 답변 | Qwen 3.8-flash (30초) | 같은 조건에서 Gemini를 한 번(15초) 호출하고, 실패하면 로컬 `diagnosis_report`로 완결 |
-| RAGAS Judge | Gemini 3.8-flash | 평가 전용이며 대체 경로 없음 |
+| 답변 검증 Judge | Qwen 3.8-max | 같은 조건에서 Gemini를 한 번 호출하지만 검증기는 그 판정을 실패로 센다 |
+| RAGAS Judge | Gemini 3.5-flash-lite (`--judge-model`) | 평가 전용이며 대체 경로 없음 |
 
 - **할당량 판정**: HTTP 상태 코드를 예외의 `__cause__` 체인을 따라 찾고, 메시지의 `quota`, `free tier`, `allocation exhausted` 패턴도 확인합니다.
-- **응답 검증**: Gemini의 안전 필터 차단(`SAFETY`, `PROHIBITED_CONTENT` 등)이나 빈 응답, 스키마 불일치는 모두 `LLMUnavailable`로 바꿔 상위에 전달합니다. DashScope는 `json_mode`에 스키마를 함께 넣고 Qwen의 추론 토큰을 역할별 `thinking_budget`(분석가 1024, 답변 2048)으로 제한합니다.
+- **응답 검증**: Gemini의 안전 필터 차단(`SAFETY`, `PROHIBITED_CONTENT` 등)이나 빈 응답, 스키마 불일치는 모두 `LLMUnavailable`로 바꿔 상위에 전달합니다. DashScope는 `json_mode`에 스키마를 함께 넣고 Qwen의 추론 토큰을 역할별 `thinking_budget`(분석가 1024, 답변 2048, Judge 1024)으로 제한합니다.
 - **로그 보안**: 공급자 트레이스백에 인증 헤더나 키가 담긴 URL이 섞일 수 있어, 로그에 남기기 전에 `DASHSCOPE_API_KEY`, `GEMINI_API_KEY` 값을 `[REDACTED]`로 치환합니다. SSE 에러 메시지에는 예외 내용을 넣지 않습니다.
 
 **트레이드오프.** 공급자마다 구조화 출력 방식(`with_structured_output` vs `json_mode`)이 달라 어댑터가 둘 필요합니다. `test_real_langchain_adapters_parse_gemini_fallback`이 실제 LangChain 어댑터로 대체 경로를 검증합니다.
@@ -642,7 +644,7 @@ TTFE, Fast Path TTFT, Warm Cache는 표본의 최댓값을 사용하고 Cold Cac
 | 질문의 부분에 답함 | 95% 이상 (로컬 리포트는 답하지 않은 것) |
 | 실행 | 90회 모두 그 모델의 답 (대체 모델이 답한 실행은 세지 않음) |
 
-통과 여부는 사용자에게 보이는 검사 후 답변으로 정하고, 검사 전 원본의 판정은 따로 집계합니다. 0건은 이 문항에서 발견되지 않았다는 뜻이며 할루시네이션이 없다는 증명은 아닙니다. Judge(gemini-3.5-flash-lite)와 대체 모델(gemini-3.8-flash)은 모델은 다르지만 같은 Gemini 계열이므로 편향이 있을 수 있습니다.
+통과 여부는 사용자에게 보이는 검사 후 답변으로 정하고, 검사 전 원본의 판정은 따로 집계합니다. 0건은 이 문항에서 발견되지 않았다는 뜻이며 할루시네이션이 없다는 증명은 아닙니다. Judge(qwen3.8-max)는 답변 모델(qwen3.8-flash)과 같은 Qwen 계열이라 Qwen 답변을 너그럽게 채점하는 편향이 있을 수 있습니다. 무료 토큰 한도 안에서 돌리려고 받아들인 편향입니다. Judge 호출이 Gemini로 넘어가면 그 판정은 실패로 셉니다. Judge가 Qwen이면 `--calibrate`에는 `DASHSCOPE_API_KEY`만 필요하고, `--run`은 답변의 Gemini 대체 경로 때문에 `GEMINI_API_KEY`도 필요합니다.
 
 1. 검수 파일을 만들어 라벨 80개를 사람이 확인하고 `verifier_labels.json`의 `reviewed`를 `true`로 바꿉니다. LLM을 호출하지 않습니다.
 

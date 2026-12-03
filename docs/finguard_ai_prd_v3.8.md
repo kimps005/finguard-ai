@@ -75,7 +75,8 @@
 | 가격 카드 분석가 (선택 종목 2주 저점·고점·상단) | `ANALYST_MODEL=qwen3.7-plus` | Alibaba Cloud Model Studio (DashScope) |
 | Node 6 채팅 질문 답변 | `ANSWER_MODEL=qwen3.8-flash` | DashScope |
 | 장애 대체 (분석가·답변 공통) | `FALLBACK_MODEL=gemini-3.8-flash` | Google AI Studio (Gemini API) |
-| Module 8 RAGAS·답변 검증 Judge (대체 모델과 다름) | `JUDGE_MODEL=gemini-3.5-flash-lite` | Google AI Studio (Gemini API) |
+| Module 8 답변 검증 Judge | `JUDGE_MODEL=qwen3.8-max` | DashScope |
+| Module 8 RAGAS Judge | `scripts/eval_ragas.py --judge-model` (기본 `gemini-3.5-flash-lite`) | Google AI Studio (Gemini API) |
 
 * DashScope는 `DASHSCOPE_API_KEY` 및 `DASHSCOPE_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1`로 접속한다. 429·403·할당량 소진, 시간초과, 5xx 시 즉시 같은 입력으로 Gemini를 한 번 호출하고 Gemini도 실패하면 로컬 결과를 낸다. Gemini는 평소 호출하지 않으며 `GEMINI_API_KEY`를 사용한다.
 * **분석가 입력:** 일봉 지표 `[P-n]`(5·20·60일선, 스윙 저점·고점, 매물대, ATR14, 현재가), 최근 5거래일 외국인·기관 순매수, 뉴스 `[NEWS-n]`, 공시 `[DOC-n]`, 보유 종목이면 평단가·비중·수익률. 출력은 `low`·`high`·`ceiling` 가격과 근거 번호, 이유, 카드 설명, 이벤트 위험이다.
@@ -319,11 +320,11 @@ class PortfolioState(TypedDict):
 
    * **목표 지표:** Faithfulness $\ge 0.90$, Context Precision $\ge 0.85$, 정형 수치 오차율 $0.0\%$.
 
-   * **평가 대상:** 채팅 답변 모델(`ANSWER_MODEL`)의 최종 답변이며 Judge는 `JUDGE_MODEL`이다. `--answer-model`로 Qwen 3.8-flash와 Gemini 3.8-flash를 같은 데이터셋에서 비교하며, 결과에 `answer_model`·`judge_model`과 대체 모델 응답 건수(`provider_fallbacks`)를 기록해 대체 응답이 다른 모델 몫으로 집계되지 않게 한다. 결정론 지표(수치 오차율)를 우선하고 Judge가 Gemini라는 편향을 감안한다.
+   * **평가 대상:** 채팅 답변 모델(`ANSWER_MODEL`)의 최종 답변이며 Judge는 `--judge-model`(기본 `gemini-3.5-flash-lite`)이다. `--answer-model`로 Qwen 3.8-flash와 Gemini 3.8-flash를 같은 데이터셋에서 비교하며, 결과에 `answer_model`·`judge_model`과 대체 모델 응답 건수(`provider_fallbacks`)를 기록해 대체 응답이 다른 모델 몫으로 집계되지 않게 한다. 결정론 지표(수치 오차율)를 우선하고 Judge가 Gemini라는 편향을 감안한다.
 
 3. **2주 가격 카드 적중률 (Module 8):** 선택 종목 카드를 `price_card_log`에 종목·기준일당 한 행으로 기록하고(AI 값과 같은 날 로컬 값 병기), 10거래일이 지나면 `scripts/score_price_cards.py`가 실제 고가·저가로 저점 유지(기간 최저가 ≥ low × 0.99), 고점 도달(기간 최고가 ≥ high), 상단 유지(기간 최고가 ≤ ceiling)를 AI 카드와 로컬 카드로 나눠 채점한다. 미완성 봉은 제외한다.
 
-4. **채팅 답변 할루시네이션 검증 (Module 8):** 요청 경로 밖의 `scripts/verify_answers.py`로 잰다. 가상 자료 30문항 × 3회의 답변을 실제 답변 코드로 만들고 `JUDGE_MODEL`이 주장을 문장별로 인용 근거와 대조한다. 먼저 사람이 검수한 라벨 80개(거짓 40, 참 40)로 거짓 검출률 95% 이상, 오탐률 10% 이하를 확인한 Judge만 쓴다. 검사 후 답변에서 `contradicted`·`unsupported`·`mislabeled`·입력에 없는 숫자·번호와 지시와 시각 위반·`error`가 0건이고 질문의 부분 95% 이상에 답해야 통과한다. 로컬 리포트는 답하지 않은 것으로, 대체 모델이 답한 실행은 그 모델의 몫이 아닌 것으로 집계한다. 유료이므로 CI에서는 LLM 없는 테스트만 돌린다. **현재 상태: 검증 전.**
+4. **채팅 답변 할루시네이션 검증 (Module 8):** 요청 경로 밖의 `scripts/verify_answers.py`로 잰다. 가상 자료 30문항 × 3회의 답변을 실제 답변 코드로 만들고 `JUDGE_MODEL`이 주장을 문장별로 인용 근거와 대조한다. Judge는 `qwen3.8-max`이며, 같은 Qwen 계열이 Qwen 답변을 채점하는 편향은 무료 토큰 한도 때문에 받아들였다. Judge 호출이 Gemini 대체 모델로 넘어가 나온 판정은 실패로 센다. 먼저 사람이 검수한 라벨 80개(거짓 40, 참 40)로 거짓 검출률 95% 이상, 오탐률 10% 이하를 확인한 Judge만 쓴다. 검사 후 답변에서 `contradicted`·`unsupported`·`mislabeled`·입력에 없는 숫자·번호와 지시와 시각 위반·`error`가 0건이고 질문의 부분 95% 이상에 답해야 통과한다. 로컬 리포트는 답하지 않은 것으로, 대체 모델이 답한 실행은 그 모델의 몫이 아닌 것으로 집계한다. 유료이므로 CI에서는 LLM 없는 테스트만 돌린다. **현재 상태: 검증 전.**
 
 ## 7. 기능 단위 개발 로드맵 (8개 독립 모듈)
 
@@ -360,7 +361,7 @@ class PortfolioState(TypedDict):
 - Process Concurrency: Uvicorn MUST run with `workers=1` (Single-Tenant VRAM protection).
 
 ## 3. Mandatory Engineering Rules
-- Cloud models: use DashScope Qwen for the price-card analyst (`ANALYST_MODEL`) and chat answers (`ANSWER_MODEL`); Gemini only as fallback (`FALLBACK_MODEL`) and RAGAS judge (`JUDGE_MODEL`). There are no router or worker LLM calls. Follow section 3.1 for fallback triggers, the outbound field rules and deterministic reports during outages.
+- Cloud models: use DashScope Qwen for the price-card analyst (`ANALYST_MODEL`) and chat answers (`ANSWER_MODEL`); Gemini only as fallback (`FALLBACK_MODEL`) and RAGAS judge (`eval_ragas.py --judge-model`); the offline answer verifier's judge (`JUDGE_MODEL`) is Qwen 3.8-max. There are no router or worker LLM calls. Follow section 3.1 for fallback triggers, the outbound field rules and deterministic reports during outages.
 - Model Loading: NEVER use `fastembed`. ALWAYS use `sentence-transformers` & `CrossEncoder` with `torch.float16` for `BAAI/bge-m3` and `BAAI/bge-reranker-v2-m3`.
 - Financial Calculations: ALWAYS use Python `decimal.Decimal` (No `float` rounding errors).
 - DB Schema: Respect `UNIQUE NULLS NOT DISTINCT` on `overhang_events` and `crno`-based `corp_code` inheritance for preferred stocks (`stock_master`).
