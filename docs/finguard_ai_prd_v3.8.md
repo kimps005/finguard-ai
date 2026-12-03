@@ -112,7 +112,13 @@ CREATE TABLE overhang_events (
     board_resolution_date DATE NOT NULL,
     event_type VARCHAR(20) NOT NULL,                  -- 'CB' | 'BW' | 'EB'
     convertible_shares BIGINT NOT NULL,               -- 전환 가능 주식수
-    conversion_price NUMERIC(18, 2),
+    conversion_price NUMERIC(18, 2),                  -- 발행결정 공시의 최초 가액(조정 공시로 덮어쓰지 않음)
+    refixing_floor_price NUMERIC(18, 2),              -- 리픽싱 최저 조정가액(조항 없으면 NULL, 007 마이그레이션)
+    adjusted_price NUMERIC(18, 2),                    -- 최신 조정 공시의 조정 후 가액
+    adjusted_shares BIGINT,                           -- 조정 공시의 조정 후 전환가능주식수(미기재 시 NULL)
+    adjusted_date DATE,                               -- 조정일(미기재 시 조정 공시 접수일)
+    adjusted_rcept_no VARCHAR(14),                    -- 마지막으로 반영한 조정 공시 접수번호
+    adjustment_uncertain BOOLEAN NOT NULL DEFAULT FALSE, -- 조정 공시를 파싱·매칭하지 못함
     exercise_start_date DATE,
     exercise_end_date DATE,
     rcept_no VARCHAR(14) NOT NULL,
@@ -154,6 +160,8 @@ CREATE TABLE overhang_events (
 2. **DART 공시 파싱 지뢰 방어 & `overhang_events` 복합키 Upsert:**
 
    * **기재정정 복합키 식별:** `cvbdIsDecsn.json` 등 정형 API 파싱 결과를 `overhang_events` 테이블에 적재할 때 `UNIQUE NULLS NOT DISTINCT (corp_code, bond_type_issue_no, board_resolution_date)` 기준으로 `ON CONFLICT DO UPDATE` 실행.
+
+   * **리픽싱(전환가액·행사가액·교환가액 조정) 수집:** CB·BW 발행결정의 `act_mktprcfl_cvprc_lwtrsprc`(시가하락에 따른 조정 최저 조정가액)를 `refixing_floor_price`에 적재한다. EB 발행결정에는 이 필드가 없어 NULL이다. 같은 기업의 `list.json` 공시 중 보고서명(공백 제거)에 `전환가액의조정`(CB)·`신주인수권행사가액의조정`(BW)·`교환가액의조정`(EB)이 든 공시는 `document.xml` 원문의 표에서 회차별 조정 후 가액, 조정 후 전환가능주식수, 조정일을 읽는다. 회차 숫자가 같은 같은 종류의 사채가 정확히 하나일 때만 `adjusted_*`에 기록하고 `conversion_price`는 덮어쓰지 않는다. 원문 파싱 실패·원문 없음(014)이면 그 종류의 사채 전체를, 같은 회차가 여럿이거나 가액을 못 읽으면 그 회차를, 회차가 맞는 사채가 없으면 회차 미기재 사채를 `adjustment_uncertain = TRUE`로 둔다. 접수번호가 이미 반영된 조정 공시보다 오래된 공시는 무시하고, 발행결정 재적재(Upsert)는 조정 컬럼을 건드리지 않는다.
 
    * **재무제표 4분기 역산 (`fs_div` 쌍 일치 & XBRL `account_id` 우선 매핑):**
 
