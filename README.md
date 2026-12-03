@@ -658,13 +658,13 @@ TTFE, Fast Path TTFT, Warm Cache는 표본의 최댓값을 사용하고 Cold Cac
 .\.venv\Scripts\python.exe -X utf8 scripts/verify_answers.py --calibrate
 ```
 
-3. 같은 Judge 모델·프롬프트·라벨로 통과한 결과가 있어야 답변을 검증할 수 있습니다(유료). 다른 모델은 `--answer-model`로 따로 돌립니다.
+3. 같은 Judge 모델·프롬프트·라벨로 통과한 결과가 있어야 답변을 검증할 수 있습니다(유료). 다른 모델은 `--answer-model`로 따로 돌립니다. `--repeat N`으로 문항당 답변 횟수(기본 3)를 바꿀 수 있고, 3보다 작으면 결과에 `repeat`과 함께 축소 실행으로 남고 통과 판정을 내지 않습니다.
 
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 scripts/verify_answers.py --run
 ```
 
-결과 JSON은 git이 무시하는 `data/verify/`에 남습니다. 종료 코드는 0 통과, 1 미달, 2 시작하지 않음, 3 `--limit`으로 줄여 판정 없음입니다. 답변 모델·프롬프트·근거 형식이 바뀌면 다시 돌립니다.
+결과 JSON은 git이 무시하는 `data/verify/`에 남습니다. 종료 코드는 0 통과, 1 미달, 2 시작하지 않음, 3 축소 실행(`--limit`, 또는 3보다 작은 `--repeat`)이라 판정 없음입니다. 답변 모델·프롬프트·근거 형식이 바뀌면 다시 돌립니다.
 
 ### 7.5 테스트 스위트
 

@@ -2,11 +2,12 @@
 
 --review writes the labels and the cases side by side for a person to check (no model call).
 --calibrate measures the judge itself on 40 false and 40 true claims.
---run answers every case three times with the production answer code over fixed, invented evidence and has
+--run answers every case three times (--repeat) with the production answer code over fixed, invented evidence and has
 the judge compare the claims of each answer, in one call, with the evidence they cite. It starts only after a passed calibration of the
 same judge model, prompts and labels.
 
-Exit codes: 0 passed, 1 a criterion was missed, 2 not started, 3 --limit was given so there is no verdict.
+Exit codes: 0 passed, 1 a criterion was missed, 2 not started, 3 a reduced run (--limit, or --repeat below 3) with no
+verdict.
 """
 
 import argparse
@@ -42,7 +43,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / "data/eval/answer_cases.json"
 LABELS = ROOT / "data/eval/verifier_labels.json"
 OUT_DIR = ROOT / "data/verify"  # ignored by git
-REPEAT = 3
+REPEAT = 3  # answers per case for a verdict; --repeat below this is a reduced run
 JUDGE_TIMEOUT = 120  # one call judges every claim of an answer
 JUDGE_TRIES = 2
 JUDGE_CONCURRENCY = 4
@@ -580,7 +581,7 @@ def review_markdown(cases, labels):
 
 # --- the command ---------------------------------------------------------------------------------
 
-def announce(calibrating, count):
+def announce(calibrating, count, repeat=REPEAT):
     """Print how many paid calls may be made. SDK-internal retries are not counted."""
     judge, answer = llm.model_name("judge"), llm.model_name("answer")
     # A non-Gemini model that fails is replaced by one Gemini call inside llm.invoke.
@@ -588,7 +589,7 @@ def announce(calibrating, count):
     if calibrating:
         print(f"LLM 호출: Judge({judge}) 문항마다 1회씩 {count}회, 실패 시 재시도까지 최대 {count * tries}회")
         return
-    answers = count * REPEAT
+    answers = count * repeat
     most = answers * (1 if answer.startswith("gemini") else 2)
     print(f"LLM 호출: 답변({answer}) {answers}회, 장애 시 최대 {most}회")
     print(f"          Judge({judge}) 답변마다 주장 전체 1회와 질문의 부분 1회로 {answers * 2}회, "
@@ -623,10 +624,10 @@ async def calibrate(labels, cases, report, path):
     return [done[row["id"]] for row in labels]
 
 
-async def run(cases, report, limited, path):
-    judge, expected = Judge(), len(cases) * REPEAT
+async def run(cases, report, limited, path, repeat=REPEAT):
+    judge, expected = Judge(), len(cases) * repeat
     for case in cases:
-        for number in range(1, REPEAT + 1):
+        for number in range(1, repeat + 1):
             report["runs"].append({"repeat": number, **await run_case(case, judge)})
             report.update(run_summary(report["runs"], expected, limited))
             report["complete"] = len(report["runs"]) == expected
@@ -650,15 +651,19 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--review", action="store_true", help="사람이 검수할 마크다운 파일을 만든다 (LLM 호출 없음)")
     mode.add_argument("--calibrate", action="store_true", help="라벨 80개로 Judge 자체를 검증한다 (유료)")
-    mode.add_argument("--run", action="store_true", help=f"문항마다 {REPEAT}회 답변을 만들어 검증한다 (유료)")
+    mode.add_argument("--run", action="store_true", help="문항마다 --repeat회 답변을 만들어 검증한다 (유료)")
     parser.add_argument("--answer-model", help="이번 실행에만 쓸 ANSWER_MODEL")
     parser.add_argument("--calibration", type=Path, help="--run이 확인할 --calibrate 결과 파일")
     parser.add_argument("--accept-calibration", action="store_true",
                         help="--calibration 파일이 기준에 미달해도 사람이 받아들인 것으로 보고 --run을 허용한다. 결과에 기록된다")
     parser.add_argument("--limit", type=positive, help="앞에서부터 이만큼만 실행한다. 통과 판정을 내지 않는다")
+    parser.add_argument("--repeat", type=positive, help=f"--run에서 문항마다 답변할 횟수 (기본 {REPEAT}). "
+                        f"{REPEAT}보다 작으면 축소 실행이라 통과 판정을 내지 않는다")
     parser.add_argument("--out", type=Path, help=f"결과 파일 (기본: {OUT_DIR.name} 폴더, git이 무시하는 위치)")
     parser.add_argument("--yes", action="store_true", help="표시된 만큼 유료 호출을 해도 된다")
     args = parser.parse_args(argv)
+    if args.repeat and not args.run:
+        return stop("--repeat은 --run에서만 씁니다.")
     if args.out and args.out.exists():
         return stop(f"이미 있는 파일은 덮어쓰지 않습니다: {args.out}")
     try:
@@ -698,8 +703,10 @@ def verify(args, cases, labels):
     chosen = labels["labels"] if args.calibrate else cases
     count = len(chosen)
     chosen = chosen[:args.limit]
-    limited = len(chosen) < count
-    announce(args.calibrate, len(by_case(chosen)) if args.calibrate else len(chosen))
+    repeat = args.repeat or REPEAT
+    # Fewer cases or fewer answers per case is a reduced run: it measures, but gives no verdict.
+    limited = len(chosen) < count or (args.run and repeat < REPEAT)
+    announce(args.calibrate, len(by_case(chosen)) if args.calibrate else len(chosen), repeat)
     if not args.yes:
         return stop("유료 호출입니다. 실행하려면 --yes를 붙이세요.")
     path = args.out or OUT_DIR / f"{report['kind']}-{datetime.now(KST):%Y%m%d-%H%M%S-%f}.json"
@@ -711,8 +718,9 @@ def verify(args, cases, labels):
             report |= {"answer_model": llm.model_name("answer"), "fallback_model": llm.model_name("fallback"),
                        "answer_prompt_hash": digest([ANSWER_PROMPT, GroundedAnswer.model_json_schema()]),
                        "calibration": calibration.name,
-                       "calibration_accepted": accepted_criteria(calibration) if accepted else None, "repeat": REPEAT, "runs": [], "complete": False, "passed": False}
-            asyncio.run(run(chosen, report, limited, path))
+                       "calibration_accepted": accepted_criteria(calibration) if accepted else None, "repeat": repeat,
+                       "reduced": limited, "runs": [], "complete": False, "passed": False}
+            asyncio.run(run(chosen, report, limited, path, repeat))
     except Exception as exc:  # provider messages can carry credentials; print the kind only
         report |= {"passed": False, "complete": False, "stopped_by": type(exc).__name__}
         save(path, report)
@@ -723,7 +731,7 @@ def verify(args, cases, labels):
         print(f"{'통과' if row['passed'] else '미달'} · {name}: {row['value']}")
     print(f"결과: {path}")
     if limited:
-        print("문항을 줄여 실행했으므로 통과 여부를 판정하지 않습니다.")
+        print("축소 실행: 문항이나 반복 횟수를 줄였으므로 통과 여부를 판정하지 않습니다.")
         return 3
     print("통과했습니다." if report["passed"] else "기준에 미달했습니다.")
     return 0 if report["passed"] else 1
