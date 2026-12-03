@@ -194,7 +194,6 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
 .ladder-mark { position: absolute; top: 50%; width: 10px; height: 10px; border: 2px solid var(--surface); border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 1px rgb(27 35 48 / .08); }
 .ladder-mark[data-level="buy"] { background: var(--down); }
 .ladder-mark[data-level="sell"] { background: var(--up); }
-.ladder-mark[data-level="ceiling"] { background: var(--caution); }
 .ladder-mark[data-level="current"] { z-index: 1; width: 4px; height: 20px; border: 0; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 2px var(--surface); }
 
 .ladder-rows { display: grid; }
@@ -208,7 +207,6 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
   box-shadow: inset 3px 0 0 var(--tone);
 }
 .ladder-rows li:first-child { border-top: 0; }
-.ladder-rows li[data-level="ceiling"] { --tone: var(--caution); }
 .ladder-rows li[data-level="sell"] { --tone: var(--up); }
 .ladder-rows li[data-level="buy"] { --tone: var(--down); }
 .ladder-rows li[data-level="current"] { --tone: var(--ink); margin-block: 4px; padding-block: 10px; border-radius: 0 8px 8px 0; border-top: 0; background: var(--paper); }

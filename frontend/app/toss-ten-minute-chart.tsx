@@ -57,7 +57,7 @@ export default function TossTenMinuteChart({ stockCode, band, pin, pinHeader, on
   const hovered = candles.find((candle) => candle.time === hoveredTime) ?? latest;
   const buy = band?.levels.buy_zone.price;
   const sell = band?.levels.sell_zone.price;
-  const peak = band?.levels.peak_limit.price;
+  const current = band?.current_price;
 
   useEffect(() => {
     const element = container.current;
@@ -106,9 +106,10 @@ export default function TossTenMinuteChart({ stockCode, band, pin, pinHeader, on
     const candleSeries = series.current;
     if (!candleSeries) return;
     const levels = [
-      { title: "매수", price: Number(buy), color: blue },
-      { title: "매도", price: Number(sell), color: red },
-      { title: "상단", price: Number(peak), color: neutral },
+      { title: "매수", price: Number(buy), color: blue, lineStyle: LineStyle.Dashed },
+      { title: "매도", price: Number(sell), color: red, lineStyle: LineStyle.Dashed },
+      // The card's analysis-time price, dotted so it never reads as a third target.
+      { title: "현재가", price: Number(current), color: neutral, lineStyle: LineStyle.Dotted },
     ].filter(({ price }) => Number.isFinite(price) && price > 0);
     candleSeries.applyOptions({
       autoscaleInfoProvider: (base: () => AutoscaleInfo | null) => {
@@ -122,12 +123,12 @@ export default function TossTenMinuteChart({ stockCode, band, pin, pinHeader, on
       },
     });
     const lines = levels.map((level) => candleSeries.createPriceLine({
-      ...level, lineStyle: LineStyle.Dashed, axisLabelVisible: true, axisLabelTextColor: "#FFFFFF",
+      ...level, axisLabelVisible: true, axisLabelTextColor: "#FFFFFF",
     }));
     return () => {
       if (series.current === candleSeries) lines.forEach((line) => candleSeries.removePriceLine(line));
     };
-  }, [buy, sell, peak]);
+  }, [buy, sell, current]);
 
   useEffect(() => {
     const instance = chart.current;
