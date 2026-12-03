@@ -52,8 +52,8 @@ test("price facts drop the share-count flow facts and keep their ids", () => {
   assert.deepEqual(rows.map((fact) => fact.id), ["P-1", "P-4"]);
 });
 
-const RISK = "펀더멘털 위험(오버행 희석률 12.5%)이 큰 종목이라 매수 검토가는 기술적 참고선일 뿐입니다.";
-const UNKNOWN = "실적·오버행 점수를 확인하지 못했습니다. 매수 검토가는 가격 흐름만 반영했으며 펀더멘털 위험이 없다는 뜻은 아닙니다.";
+const RISK = "펀더멘털 위험(오버행 희석률 12.5%)이 큰 종목이라 매수가는 기술적 참고선일 뿐입니다.";
+const UNKNOWN = "실적·오버행 점수를 확인하지 못했습니다. 매수가는 가격 흐름만 반영했으며 펀더멘털 위험이 없다는 뜻은 아닙니다.";
 
 test("a zero fundamental score puts the warning on the buy row only, without repeating it below", () => {
   const risky = band();

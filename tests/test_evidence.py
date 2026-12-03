@@ -185,8 +185,9 @@ def test_no_scores_and_no_macro_make_no_evidence(market):
 
 def test_card_evidence_carries_levels_but_not_the_cards_own_sentences(market):
     card, = texts(collect(market), "card")
-    for part in ("95원", "105원", "110원"):
+    for part in ("매수가(매수 검토) 95원", "매도가(차익 실현 검토) 105원"):
         assert part in card
+    assert "상단" not in card and "110원" not in card
     assert "지지" not in card and "거래됩니다" not in card
 
 
@@ -616,7 +617,7 @@ def test_chat_card_carries_the_fundamental_warning_of_its_scorecard(market):
 
     part = asyncio.run(run())
     band = part.card["band"]
-    warning = "펀더멘털 위험(오버행 희석률 12.5%)이 큰 종목이라 매수 검토가는 기술적 참고선일 뿐입니다."
+    warning = "펀더멘털 위험(오버행 희석률 12.5%)이 큰 종목이라 매수가는 기술적 참고선일 뿐입니다."
     assert band["warnings"] == [warning] and band["levels"]["buy_zone"]["warning"] == warning
     assert band["levels"]["buy_zone"]["price"] == D(95)
 
@@ -633,7 +634,7 @@ def test_chat_card_of_an_unheld_stock_uses_the_scores_the_card_screen_cached(mar
         return await evidence.collect_stock(market, state(), "018880", "왜?", evidence.loop_time() + 5)
 
     band = asyncio.run(run()).card["band"]
-    warning = "펀더멘털 위험(오버행 희석률 12.5%)이 큰 종목이라 매수 검토가는 기술적 참고선일 뿐입니다."
+    warning = "펀더멘털 위험(오버행 희석률 12.5%)이 큰 종목이라 매수가는 기술적 참고선일 뿐입니다."
     assert band["fundamental"] == {"status": "risk", "message": warning} and band["warnings"] == [warning]
 
     market.broker.redis = MemoryRedis()  # nothing cached: unknown, not clear

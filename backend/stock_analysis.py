@@ -27,8 +27,7 @@ if TYPE_CHECKING:  # evidence imports this module
 ANSWER_HEADING = "### 핵심 답변"
 EVIDENCE_HEADING = "### 판단 근거"
 Tag = Annotated[str, StringConstraints(pattern=r"^(?:DOC|NEWS|P)-[1-9][0-9]*$")]
-LEVEL_LABELS = {"buy_zone": "단기 저점(매수 검토)", "sell_zone": "단기 고점(차익 실현 검토)",
-                "peak_limit": "2주 상단(넘기 어려운 가격)"}
+LEVEL_LABELS = {"buy_zone": "매수가(매수 검토)", "sell_zone": "매도가(차익 실현 검토)"}
 SHARE_FACTS = ("외국인 5일 순매수", "기관 5일 순매수")
 WEB_LINK = re.compile(r"^https?://\S+$", re.IGNORECASE)
 ACCOUNT_LIKE = re.compile(r"[0-9]{10,}|[0-9]{8}-?[0-9]{2}")

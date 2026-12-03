@@ -139,7 +139,7 @@ def fundamental_warning(scorecard) -> str | None:
         reasons.append(f"오버행 희석률 {dilution:f}%" if dilution is not None else "오버행 점수 0점")
     if not reasons:
         return None
-    return f"펀더멘털 위험({', '.join(reasons)})이 큰 종목이라 매수 검토가는 기술적 참고선일 뿐입니다."
+    return f"펀더멘털 위험({', '.join(reasons)})이 큰 종목이라 매수가는 기술적 참고선일 뿐입니다."
 
 
 def fundamental_status(scorecard) -> dict:
@@ -155,7 +155,7 @@ def fundamental_status(scorecard) -> dict:
     missing = [label for key, label in FUNDAMENTAL_LABELS if scores.get(key) is None]
     if not missing:
         return {"status": "clear", "message": None}
-    return {"status": "unknown", "message": f"{'·'.join(missing)} 점수를 확인하지 못했습니다. 매수 검토가는 "
+    return {"status": "unknown", "message": f"{'·'.join(missing)} 점수를 확인하지 못했습니다. 매수가는 "
                                              "가격 흐름만 반영했으며 펀더멘털 위험이 없다는 뜻은 아닙니다."}
 
 

@@ -295,8 +295,7 @@ def scorecard(earnings=10, overhang=20, dilution=D("0")):
 
 def card_band():
     level = {"price": D(95), "reason": "[P-2] 20일선 지지", "current_pct": D("-5.00"), "source": "ai", "basis": ["P-2"]}
-    return {"levels": {"buy_zone": level, "sell_zone": {**level, "price": D(105)},
-                       "peak_limit": {**level, "price": D(110)}}, "warnings": ["기존 경고"]}
+    return {"levels": {"buy_zone": level, "sell_zone": {**level, "price": D(105)}}, "warnings": ["기존 경고"]}
 
 
 @pytest.mark.parametrize("card,reason", [
@@ -308,11 +307,11 @@ def card_band():
 def test_zero_fundamental_score_warns_on_the_buy_level_without_moving_prices(card, reason):
     band = card_band()
     warned = price_bands.with_fundamental_warning(band, card)
-    warning = f"펀더멘털 위험({reason})이 큰 종목이라 매수 검토가는 기술적 참고선일 뿐입니다."
+    warning = f"펀더멘털 위험({reason})이 큰 종목이라 매수가는 기술적 참고선일 뿐입니다."
     assert warned["warnings"] == ["기존 경고", warning]
     assert warned["levels"]["buy_zone"]["warning"] == warning
     assert {k: v["price"] for k, v in warned["levels"].items()} == {
-        "buy_zone": D(95), "sell_zone": D(105), "peak_limit": D(110)}
+        "buy_zone": D(95), "sell_zone": D(105)}
     assert "warning" not in warned["levels"]["sell_zone"]
     assert band == card_band()  # a cached or shared card is never mutated
 
@@ -324,7 +323,7 @@ def test_local_band_gets_a_warnings_list_on_its_buy_level():
     assert warned["levels"]["buy"]["price"] == band["levels"]["buy"]["price"]
 
 
-UNKNOWN = "점수를 확인하지 못했습니다. 매수 검토가는 가격 흐름만 반영했으며 펀더멘털 위험이 없다는 뜻은 아닙니다."
+UNKNOWN = "점수를 확인하지 못했습니다. 매수가는 가격 흐름만 반영했으며 펀더멘털 위험이 없다는 뜻은 아닙니다."
 
 
 @pytest.mark.parametrize("card,status,message", [
