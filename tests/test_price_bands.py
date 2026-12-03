@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, create_autospec
 import httpx
 import pytest
 
-from backend import dart_rag, llm, price_bands, price_card
+from backend import dart_rag, fundamentals, llm, price_bands, price_card
 from backend.broker import KST, BrokerConnector, Candle, DailyBar, FiveDayFlow, Holding, InvestorFlow, Quote
 from backend.card_validation import CardAnalysis, LevelProposal
 from backend.dart_etl import DartETL
@@ -22,6 +22,14 @@ NOW = datetime(2026, 11, 20, 16, tzinfo=KST)
 RECEIPT = "20261110000001"
 STOCK = Stock("005930", "00126380", "KR7005930003", None, "삼성전자", "STOCK", "264", D(5969782550))
 
+
+
+@pytest.fixture(autouse=True)
+def no_fundamental_inputs(monkeypatch):
+    """Stream tests here never reach DART or the overhang_events table; test_fundamentals covers those."""
+    monkeypatch.setattr(fundamentals, "screen_lookup", AsyncMock(return_value=None))
+    monkeypatch.setattr(fundamentals, "screen_lookups",
+                        AsyncMock(side_effect=lambda market, codes, now: dict.fromkeys(codes)))
 
 def bars(day=NOW.date()):
     return tuple(DailyBar(day - timedelta(days=i), D(100), D(110), D(90), D(100), D(10)) for i in reversed(range(20)))
@@ -227,3 +235,67 @@ def test_user_visible_wording_names_the_two_week_card(monkeypatch):
     monkeypatch.setattr(price_card, "fetch_stocks", AsyncMock(side_effect=RuntimeError("db down")))
     events = parse(asyncio.run(collect(price_band_events(market(), "005930"))))
     assert events[1:] == [("error", {"message": "2주 가격 카드 분석을 완료할 수 없습니다."}), ("done", {"ok": False})]
+
+
+def scorecard(earnings=10, overhang=20, dilution=D("0")):
+    return {"scores": {"earnings": earnings, "overhang": overhang, "flow": 25, "momentum": 15},
+            "total": None, "dilution_pct": dilution}
+
+
+def card_band():
+    level = {"price": D(95), "reason": "[P-2] 20일선 지지", "current_pct": D("-5.00"), "source": "ai", "basis": ["P-2"]}
+    return {"levels": {"buy_zone": level, "sell_zone": {**level, "price": D(105)},
+                       "peak_limit": {**level, "price": D(110)}}, "warnings": ["기존 경고"]}
+
+
+@pytest.mark.parametrize("card,reason", [
+    (scorecard(overhang=0, dilution=D("12.5")), "오버행 희석률 12.5%"),
+    (scorecard(overhang=0, dilution=None), "오버행 점수 0점"),
+    (scorecard(earnings=0), "실적 점수 0점"),
+    (scorecard(earnings=0, overhang=0, dilution=D("7.25")), "실적 점수 0점, 오버행 희석률 7.25%"),
+])
+def test_zero_fundamental_score_warns_on_the_buy_level_without_moving_prices(card, reason):
+    band = card_band()
+    warned = price_bands.with_fundamental_warning(band, card)
+    warning = f"펀더멘털 위험({reason})이 큰 종목이라 매수 검토가는 기술적 참고선일 뿐입니다."
+    assert warned["warnings"] == ["기존 경고", warning]
+    assert warned["levels"]["buy_zone"]["warning"] == warning
+    assert {k: v["price"] for k, v in warned["levels"].items()} == {
+        "buy_zone": D(95), "sell_zone": D(105), "peak_limit": D(110)}
+    assert "warning" not in warned["levels"]["sell_zone"]
+    assert band == card_band()  # a cached or shared card is never mutated
+
+
+def test_local_band_gets_a_warnings_list_on_its_buy_level():
+    band, _ = price_bands.calculate_market_band("005930", "삼성전자", D(100), bars(), flow())
+    warned = price_bands.with_fundamental_warning(band, scorecard(overhang=0, dilution=D("3")))
+    assert warned["levels"]["buy"]["warning"] in warned["warnings"]
+    assert warned["levels"]["buy"]["price"] == band["levels"]["buy"]["price"]
+
+
+UNKNOWN = "점수를 확인하지 못했습니다. 매수 검토가는 가격 흐름만 반영했으며 펀더멘털 위험이 없다는 뜻은 아닙니다."
+
+
+@pytest.mark.parametrize("card,status,message", [
+    (None, "unknown", "실적·오버행 " + UNKNOWN),
+    ({"status": "unavailable"}, "unknown", "실적·오버행 " + UNKNOWN),
+    ({"status": "unmapped"}, "unknown", "실적·오버행 " + UNKNOWN),
+    (scorecard(earnings=None, overhang=None), "unknown", "실적·오버행 " + UNKNOWN),
+    (scorecard(overhang=None), "unknown", "오버행 " + UNKNOWN),
+    ({"current_price": D(1), "average_price": D(1), "profit_loss_pct": D(0), "five_day_flow": {}},  # ETF summary
+     "not_applicable", None),
+    ({"status": "not_applicable"}, "not_applicable", None),
+    (scorecard(), "clear", None),
+])
+def test_no_warning_without_a_zero_fundamental_score(card, status, message):
+    """Only a zero score warns; a missing score is shown as unknown, never as clear."""
+    band = card_band()
+    marked = price_bands.with_fundamental_warning(band, card)
+    assert marked["fundamental"] == {"status": status, "message": message}
+    assert marked["warnings"] == ["기존 경고"] and "warning" not in marked["levels"]["buy_zone"]
+    assert marked["levels"] == band["levels"] and band == card_band()
+
+
+def test_band_without_levels_is_left_alone():
+    band = {"levels": None, "disclosures": []}
+    assert price_bands.with_fundamental_warning(band, scorecard(earnings=0)) is band

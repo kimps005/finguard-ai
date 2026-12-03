@@ -1,15 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ExternalLink, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, ExternalLink, HelpCircle, LoaderCircle, RefreshCw, Search } from "lucide-react";
 import TossTenMinuteChart from "./toss-ten-minute-chart";
-import { ladderRows, priceFacts, sourceBadge } from "./price-card-rows";
+import { cardWarnings, ladderRows, priceFacts, sourceBadge, type LevelNotice } from "./price-card-rows";
 import {
   SessionExpired, streamChat, type DecimalString, type StockPriceBand,
   type StockPriceBands, type StockSearchResult,
 } from "../lib/chat-stream";
 
-const CACHE_PREFIX = "finguard-stock-outlook-v2:";
+// v3: cards now carry the fundamental check; a v2 card in session storage would show no warning.
+const CACHE_PREFIX = "finguard-stock-outlook-v3:";
 export const WATCHLIST: StockSearchResult[] = [
   { stock_code: "005930", corp_name: "삼성전자", market: "KOSPI" },
   { stock_code: "000660", corp_name: "SK하이닉스", market: "KOSPI" },
@@ -43,9 +44,23 @@ function readCache(code: string): StockPriceBands | null {
   }
 }
 
+const NOTICE_ICONS = { risk: AlertTriangle, unknown: HelpCircle, pending: LoaderCircle };
+
+function Notice({ notice }: { notice: LevelNotice }) {
+  const Icon = NOTICE_ICONS[notice.tone];
+  return (
+    <p className="ladder-notice" data-tone={notice.tone} role={notice.tone === "risk" ? "alert" : "status"}>
+      <Icon size={14} aria-hidden="true"
+        className={notice.tone === "pending" ? "animate-spin motion-reduce:animate-none" : undefined} />
+      <span>{notice.text}</span>
+    </p>
+  );
+}
+
 function PriceLadder({ band }: { band: StockPriceBand }) {
   const { buy_zone: buy, sell_zone: sell } = band.levels;
   const rows = ladderRows(band);
+  const warnings = cardWarnings(band);
   // Number() only positions marks on screen; every displayed value stays the backend's decimal string.
   const values = rows.map(({ price }) => Number(price));
   const low = Math.min(...values);
@@ -59,7 +74,7 @@ function PriceLadder({ band }: { band: StockPriceBand }) {
         {rows.map(({ key, price }) => <span key={key} className="ladder-mark" data-level={key} style={{ left: position(price) }} />)}
       </div>
       <ol className="ladder-rows">
-        {rows.map(({ key, label, hint, price, pct, reason, source }) => (
+        {rows.map(({ key, label, hint, price, pct, reason, source, notice }) => (
           <li key={key} data-level={key}>
             <div className="ladder-label">
               <strong>{label}{source && <em className="source-badge" data-source={source}>{sourceBadge(source)}</em>}</strong>
@@ -69,14 +84,15 @@ function PriceLadder({ band }: { band: StockPriceBand }) {
               <strong>{won.format(price)}<small>원</small></strong>
               {pct !== null && <span data-direction={direction(pct)}>현재가 대비 {signedPercent(pct)}</span>}
             </div>
+            {notice && <Notice notice={notice} />}
             {reason && <p className="ladder-reason">{reason}</p>}
           </li>
         ))}
       </ol>
       {band.summary && <p className="card-summary">{band.summary}</p>}
-      {band.warnings.length > 0 && (
+      {warnings.length > 0 && (
         <ul className="card-warnings" aria-label="분석 안내">
-          {band.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+          {warnings.map((warning) => <li key={warning}>{warning}</li>)}
         </ul>
       )}
       {band.risks.length > 0 && (

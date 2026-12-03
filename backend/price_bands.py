@@ -5,6 +5,7 @@ from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 import logging
 
+from backend import fundamentals
 from backend.market_time import KST, confirmed_day
 
 
@@ -87,6 +88,65 @@ def calculate_market_band(stock_code, name, current, bars, flow):
     return result, signals
 
 
+FUNDAMENTAL_LABELS = (("earnings", "실적"), ("overhang", "오버행"))
+# Chat's scorecard for a holding whose flow or stock_master mapping failed: its fundamentals are unknown.
+UNKNOWN_SCORECARDS = ("unavailable", "unmapped")
+
+
+def fundamental_warning(scorecard) -> str | None:
+    """A warning when the earnings or overhang score is zero; numbers come only from the scorecard."""
+    scores = (scorecard or {}).get("scores") or {}
+    reasons = []
+    if scores.get("earnings") == 0:
+        reasons.append("실적 점수 0점")
+    if scores.get("overhang") == 0:
+        dilution = scorecard.get("dilution_pct")
+        reasons.append(f"오버행 희석률 {dilution:f}%" if dilution is not None else "오버행 점수 0점")
+    if not reasons:
+        return None
+    return f"펀더멘털 위험({', '.join(reasons)})이 큰 종목이라 매수 검토가는 기술적 참고선일 뿐입니다."
+
+
+def fundamental_status(scorecard) -> dict:
+    """What the buy level says about fundamentals: risk, unknown, clear, or not_applicable (ETF, ETN).
+
+    A missing scorecard or score is "unknown", never "clear": failing to check is not the same as no risk.
+    """
+    if (warning := fundamental_warning(scorecard)) is not None:
+        return {"status": "risk", "message": warning}
+    if scorecard is not None and "scores" not in scorecard and scorecard.get("status") not in UNKNOWN_SCORECARDS:
+        return {"status": "not_applicable", "message": None}
+    scores = (scorecard or {}).get("scores") or {}
+    missing = [label for key, label in FUNDAMENTAL_LABELS if scores.get(key) is None]
+    if not missing:
+        return {"status": "clear", "message": None}
+    return {"status": "unknown", "message": f"{'·'.join(missing)} 점수를 확인하지 못했습니다. 매수 검토가는 "
+                                             "가격 흐름만 반영했으며 펀더멘털 위험이 없다는 뜻은 아닙니다."}
+
+
+PENDING = {"status": "pending", "message": "실적·오버행 점수를 확인하고 있습니다."}
+
+
+def with_fundamental_warning(band, scorecard):
+    """A copy of the band with its `fundamental` status; a zero score also puts the warning on the buy level
+    and in `warnings`. Prices are untouched and the input (possibly a cached or shared card) is never mutated."""
+    levels = band.get("levels")
+    if not levels:
+        return band
+    status = fundamental_status(scorecard)
+    warned = {**band, "fundamental": status}
+    if status["status"] == "risk":
+        buy = "buy_zone" if "buy_zone" in levels else "buy"
+        warned.update(levels={**levels, buy: {**levels[buy], "warning": status["message"]}},
+                      warnings=[*band.get("warnings", []), status["message"]])
+    return warned
+
+
+def with_pending_fundamentals(band):
+    """The first frame: scores are still being checked, so no level says anything yet."""
+    return {**band, "fundamental": PENDING} if band.get("levels") else band
+
+
 def calculate_band(holding, bars, flow):
     result, signals = calculate_market_band(
         holding.stock_code, holding.name, holding.current_price, bars, flow)
@@ -98,23 +158,40 @@ def calculate_band(holding, bars, flow):
 
 
 async def stock_price_band_updates(market, stock_code):
-    """Selected-stock card: a local snapshot first, then the validated analyst card."""
-    from backend.price_card import card_updates  # price_card builds on this module
+    """Selected-stock card: a local snapshot first, then the validated analyst card.
 
-    count, last = 0, None
-    async for snapshot in card_updates(market, stock_code):
-        count, last = count + 1, snapshot
-        yield snapshot
-    if count == 1:
+    The fundamental scores are looked up beside the card build. The first frame never waits for them;
+    the final frame carries the warning, or marks the scores unknown when the lookup failed.
+    """
+    from backend.price_card import resolve_stock, stock_card_updates  # price_card builds on this module
+
+    stock = await resolve_stock(stock_code)
+    now = market.broker.clock().astimezone(KST)
+    scores = asyncio.create_task(fundamentals.screen_lookup(market, stock, now), name=f"fundamentals:{stock_code}")
+    try:
+        updates = stock_card_updates(market, stock)
+        last = await anext(updates)
+        band = last["band"]
+        yield {**last, "band": with_fundamental_warning(band, scores.result()) if scores.done()
+               else with_pending_fundamentals(band)}
         # A cache hit yields only the final card; main.py still needs a second frame for `done`.
-        yield last
+        async for snapshot in updates:
+            last = snapshot
+        yield {**last, "band": with_fundamental_warning(last["band"], await scores)}
+    finally:
+        scores.cancel()
 
 
 async def price_band_updates(market):
-    """Every holding's band from local calculation only; no LLM is called in this mode."""
+    """Every holding's band from local calculation only; no LLM is called in this mode.
+
+    The local bands go out first; the final frame adds each holding's fundamental warning or status.
+    """
     balance = await market.broker.get_balance()
     now = market.broker.clock().astimezone(KST)
     end = confirmed_day(now)
+    holdings = sorted(balance.holdings, key=lambda holding: (-holding.weight, holding.stock_code))
+    scores = asyncio.create_task(fundamentals.screen_lookups(market, [h.stock_code for h in holdings], now))
 
     async def collect(holding):
         bars, flow = await asyncio.gather(
@@ -125,9 +202,16 @@ async def price_band_updates(market):
         )
         return calculate_band(holding, bars, flow)
 
-    holdings = sorted(balance.holdings, key=lambda holding: (-holding.weight, holding.stock_code))
-    rows = await asyncio.gather(*(collect(holding) for holding in holdings))
-    snapshot = {"as_of": now.isoformat(timespec="seconds"), "bands": [band for band, _ in rows]}
-    # main.py streams a preliminary and a final frame; both carry the same local bands here.
-    yield snapshot
-    yield snapshot
+    try:
+        rows = await asyncio.gather(*(collect(holding) for holding in holdings))
+        bands = [band for band, _ in rows]
+        as_of = now.isoformat(timespec="seconds")
+        if scores.done():
+            yield {"as_of": as_of, "bands": [with_fundamental_warning(b, scores.result()[b["stock_code"]])
+                                             for b in bands]}
+        else:
+            yield {"as_of": as_of, "bands": [with_pending_fundamentals(band) for band in bands]}
+        found = await scores
+        yield {"as_of": as_of, "bands": [with_fundamental_warning(band, found[band["stock_code"]]) for band in bands]}
+    finally:
+        scores.cancel()
