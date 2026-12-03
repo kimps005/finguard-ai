@@ -13,7 +13,7 @@ from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, Send
 
-from backend import evidence, llm, stock_analysis
+from backend import evidence, fundamentals, llm, stock_analysis
 from backend.broker import Balance
 from backend.citations import AliasBook, mask_receipts
 from backend.evidence import EvidenceBundle, StockEvidence, account_numbers
@@ -200,6 +200,8 @@ def build_graph(market: MarketData):
             cards[holding.stock_code] = calculate_scorecard(
                 inputs.stock, holding, inputs.flow, as_of=state["as_of"], reports=inputs.reports,
                 bars=inputs.bars, releases=inputs.releases, overhang_events=inputs.events)
+        # The price card screens show the same earnings and overhang scores (backend.fundamentals).
+        await fundamentals.remember(market.broker, state["as_of"], cards)
         result = None
         if state["intent_type"] == "simulation":
             result = await simulation(state["user_query"], state["balance"], market, state["collect_deadline"])

@@ -235,12 +235,23 @@ def calculate_scorecard(stock: Stock, holding: Holding, flow: FiveDayFlow, *, as
                 "five_day_flow": {"as_of": flow.as_of, "foreign_net_buy": flow.foreign_net_buy,
                                   "institution_net_buy": flow.institution_net_buy}}
 
+    fundamentals = fundamental_scores(stock, as_of=as_of, reports=reports, releases=releases,
+                                      overhang_events=overhang_events)
+    scores = {"earnings": fundamentals["earnings"], "overhang": fundamentals["overhang"],
+              "flow": flow_score(flow), "momentum": momentum_score(holding.current_price, bars)}
+    return {"scores": scores, "total": sum(scores.values()) if None not in scores.values() else None,
+            "earnings_comparison": fundamentals["earnings_comparison"], "dilution_pct": fundamentals["dilution_pct"]}
+
+
+def fundamental_scores(stock: Stock, *, as_of: date, reports: DartReports | None = None,
+                       releases: Sequence[LockupRelease] | None = None,
+                       overhang_events: Sequence[Mapping] | None = None) -> dict:
+    """The earnings and overhang part of the scorecard. The price card screen calls this too, so both
+    paths score the same DART reports, lockup releases and overhang_events the same way."""
     quarter = fourth_quarter(stock, reports, as_of) if reports is not None else None
     dilution, safety = (overhang_safety(stock, as_of, releases, overhang_events)
                         if releases is not None and overhang_events is not None else (None, None))
-    scores = {"earnings": earnings_score(stock, quarter), "overhang": safety,
-              "flow": flow_score(flow), "momentum": momentum_score(holding.current_price, bars)}
-    return {"scores": scores, "total": sum(scores.values()) if None not in scores.values() else None,
+    return {"earnings": earnings_score(stock, quarter), "overhang": safety,
             "earnings_comparison": quarter, "dilution_pct": dilution}
 
 

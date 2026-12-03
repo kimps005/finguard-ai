@@ -280,10 +280,21 @@ async def held_position(broker, stock_code):
         return None
 
 
-async def card_updates(market, stock_code: str):
+async def resolve_stock(stock_code: str):
     stock = (await fetch_stocks([stock_code])).get(stock_code)
     if stock is None:
         raise StockPriceUnavailable("등록된 종목을 찾을 수 없습니다.")
+    return stock
+
+
+async def card_updates(market, stock_code: str):
+    stock = await resolve_stock(stock_code)
+    async for update in stock_card_updates(market, stock):
+        yield update
+
+
+async def stock_card_updates(market, stock):
+    stock_code = stock.stock_code
     broker = market.broker
     now = broker.clock().astimezone(KST)
     key = CACHE_KEY.format(code=stock_code, session=confirmed_day(now).isoformat())

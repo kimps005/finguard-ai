@@ -544,7 +544,10 @@ def test_chat_starts_no_analyst_call_or_build(market, monkeypatch):
     monkeypatch.setattr(llm, "invoke", invoke)
     result = run_graph(market)
     assert [call.args[0] for call in invoke.await_args_list] == ["answer"]
-    assert price_card.card_builds == {} and market.broker.redis.set.await_count == 0
+    # Chat caches its fundamental scores for the card screens, never a price card.
+    written = [call.args[0] for call in market.broker.redis.set.await_args_list]
+    assert price_card.card_builds == {} and not [key for key in written if key.startswith("finguard:price-card")]
+    assert written == ["finguard:fundamentals:v1:000001:" + NOW.date().isoformat()]
     price_card.record_card.assert_not_awaited()
     # The local card has no filings of its own; the row still carries the collected ones.
     row, = result["verified_stock_results"]
@@ -596,3 +599,22 @@ def test_chat_card_carries_the_fundamental_warning_of_its_scorecard(market):
     warning = "펀더멘털 위험(오버행 희석률 12.5%)이 큰 종목이라 매수 검토가는 기술적 참고선일 뿐입니다."
     assert band["warnings"] == [warning] and band["levels"]["buy_zone"]["warning"] == warning
     assert band["levels"]["buy_zone"]["price"] == D(95)
+
+
+def test_chat_card_of_an_unheld_stock_uses_the_scores_the_card_screen_cached(market):
+    from backend import fundamentals
+    from test_price_bands import MemoryRedis
+
+    market.broker.redis = MemoryRedis()
+    part = {"scores": {"earnings": 25, "overhang": 0}, "dilution_pct": D("12.5")}
+    asyncio.run(fundamentals.remember(market.broker, TODAY, {"018880": part}))
+
+    async def run():
+        return await evidence.collect_stock(market, state(), "018880", "왜?", evidence.loop_time() + 5)
+
+    band = asyncio.run(run()).card["band"]
+    warning = "펀더멘털 위험(오버행 희석률 12.5%)이 큰 종목이라 매수 검토가는 기술적 참고선일 뿐입니다."
+    assert band["fundamental"] == {"status": "risk", "message": warning} and band["warnings"] == [warning]
+
+    market.broker.redis = MemoryRedis()  # nothing cached: unknown, not clear
+    assert asyncio.run(run()).card["band"]["fundamental"]["status"] == "unknown"

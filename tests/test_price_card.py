@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from backend import dart_rag, llm, price_card
+from backend import dart_rag, fundamentals, llm, price_card
 from backend.broker import KST, DailyBar, Holding, Quote
 from backend.card_validation import CardAnalysis, LevelProposal, Risk
 from backend.main import price_band_events
@@ -26,6 +26,14 @@ ETF = Stock("069500", None, "KR7069500007", None, "KODEX 200", "ETF", None, D(1)
 NEWS = [{"title": f"삼성전자 기사 {i}", "description": f"요약 {i}", "link": f"https://news.example/{i}",
          "published_at": datetime(2026, 11, 19, 9, tzinfo=KST)} for i in range(1, 4)]
 
+
+
+@pytest.fixture(autouse=True)
+def no_fundamental_inputs(monkeypatch):
+    """Stream tests here never reach DART or the overhang_events table; test_fundamentals covers those."""
+    monkeypatch.setattr(fundamentals, "screen_lookup", AsyncMock(return_value=None))
+    monkeypatch.setattr(fundamentals, "screen_lookups",
+                        AsyncMock(side_effect=lambda market, codes, now: dict.fromkeys(codes)))
 
 def zigzag(count=85):
     """Closes cycle 9,600..10,300 so swings, volume zones and ATR14 all exist."""
@@ -333,7 +341,10 @@ def test_concurrent_builds_of_one_card_call_the_analyst_once(monkeypatch):
     assert slow.await_count == 1
     assert [event for event, _ in parse(frames)] == ["status", "price_bands", "done"]
     # Whichever request waited got the other's cached card.
-    assert json.loads(dump(card["band"])) == parse(frames)[-1][1]["band"]
+    # The screen adds its fundamental status on top of the shared card.
+    screen = parse(frames)[-1][1]["band"]
+    assert screen.pop("fundamental")["status"] == "unknown"
+    assert json.loads(dump(card["band"])) == screen
 
 
 def test_waiting_for_another_build_never_delays_the_local_snapshot(monkeypatch):

@@ -8,7 +8,7 @@ import logging
 from typing import Literal
 from urllib.parse import urlsplit
 
-from backend import dart_rag, price_card
+from backend import dart_rag, fundamentals, price_card
 from backend.citations import mask_receipts
 from backend.market_time import CONFIRMATION_TIME, KST, krx_calendar, previous_close, session_close
 from backend.news_body import BodyReader
@@ -291,7 +291,11 @@ async def collect_stock(market, state, code, question, deadline, bodies=None) ->
     async def card():
         card = await price_card.first_update(market, code)
         # Price levels ignore fundamentals; a zero earnings or overhang score marks the buy level instead.
+        # A stock the account does not hold has no scorecard; the card screen may have cached its scores.
         scorecard = state.get("quant_scorecards", {}).get(code)
+        if scorecard is None and stock is not None:
+            scorecard = (fundamentals.NOT_APPLICABLE if stock.asset_type != "STOCK"
+                         else await fundamentals.cached(market.broker, code, now.date()))
         part.card = {**card, "band": with_fundamental_warning(card["band"], scorecard)}
         part.items += card_items(known, part.card, now)
 
