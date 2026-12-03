@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cardWarnings, ladderRows, priceFacts, sourceBadge } from "../app/price-card-rows.ts";
+import { cardWarnings, ladderRows, priceFacts, sourceBadge, verdictView } from "../app/price-card-rows.ts";
 import type { DecimalString, StockPriceBand } from "../lib/chat-stream.ts";
 
 type Source = "ai" | "local";
@@ -79,4 +79,21 @@ test("clear, ETF and older cards show no notice", () => {
     { status: "not_applicable" as const, message: null }, undefined]) {
     assert.ok(ladderRows({ ...band(), fundamental }).every((row) => row.notice === null));
   }
+});
+
+test("verdict view maps buy blue, hold gray and sell red with its source badge", () => {
+  const card = band();
+  card.verdict = { verdict: "매수", reason: "[P-1] 매수가 부근입니다.", source: "ai" };
+  assert.deepEqual(verdictView(card), { label: "매수", tone: "buy", reason: "[P-1] 매수가 부근입니다.", badge: "AI" });
+  card.verdict = { verdict: "관망", reason: "현재가가 매수가와 매도가 사이입니다.", source: "local" };
+  assert.deepEqual(verdictView(card), { label: "관망", tone: "hold", reason: "현재가가 매수가와 매도가 사이입니다.", badge: "기본 계산" });
+  card.verdict = { verdict: "매도", reason: "", source: "local" };
+  assert.equal(verdictView(card)?.tone, "sell");
+});
+
+test("a card cached before verdicts, or with an unknown word, shows no verdict", () => {
+  assert.equal(verdictView(band()), null);
+  const odd = band();
+  odd.verdict = { verdict: "강력매수" as never, reason: "", source: "ai" };
+  assert.equal(verdictView(odd), null);
 });

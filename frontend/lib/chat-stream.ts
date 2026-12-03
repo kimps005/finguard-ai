@@ -55,6 +55,15 @@ interface PriceLevel {
 
 export type PriceSource = "ai" | "local";
 
+export type Verdict = "매수" | "관망" | "매도";
+
+/** The card's one-word call for this account: holding, average price and cash were weighed in. */
+export interface CardVerdict {
+  verdict: Verdict;
+  reason: string;
+  source: PriceSource;
+}
+
 export interface StockPriceLevel extends PriceLevel {
   current_pct: DecimalString;
   source: PriceSource;
@@ -107,6 +116,8 @@ export type StockPriceBand = Omit<Extract<PriceBand, { levels: object }>, "avera
   warnings: string[];
   /** Earnings and overhang check behind the buy level; absent on cards cached before it existed. */
   fundamental?: Fundamental;
+  /** 매수·관망·매도 for this account; absent on cards cached before it existed. */
+  verdict?: CardVerdict;
 };
 
 export type Fundamental =

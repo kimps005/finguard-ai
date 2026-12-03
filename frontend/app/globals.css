@@ -228,6 +228,14 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
 .ladder-notice[data-tone="unknown"] { background: var(--caution-tint); color: var(--body); }
 .ladder-notice[data-tone="pending"] { padding-block: 2px; color: var(--muted); font-size: 12px; }
 .ladder-reason { grid-column: 1 / -1; max-width: 62ch; margin-top: 4px; color: var(--body); font-size: 13px; line-height: 1.6; }
+/* Verdict: buy blue, sell red as on the ladder; hold stays monochrome. */
+.verdict { --tone: var(--body); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 18px; padding: 12px 14px; border-radius: 12px; background: var(--paper); box-shadow: inset 3px 0 0 var(--tone); }
+.verdict[data-verdict="buy"] { --tone: var(--down); }
+.verdict[data-verdict="sell"] { --tone: var(--up); }
+.verdict-label { color: var(--muted); font-size: 12px; font-weight: 600; }
+.verdict-badge { padding: 2px 12px; border-radius: 999px; background: var(--tone); color: #ffffff; font-size: 15px; font-weight: 700; line-height: 1.5; }
+.verdict .source-badge { margin-left: 0; background: var(--surface); }
+.verdict-reason { flex: 1 1 100%; max-width: 62ch; color: var(--body); font-size: 13px; line-height: 1.6; }
 .ladder-placeholder { display: grid; place-items: center; min-height: 180px; margin-top: 16px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); font-size: 14px; text-align: center; padding: 20px; }
 
 .evidence h3 { font-size: 15px; font-weight: 700; }

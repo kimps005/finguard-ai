@@ -1,4 +1,4 @@
-import type { DecimalString, PriceSource, StockPriceBand } from "../lib/chat-stream.ts";
+import type { DecimalString, PriceSource, StockPriceBand, Verdict } from "../lib/chat-stream.ts";
 
 export interface LevelNotice {
   /** risk: a zero earnings or overhang score. unknown: the scores could not be checked. pending: still checking. */
@@ -33,6 +33,23 @@ export function cardWarnings(band: StockPriceBand): string[] {
 }
 
 export const sourceBadge = (source: PriceSource) => (source === "ai" ? "AI" : "기본 계산");
+
+export interface VerdictView {
+  label: Verdict;
+  /** buy is blue, hold gray and sell red, like the buy and sell levels on the ladder. */
+  tone: "buy" | "hold" | "sell";
+  reason: string;
+  badge: string;
+}
+
+const VERDICT_TONES: Record<Verdict, VerdictView["tone"]> = { 매수: "buy", 관망: "hold", 매도: "sell" };
+
+/** The verdict banner above the ladder; null on a card cached before verdicts or with an unknown word. */
+export function verdictView(band: StockPriceBand): VerdictView | null {
+  const verdict = band.verdict;
+  if (!verdict || !(verdict.verdict in VERDICT_TONES)) return null;
+  return { label: verdict.verdict, tone: VERDICT_TONES[verdict.verdict], reason: verdict.reason, badge: sourceBadge(verdict.source) };
+}
 
 /** Four ladder rows, highest price first. Number() only orders rows; displayed values stay decimal strings. */
 export function ladderRows(band: StockPriceBand): LadderRow[] {
