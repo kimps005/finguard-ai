@@ -30,7 +30,7 @@ def test_disclosure_link_points_to_dart_and_collapses_whitespace():
 def card_band(ai_status, range_status="ok"):
     level = {"price": D(100)}
     return {"name": "계양전기", "current_price": D(100), "ai_status": ai_status, "range_status": range_status,
-            "levels": {"buy_zone": level, "sell_zone": level, "peak_limit": level}}
+            "levels": {"buy_zone": level, "sell_zone": level}}
 
 
 def test_card_line_names_a_failed_daily_bar_lookup():

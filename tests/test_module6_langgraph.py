@@ -45,8 +45,7 @@ def card_fixture(code, name, *, docs=(("발행결정", RECEIPT),), news=(), warn
     return {"as_of": NOW.isoformat(), "band": {
         "stock_code": code, "name": name, "current_price": current, "change_pct": D("1.00"),
         "levels": {"buy_zone": level(95, "[P-2] 20일선 지지 [DOC-1]" if docs else "[P-2] 20일선 지지", ["P-2"]),
-                   "sell_zone": level(105, "[P-1] 현재가 위 저항", ["P-1"]),
-                   "peak_limit": level(110, "[P-1] 현재가 위 상단", ["P-1"])},
+                   "sell_zone": level(105, "[P-1] 현재가 위 저항", ["P-1"])},
         "summary": "[P-2] 20일선 위에서 거래됩니다.",
         "risks": [{"text": "실적 발표 일정 [DOC-1]", "basis": ["DOC-1"]}] if docs else [],
         "news": [{"alias": f"NEWS-{i}", "title": title, "link": link} for i, (title, link) in enumerate(news, 1)],

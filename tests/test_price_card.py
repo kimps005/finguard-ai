@@ -57,16 +57,17 @@ def facts_of(context):
     return {fact["label"]: fact for fact in json.loads(context)["facts"]}
 
 
-def analyst(low_reason="[P-1] 현재가 아래 지지 후보입니다 [NEWS-2].", *, offsets=(103, 101, 200), summary="",
+def analyst(low_reason="[P-1] 현재가 아래 지지 후보입니다 [NEWS-2].", *, offsets=(103, 333), summary="",
             verdict="관망", verdict_reason="[P-1] 현재가가 매수가와 매도가 사이입니다."):
+    """Low a little under the current price; high near the zigzag's 10,380 swing high, inside 1~3 ATR14."""
     async def invoke(role, instruction, context, schema, *, timeout):
         assert role == "analyst" and schema is CardAnalysis and timeout == price_card.ANALYST_TIMEOUT
         current = D(facts_of(context)["현재가"]["value"])
-        down, up, top = offsets
+        swing = facts_of(context).get("스윙 고점", {"id": "P-1"})["id"]  # no bars: no swing high
+        down, up = offsets
         return CardAnalysis(
             low=LevelProposal(price=str(current - down), basis=["P-1"], reason=low_reason),
-            high=LevelProposal(price=str(current + up), basis=["P-1"], reason="[P-1] 위 단기 고점 후보입니다."),
-            ceiling=LevelProposal(price=str(current + top), basis=["P-1"], reason="[P-1] 위 10거래일 상단입니다."),
+            high=LevelProposal(price=str(current + up), basis=[swing], reason=f"[{swing}] 스윙 고점 저항입니다."),
             summary=summary, risks=[Risk(text="실적 발표 예정 [NEWS-3]", basis=["NEWS-3"])], citations=[],
             verdict=verdict, verdict_reason=verdict_reason)
     return AsyncMock(side_effect=invoke)
@@ -95,13 +96,13 @@ def test_card_streams_local_then_validated_ai_card(monkeypatch):
     preliminary, final = events[1][1]["band"], events[2][1]["band"]
     assert events[2][1]["ok"] is True
 
-    assert set(preliminary["levels"]) == set(final["levels"]) == {"buy_zone", "sell_zone", "peak_limit"}
+    assert set(preliminary["levels"]) == set(final["levels"]) == {"buy_zone", "sell_zone"}
     assert {level["source"] for level in preliminary["levels"].values()} == {"local"}
     assert preliminary["ai_status"] == "local" and preliminary["horizon_sessions"] == 10
     assert final["ai_status"] == "ai" and final["horizon_sessions"] == 10
     # STOCK tick for 10,000~20,000 won is 10 won.
     assert {key: level["price"] for key, level in final["levels"].items()} == {
-        "buy_zone": "9950", "sell_zone": "10150", "peak_limit": "10250"}
+        "buy_zone": "9950", "sell_zone": "10380"}
     assert final["levels"]["buy_zone"]["basis"] == ["P-1"]
     assert final["levels"]["buy_zone"]["current_pct"] == "-1.00"
     assert final["summary"] == "향후 2주간 [P-1] 부근 등락이 예상됩니다."
@@ -137,8 +138,8 @@ def test_partial_card_when_one_level_fails(monkeypatch):
     snapshots = asyncio.run(collect(card_updates(card_market(), "005930")))
     final = snapshots[-1]["band"]
     assert final["ai_status"] == "partial"
-    assert sources(snapshots[-1]) == {"buy_zone": "local", "sell_zone": "ai", "peak_limit": "ai"}
-    assert final["warnings"] == ["AI 단기 저점 검증 실패로 기본 계산을 사용했습니다."]
+    assert sources(snapshots[-1]) == {"buy_zone": "local", "sell_zone": "ai"}
+    assert final["warnings"] == ["AI 매수가 검증 실패로 기본 계산을 사용했습니다."]
 
 
 def test_analyst_outage_still_finishes_with_local_card(monkeypatch):
@@ -194,7 +195,7 @@ def test_cache_hit_skips_analyst_and_yields_once(monkeypatch):
 
     first = asyncio.run(collect(card_updates(data, "005930")))
     assert len(first) == 2
-    key = "finguard:price-card:v2:005930:2026-11-20:none"
+    key = "finguard:price-card:v3:005930:2026-11-20:none"
     data.broker.redis.set.assert_awaited_once_with(key, dump(first[-1]), ex=card_ttl(NOW))
 
     second = asyncio.run(collect(card_updates(data, "005930")))
@@ -204,6 +205,16 @@ def test_cache_hit_skips_analyst_and_yields_once(monkeypatch):
     assert second[0] == first[-1]
     assert asyncio.run(get_or_build_card(data, "005930")) == first[-1]
     data.broker.get_daily_bars.assert_awaited_once()
+
+
+def test_a_cached_three_level_v1_card_is_never_restored(monkeypatch):
+    invoke = analyst()
+    patch(monkeypatch, invoke)
+    data = card_market()
+    old = {"as_of": "2026-11-20T16:00:00+09:00", "band": {"levels": {"peak_limit": {"price": "10250"}}}}
+    data.broker.redis = memory_redis({"finguard:price-card:v1:005930:2026-11-20": dump(old)})
+    final = asyncio.run(get_or_build_card(data, "005930"))
+    assert set(final["band"]["levels"]) == {"buy_zone", "sell_zone"} and invoke.await_count == 1
 
 
 def test_cache_failure_only_logs(monkeypatch):
@@ -216,7 +227,7 @@ def test_cache_failure_only_logs(monkeypatch):
 
 
 def test_cache_key_and_ttl():
-    assert price_card.CACHE_KEY.format(code="005930", session="2026-11-20", account="none") == "finguard:price-card:v2:005930:2026-11-20:none"
+    assert price_card.CACHE_KEY.format(code="005930", session="2026-11-20", account="none") == "finguard:price-card:v3:005930:2026-11-20:none"
     assert card_ttl(datetime(2026, 11, 20, 10, tzinfo=KST)) == 600                          # 금 장중
     assert card_ttl(datetime(2026, 11, 19, 16, tzinfo=KST)) == 16 * 3600 + 30 * 60          # 목 마감 후 → 금 08:30
     assert card_ttl(datetime(2026, 11, 20, 16, tzinfo=KST)) == 64 * 3600 + 30 * 60          # 금 마감 후 → 월 08:30
@@ -261,9 +272,9 @@ def test_etf_skips_disclosures_and_uses_5_won_tick(monkeypatch):
     snapshots = asyncio.run(collect(card_updates(data, "069500")))
     final = snapshots[-1]["band"]
     assert final["ai_status"] == "ai"
-    # 10,050 - 103 = 9,947 -> 9,945 on the 5-won ETF tick (a stock would round to 9,950).
+    # 10,050 - 103 = 9,947 -> 9,945 and 10,383 -> 10,385 on the 5-won ETF tick (a stock rounds to 9,950, 10,380).
     assert {key: level["price"] for key, level in final["levels"].items()} == {
-        "buy_zone": D(9945), "sell_zone": D(10150), "peak_limit": D(10250)}
+        "buy_zone": D(9945), "sell_zone": D(10385)}
     assert final["disclosures"] == [] and final["materials"]["docs"] == []
     search.assert_not_awaited()
     data.etl.ingest_missing_stock.assert_not_awaited()
@@ -392,10 +403,10 @@ def test_waiting_for_another_build_never_delays_the_local_snapshot(monkeypatch):
 
 
 def test_local_only_card_is_cached_briefly_even_when_analyst_answered(monkeypatch):
-    # Every level cites a missing tag, so all three fail validation.
+    # Every level cites a missing tag, so both fail validation.
     async def invoke(role, instruction, context, schema, *, timeout):
         bad = LevelProposal(price="10050", basis=["P-1"], reason="[NEWS-99] 없는 기사")
-        return CardAnalysis(low=bad, high=bad, ceiling=bad, summary="", risks=[], citations=[])
+        return CardAnalysis(low=bad, high=bad, summary="", risks=[], citations=[])
     patch(monkeypatch, AsyncMock(side_effect=invoke))
     data = card_market()
     final = asyncio.run(get_or_build_card(data, "005930"))
@@ -409,7 +420,7 @@ def test_malformed_cache_entry_rebuilds_the_card(monkeypatch):
     patch(monkeypatch, invoke)
     data = card_market()
     broken = json.dumps({"as_of": "x", "band": {"levels": [], "facts": []}})
-    data.broker.redis = memory_redis({"finguard:price-card:v2:005930:2026-11-20:none": broken})
+    data.broker.redis = memory_redis({"finguard:price-card:v3:005930:2026-11-20:none": broken})
     snapshots = asyncio.run(collect(card_updates(data, "005930")))
     assert len(snapshots) == 2 and snapshots[-1]["band"]["ai_status"] == "ai"
     assert invoke.await_count == 1
@@ -447,7 +458,7 @@ def test_build_survives_a_consumer_that_goes_away(monkeypatch):
     data = card_market()
     store = {}
     data.broker.redis = memory_redis(store)
-    key = "finguard:price-card:v2:005930:2026-11-20:none"
+    key = "finguard:price-card:v3:005930:2026-11-20:none"
 
     async def scenario():
         updates = card_updates(data, "005930")
@@ -516,7 +527,7 @@ def test_failed_build_without_consumers_is_logged_and_removed(monkeypatch, caplo
     monkeypatch.setattr(price_card, "built_card", boom)
     data = card_market()
     data.broker.redis = memory_redis({})
-    key = "finguard:price-card:v2:005930:2026-11-20:none"
+    key = "finguard:price-card:v3:005930:2026-11-20:none"
     reported = []
 
     async def scenario():
@@ -555,7 +566,7 @@ def test_hung_build_is_capped_and_its_key_freed(monkeypatch, caplog):
     monkeypatch.setattr(price_card, "BUILD_TIMEOUT", 0.05)
     data = card_market()
     data.broker.redis = memory_redis({})
-    key = "finguard:price-card:v2:005930:2026-11-20:none"
+    key = "finguard:price-card:v3:005930:2026-11-20:none"
 
     async def scenario():
         updates = card_updates(data, "005930")
@@ -654,7 +665,7 @@ def test_position_change_rebuilds_the_card_but_cash_change_does_not(monkeypatch)
     asyncio.run(get_or_build_card(data, "005930"))
     assert invoke.await_count == 1
     [key] = store
-    assert key.startswith("finguard:price-card:v2:005930:2026-11-20:") and not key.endswith(("none", "unknown"))
+    assert key.startswith("finguard:price-card:v3:005930:2026-11-20:") and not key.endswith(("none", "unknown"))
 
     data.broker.get_balance.return_value = balance(held(), cash="1000")  # cash moved, position did not
     asyncio.run(get_or_build_card(data, "005930"))
@@ -666,7 +677,7 @@ def test_position_change_rebuilds_the_card_but_cash_change_does_not(monkeypatch)
 
     data.broker.get_balance.return_value = balance()  # sold everything
     asyncio.run(get_or_build_card(data, "005930"))
-    assert invoke.await_count == 3 and "finguard:price-card:v2:005930:2026-11-20:none" in store
+    assert invoke.await_count == 3 and "finguard:price-card:v3:005930:2026-11-20:none" in store
 
 
 def test_failed_bar_lookup_is_reported_as_a_lookup_failure(monkeypatch):

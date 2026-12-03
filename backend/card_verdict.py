@@ -1,8 +1,8 @@
 """The price card's one-word call (매수·관망·매도): the analyst's verdict checked against the account, or a local one.
 
 The verdict weighs the current price against the card's buy price (low) and sell price (high) and the account:
-whether the stock is held, its weight and return, and the cash available to buy one share. It never reads the
-ceiling level. All arithmetic is Decimal.
+whether the stock is held, its weight and return, and the cash available to buy one share. All arithmetic is
+Decimal.
 """
 
 from dataclasses import dataclass

@@ -15,7 +15,7 @@ from backend.chart_levels import Fact
 
 
 CURRENT, LOW, HIGH = D(10000), D(9800), D(10300)
-LEVELS = {"low": {"price": LOW}, "high": {"price": HIGH}, "ceiling": {"price": D(10500)}}
+LEVELS = {"low": {"price": LOW}, "high": {"price": HIGH}}
 
 
 def holding(code="005930", quantity="10", average="9500", weight="0.30"):
@@ -38,7 +38,7 @@ def materials(extra=frozenset()):
 
 def analysis(verdict, reason):
     level = LevelProposal(price="10000", basis=["P-1"], reason="[P-1]")
-    return CardAnalysis(low=level, high=level, ceiling=level, summary="", risks=[], citations=[],
+    return CardAnalysis(low=level, high=level, summary="", risks=[], citations=[],
                         verdict=verdict, verdict_reason=reason)
 
 
@@ -169,8 +169,7 @@ def test_fingerprint_follows_quantity_and_average_price_only():
 def chat_band(verdict=None):
     level = {"price": D(95), "reason": "[P-2] 20일선 지지", "current_pct": D("-5.00"), "source": "ai", "basis": ["P-2"]}
     band = {"stock_code": "005930", "name": "삼성전자", "current_price": D(100), "ai_status": "ai", "facts": [],
-            "levels": {"buy_zone": level, "sell_zone": {**level, "price": D(105)},
-                       "peak_limit": {**level, "price": D(110)}}, "warnings": []}
+            "levels": {"buy_zone": level, "sell_zone": {**level, "price": D(105)}}, "warnings": []}
     if verdict:
         band["verdict"] = verdict
     return band
@@ -199,8 +198,8 @@ def test_local_report_shows_the_verdict_for_held_and_unheld_cards():
     state = {"user_query": "어때?", "simulation_result": None, "holdings": [], "quant_scorecards": {},
              "score_inputs": {}, "stock_analysis_results": [{"stock_code": "005930", "card": chat_band(local)}]}
     report = diagnosis_report(state)
-    assert "단기 고점은 105원, 2주 상단은 110원입니다. 계좌 상황을 반영한 종합 판정 매도(기본 계산)입니다." in report
-    assert "2주 상단 110원, 종합 판정 매도(기본 계산)" in report
+    assert "매수가는 95원, 매도가는 105원입니다. 계좌 상황을 반영한 종합 판정 매도(기본 계산)입니다." in report
+    assert "매도가 105원, 종합 판정 매도(기본 계산)" in report
     assert "보유 중이고" not in report
     # No verdict on an older card: the line is unchanged.
     state["stock_analysis_results"][0]["card"] = chat_band()

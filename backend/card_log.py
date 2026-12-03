@@ -11,20 +11,18 @@ from backend.broker import DailyBar
 HORIZON_SESSIONS = 10
 LOW_TOLERANCE = Decimal("0.99")
 # card["levels"] key -> local key and column prefix.
-LEVELS = (("buy_zone", "low"), ("sell_zone", "high"), ("peak_limit", "ceiling"))
+LEVELS = (("buy_zone", "low"), ("sell_zone", "high"))
 
 UPSERT = """
-INSERT INTO price_card_log (stock_code, as_of, current_price, low, high, ceiling,
-                            local_low, local_high, local_ceiling, atr14,
-                            low_source, high_source, ceiling_source, model)
-VALUES (%(stock_code)s, %(as_of)s, %(current_price)s, %(low)s, %(high)s, %(ceiling)s,
-        %(local_low)s, %(local_high)s, %(local_ceiling)s, %(atr14)s,
-        %(low_source)s, %(high_source)s, %(ceiling_source)s, %(model)s)
+INSERT INTO price_card_log (stock_code, as_of, current_price, low, high,
+                            local_low, local_high, atr14, low_source, high_source, model)
+VALUES (%(stock_code)s, %(as_of)s, %(current_price)s, %(low)s, %(high)s,
+        %(local_low)s, %(local_high)s, %(atr14)s, %(low_source)s, %(high_source)s, %(model)s)
 ON CONFLICT (stock_code, as_of) DO UPDATE SET
     current_price = EXCLUDED.current_price, low = EXCLUDED.low, high = EXCLUDED.high,
-    ceiling = EXCLUDED.ceiling, local_low = EXCLUDED.local_low, local_high = EXCLUDED.local_high,
-    local_ceiling = EXCLUDED.local_ceiling, atr14 = EXCLUDED.atr14, low_source = EXCLUDED.low_source,
-    high_source = EXCLUDED.high_source, ceiling_source = EXCLUDED.ceiling_source, model = EXCLUDED.model,
+    ceiling = NULL, local_low = EXCLUDED.local_low, local_high = EXCLUDED.local_high,
+    local_ceiling = NULL, atr14 = EXCLUDED.atr14, low_source = EXCLUDED.low_source,
+    high_source = EXCLUDED.high_source, ceiling_source = NULL, model = EXCLUDED.model,
     created_at = now(), scored_at = NULL, low_held = NULL, high_reached = NULL, ceiling_held = NULL,
     local_low_held = NULL, local_high_reached = NULL, local_ceiling_held = NULL
 """
@@ -32,7 +30,7 @@ ON CONFLICT (stock_code, as_of) DO UPDATE SET
 
 async def record_card(stock_code: str, as_of: date, card: dict, local: dict, atr: Decimal | None,
                       model: str) -> None:
-    """Upsert one card: `card` is the final snapshot band, `local` maps low/high/ceiling to {"price"}."""
+    """Upsert one card: `card` is the final snapshot band, `local` maps low/high to {"price"}."""
     values = {"stock_code": stock_code, "as_of": as_of, "current_price": card["current_price"],
               "atr14": atr, "model": model}
     for level, name in LEVELS:
@@ -49,10 +47,8 @@ def score_window(row: dict, bars: Sequence[DailyBar]) -> dict | None:
         return None
     lowest, highest = min(bar.low for bar in bars), max(bar.high for bar in bars)
     result = {}
-    for prefix, held, reached, capped in (("", "low_held", "high_reached", "ceiling_held"),
-                                          ("local_", "local_low_held", "local_high_reached",
-                                           "local_ceiling_held")):
+    for prefix, held, reached in (("", "low_held", "high_reached"),
+                                  ("local_", "local_low_held", "local_high_reached")):
         result[held] = lowest >= row[f"{prefix}low"] * LOW_TOLERANCE
         result[reached] = highest >= row[f"{prefix}high"]
-        result[capped] = highest <= row[f"{prefix}ceiling"]
     return result

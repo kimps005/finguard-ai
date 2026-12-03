@@ -20,10 +20,8 @@ from test_price_bands import collect
 
 
 AS_OF = date(2026, 11, 20)
-ROW = {"low": D(1000), "high": D(1100), "ceiling": D(1200),
-       "local_low": D(990), "local_high": D(1090), "local_ceiling": D(1150)}
-RESULT_KEYS = {"low_held", "high_reached", "ceiling_held", "local_low_held", "local_high_reached",
-               "local_ceiling_held"}
+ROW = {"low": D(1000), "high": D(1100), "local_low": D(990), "local_high": D(1090)}
+RESULT_KEYS = {"low_held", "high_reached", "local_low_held", "local_high_reached"}
 
 
 def run_db(coro):
@@ -38,20 +36,16 @@ def bars(count=10, low=D(1000), high=D(1100)):
 
 
 def test_score_window_boundaries_are_inclusive():
-    # min low == low * 0.99 holds; max high == high reaches; max high == ceiling holds.
+    # min low == low * 0.99 holds; max high == high reaches.
     result = card_log.score_window(ROW, bars(low=D(990), high=D(1100)))
     assert set(result) == RESULT_KEYS
     assert result["low_held"] is True and result["high_reached"] is True
-    assert result["ceiling_held"] is True
 
 
 def test_score_window_misses():
     result = card_log.score_window(ROW, bars(low=D("989.9"), high=D(1099)))
     assert result["low_held"] is False and result["high_reached"] is False
     assert result["local_low_held"] is True and result["local_high_reached"] is True
-    result = card_log.score_window(ROW, bars(high=D(1201)))
-    assert result["ceiling_held"] is False and result["local_ceiling_held"] is False
-    assert card_log.score_window(ROW, bars(high=D(1150)))["local_ceiling_held"] is True
 
 
 def test_score_window_needs_ten_sessions():
@@ -59,13 +53,13 @@ def test_score_window_needs_ten_sessions():
     assert card_log.score_window(ROW, []) is None
 
 
-def card(low="9950", high="10150", ceiling="10250", sources=("ai", "ai", "local")):
+def card(low="9950", high="10150", sources=("ai", "local")):
     levels = {key: {"price": D(price), "source": source} for key, price, source in
-              zip(("buy_zone", "sell_zone", "peak_limit"), (low, high, ceiling), sources)}
+              zip(("buy_zone", "sell_zone"), (low, high), sources)}
     return {"current_price": D(10050), "levels": levels}
 
 
-LOCAL = {"low": {"price": D(9900)}, "high": {"price": D(10200)}, "ceiling": {"price": D(10300)}}
+LOCAL = {"low": {"price": D(9900)}, "high": {"price": D(10200)}}
 
 
 def test_record_card_upserts_and_resets_scores(db):
@@ -81,10 +75,10 @@ def test_record_card_upserts_and_resets_scores(db):
     rows = run_db(run())
     assert len(rows) == 1
     row = rows[0]
-    assert (row["low"], row["high"], row["ceiling"]) == (D(9960), D(10150), D(10250))
-    assert (row["local_low"], row["local_high"], row["local_ceiling"]) == (D(9900), D(10200), D(10300))
+    assert (row["low"], row["high"], row["ceiling"]) == (D(9960), D(10150), None)
+    assert (row["local_low"], row["local_high"], row["local_ceiling"]) == (D(9900), D(10200), None)
     assert row["current_price"] == D(10050) and row["atr14"] is None and row["model"] == "local"
-    assert (row["low_source"], row["high_source"], row["ceiling_source"]) == ("ai", "ai", "local")
+    assert (row["low_source"], row["high_source"], row["ceiling_source"]) == ("ai", "local", None)
     assert all(row[key] is None for key in ("scored_at", "low_held", "high_reached", "ceiling_held",
                                             "local_low_held", "local_high_reached", "local_ceiling_held"))
 
@@ -104,10 +98,10 @@ def test_card_updates_records_a_fresh_card_once(monkeypatch):
     assert (code, as_of) == ("005930", date(2026, 11, 20))
     assert final == first[-1]["band"]
     assert {key: level["source"] for key, level in final["levels"].items()} == {
-        "buy_zone": "ai", "sell_zone": "ai", "peak_limit": "ai"}
+        "buy_zone": "ai", "sell_zone": "ai"}
     assert {name: level["price"] for name, level in local.items()} == {
         name: first[0]["band"]["levels"][key]["price"]
-        for name, key in (("low", "buy_zone"), ("high", "sell_zone"), ("ceiling", "peak_limit"))}
+        for name, key in (("low", "buy_zone"), ("high", "sell_zone"))}
     assert isinstance(atr, D) and atr > 0
     assert model == price_card.llm.model_name("analyst")
 
@@ -138,13 +132,11 @@ def test_summary_table_reports_ai_and_local_rates():
         "score_price_cards", Path(__file__).parents[1] / "scripts" / "score_price_cards.py")
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
-    ai = {"low_source": "ai", "high_source": "ai", "ceiling_source": "ai"}
-    rows = [{**ai, "low_held": True, "local_low_held": False, "high_reached": False, "local_high_reached": False,
-             "ceiling_held": True, "local_ceiling_held": True},
-            {**ai, "low_held": True, "local_low_held": True, "high_reached": True, "local_high_reached": False,
-             "ceiling_held": False, "local_ceiling_held": True}]
+    ai = {"low_source": "ai", "high_source": "ai"}
+    rows = [{**ai, "low_held": True, "local_low_held": False, "high_reached": False, "local_high_reached": False},
+            {**ai, "low_held": True, "local_low_held": True, "high_reached": True, "local_high_reached": False}]
     table = script.summary_table(rows)
-    assert "scored cards: 2" in table
+    assert "scored cards: 2" in table and "ceiling" not in table
     assert "100.0% (2/2)" in table and "50.0% (1/2)" in table
 
 
@@ -186,22 +178,19 @@ def test_holiday_gap_scores_once_ten_sessions_exist():
 
 def test_summary_rates_ai_levels_only_over_ai_sourced_rows():
     script = load_script()
-    ai = {"low_source": "ai", "high_source": "ai", "ceiling_source": "ai"}
+    ai = {"low_source": "ai", "high_source": "ai"}
     rows = [
-        {**ai, "low_held": True, "local_low_held": False, "high_reached": True, "local_high_reached": False,
-         "ceiling_held": True, "local_ceiling_held": True},
+        {**ai, "low_held": True, "local_low_held": False, "high_reached": True, "local_high_reached": False},
         # Low fell back to the local level: its AI column equals the local value and must not count.
         {**ai, "low_source": "local", "low_held": False, "local_low_held": False,
-         "high_reached": False, "local_high_reached": True, "ceiling_held": True, "local_ceiling_held": True},
-        {"low_source": "local", "high_source": "local", "ceiling_source": "local",
-         "low_held": False, "local_low_held": False, "high_reached": False, "local_high_reached": False,
-         "ceiling_held": False, "local_ceiling_held": False},
+         "high_reached": False, "local_high_reached": True},
+        {"low_source": "local", "high_source": "local",
+         "low_held": False, "local_low_held": False, "high_reached": False, "local_high_reached": False},
     ]
     lines = {line.split()[0]: line for line in script.summary_table(rows).splitlines()[2:]}
     # AI over AI-sourced rows only; local over the same rows, then over every scored row.
     assert lines["low_held"].split()[1:] == ["100.0%", "(1/1)", "0.0%", "(0/1)", "0.0%", "(0/3)"]
     assert lines["high_reached"].split()[1:] == ["50.0%", "(1/2)", "50.0%", "(1/2)", "33.3%", "(1/3)"]
-    assert lines["ceiling_held"].split()[1:] == ["100.0%", "(2/2)", "100.0%", "(2/2)", "66.7%", "(2/3)"]
 
 
 def test_gemini_fallback_analyst_records_the_gemini_model(monkeypatch):

@@ -18,8 +18,8 @@ from test_price_bands import MemoryRedis, NOW, collect, flow, holding, market, p
 
 STOCK = Stock("018880", "00000001", "KR7018880005", None, "한온시스템", "STOCK", "261", D(1000))
 ETF = Stock("069500", None, "KR7069500007", None, "KODEX 200", "ETF", None, D(0))
-RISK = "펀더멘털 위험(오버행 희석률 12.5%)이 큰 종목이라 매수 검토가는 기술적 참고선일 뿐입니다."
-UNKNOWN = ("실적·오버행 점수를 확인하지 못했습니다. 매수 검토가는 가격 흐름만 반영했으며 "
+RISK = "펀더멘털 위험(오버행 희석률 12.5%)이 큰 종목이라 매수가는 기술적 참고선일 뿐입니다."
+UNKNOWN = ("실적·오버행 점수를 확인하지 못했습니다. 매수가는 가격 흐름만 반영했으며 "
            "펀더멘털 위험이 없다는 뜻은 아닙니다.")
 # 125 convertible shares out of 1,000 listed: 12.5% dilution scores 0 for overhang.
 EVENT = {"corp_code": "00000001", "rcept_no": "20261110000001", "event_type": "CB",
