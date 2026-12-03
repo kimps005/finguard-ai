@@ -62,7 +62,7 @@ def analyst(low_reason="[P-1] 현재가 아래 지지 후보입니다 [NEWS-2]."
     async def invoke(role, instruction, context, schema, *, timeout):
         assert role == "analyst" and schema is CardAnalysis and timeout == price_card.ANALYST_TIMEOUT
         current = D(facts_of(context)["현재가"]["value"])
-        swing = facts_of(context)["스윙 고점"]["id"]
+        swing = facts_of(context).get("스윙 고점", {"id": "P-1"})["id"]  # no bars: no swing high
         down, up = offsets
         return CardAnalysis(
             low=LevelProposal(price=str(current - down), basis=["P-1"], reason=low_reason),
@@ -153,7 +153,7 @@ def test_analyst_outage_still_finishes_with_local_card(monkeypatch):
     assert final["band"]["levels"] == events[1][1]["band"]["levels"]
 
 
-BAND_KEYS = {"stock_code", "name", "current_price", "change_pct", "position_pct", "indicative", "ma20",
+BAND_KEYS = {"stock_code", "name", "current_price", "change_pct", "position_pct", "indicative", "range_status", "ma20",
              "recent_range", "flow", "levels", "disclosures", "horizon_sessions", "summary", "risks", "news",
              "facts", "ai_status", "warnings"}
 
@@ -604,3 +604,59 @@ def test_warm_cards_builds_each_code_once_and_logs_failures(monkeypatch, caplog)
     assert calls == ["005930", "000660"]
     assert price_card.card_warmups == {}
     assert "Price card warm-up failed (StockPriceUnavailable)" in caplog.text
+
+
+def test_failed_bar_lookup_is_reported_as_a_lookup_failure(monkeypatch):
+    patch(monkeypatch, analyst())
+    monkeypatch.setattr(price_card, "BAR_RETRY_DELAY", 0)
+    data = card_market()
+    data.broker.get_daily_bars.side_effect = RuntimeError("KIS down")
+    snapshots = asyncio.run(collect(card_updates(data, "005930")))
+    for snapshot in snapshots:
+        band = snapshot["band"]
+        assert band["range_status"] == "unavailable" and band["indicative"] is True
+        assert band["levels"]["buy_zone"]["reason"].startswith("시세(일봉) 조회에 실패해")
+    final = snapshots[-1]["band"]
+    assert final["ai_status"] == "local"
+    assert final["warnings"] == ["시세(일봉) 조회 실패로 기본 계산을 사용했습니다."]
+
+
+def test_listing_without_bars_still_reads_as_too_little_data(monkeypatch):
+    patch(monkeypatch, analyst())
+    data = card_market()
+    data.broker.get_daily_bars.return_value = ()
+    final = asyncio.run(get_or_build_card(data, "005930"))["band"]
+    assert final["range_status"] == "insufficient"
+    assert final["warnings"] == ["변동성 자료 부족으로 기본 계산을 사용했습니다."]
+
+
+def test_a_failed_bar_lookup_is_retried_once_after_a_short_pause(monkeypatch):
+    patch(monkeypatch, analyst())
+    pauses = []
+    real_sleep = asyncio.sleep
+
+    async def sleep(delay):
+        pauses.append(delay)
+        await real_sleep(0)
+    monkeypatch.setattr(price_card.asyncio, "sleep", sleep)
+    data = card_market()
+    data.broker.get_daily_bars.side_effect = [TimeoutError(), zigzag()]
+    final = asyncio.run(get_or_build_card(data, "005930"))["band"]
+    assert pauses == [price_card.BAR_RETRY_DELAY] and data.broker.get_daily_bars.await_count == 2
+    assert final["range_status"] == "ok" and final["ai_status"] == "ai"
+
+
+def test_card_without_bars_skips_the_analyst_and_is_cached_for_a_minute(monkeypatch):
+    invoke = analyst()
+    patch(monkeypatch, invoke)
+    monkeypatch.setattr(price_card, "BAR_RETRY_DELAY", 0)
+    record = AsyncMock()
+    monkeypatch.setattr(price_card, "record_card", record)
+    data = card_market()
+    data.broker.get_daily_bars.side_effect = RuntimeError("KIS down")
+    final = asyncio.run(get_or_build_card(data, "005930"))
+    assert data.broker.get_daily_bars.await_count == 2
+    assert final["band"]["range_status"] == "unavailable" and final["band"]["ai_status"] == "local"
+    invoke.assert_not_awaited()
+    assert data.broker.redis.set.await_args.kwargs["ex"] == price_card.FAILED_CARD_TTL == 60
+    record.assert_not_awaited()

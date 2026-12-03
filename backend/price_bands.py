@@ -4,8 +4,10 @@ import asyncio
 from datetime import timedelta
 from decimal import Decimal, ROUND_FLOOR, ROUND_HALF_UP
 import logging
+import re
 
 from backend import fundamentals
+from backend.broker.models import BrokerError
 from backend.chart_levels import average_true_range, moving_average, swing_points, volume_profile
 from backend.market_time import KST, confirmed_day
 
@@ -20,13 +22,65 @@ class StockPriceUnavailable(RuntimeError):
     pass
 
 
-async def optional_data(operation, timeout, *, default=None):
+# Why the 20-session range exists or not: "unavailable" means the daily-bar lookup itself failed (timeout, or a
+# KIS error whose PyKRX fallback also failed); "insufficient" means it answered with fewer than two usable bars.
+RANGE_OK, RANGE_INSUFFICIENT, RANGE_UNAVAILABLE = "ok", "insufficient", "unavailable"
+BARS_UNAVAILABLE_REASON = "시세(일봉) 조회에 실패해 현재가에 가정 변동폭을 적용한 하방 참고선입니다."
+BARS_INSUFFICIENT_REASON = "변동폭 자료가 부족해 현재가에 가정 변동폭을 적용한 하방 참고선입니다."
+BARS_UNAVAILABLE_SELL_REASON = "시세(일봉) 조회에 실패해 현재가에 가정 변동폭을 적용한 차익 실현 참고선입니다."
+BAR_TIMEOUT = 10
+
+
+async def optional_data(operation, timeout, *, default=None, label=None):
+    """The operation's result, or `default` on any error or timeout. With a `label` the warning says why."""
     try:
         async with asyncio.timeout(timeout):
             return await operation
     except Exception as exc:
-        logger.warning("Short-term analysis input unavailable (%s)", type(exc).__name__)
+        if label is None:
+            logger.warning("Short-term analysis input unavailable (%s)", type(exc).__name__)
+        else:
+            logger.warning("%s unavailable [%s]: %s", label, failure_kind(exc), failure_chain(exc, timeout))
         return default
+
+
+# Account numbers (8+2 digits or a 10+ digit run) and anything shaped like a credential never reach the log.
+# KIS error text carries rt_cd, msg_cd and msg1 only; keys and tokens travel in headers, not in messages.
+SECRET = re.compile(r"\d{10,}|\d{8}-\d{2}|(?i:bearer\s+\S+|(?:appkey|appsecret|token|authorization)\S*)")
+MAX_DETAIL = 300
+
+
+def failure_kind(exc) -> str:
+    """timeout: the call (often queued on the broker's Semaphore(2)) ran out of time.
+    pykrx_fallback: KIS failed and the PyKRX fallback failed too. kis: a KIS error with no fallback attempt."""
+    if isinstance(exc, TimeoutError):
+        return "timeout"
+    if isinstance(exc, BrokerError) and str(exc).startswith("PyKRX"):
+        return "pykrx_fallback"
+    if isinstance(exc, BrokerError):
+        return "kis"
+    return "other"
+
+
+def failure_chain(exc, timeout) -> str:
+    """The exception, its cause and the error it was raised while handling: for a PyKRX fallback failure
+    that is the PyKRX error and then the KIS error (msg_cd, msg1) that triggered the fallback."""
+    parts, seen = [], set()
+    while exc is not None and id(exc) not in seen and len(parts) < 4:
+        seen.add(id(exc))
+        if isinstance(exc, TimeoutError):
+            parts.append(f"no answer within {timeout}s")
+            break  # its context is only the CancelledError of the abandoned call
+        text = SECRET.sub("***", str(exc))[:MAX_DETAIL] if isinstance(exc, BrokerError) else ""
+        parts.append(f"{type(exc).__name__}: {text}" if text else type(exc).__name__)
+        exc = exc.__cause__ or exc.__context__
+    return " <- ".join(parts)
+
+
+async def daily_bars(broker, stock_code, start, end, *, asset_type=None):
+    """Daily bars, or None when the lookup failed; an empty tuple means the source had no bars."""
+    return await optional_data(broker.get_daily_bars(stock_code, start, end, asset_type=asset_type), BAR_TIMEOUT,
+                               label=f"Daily bars {stock_code}")
 
 
 def pct(amount, base):
@@ -77,6 +131,9 @@ def sell_target(bars, current, atr, pressure) -> tuple[Decimal, str]:
 
 
 def calculate_market_band(stock_code, name, current, bars, flow):
+    """`bars` None means the daily-bar lookup failed; the band then says so instead of "not enough data"."""
+    failed = bars is None
+    bars = bars or ()
     result = {"stock_code": stock_code, "name": name, "current_price": current,
               "levels": None, "disclosures": []}
     if current <= 0:
@@ -92,7 +149,7 @@ def calculate_market_band(stock_code, name, current, bars, flow):
     if thin:
         step = max(Decimal(1), current * Decimal("0.05"))
         support = current - step
-        buy_reason = "변동폭 자료가 부족해 현재가에 가정 변동폭을 적용한 하방 참고선입니다."
+        buy_reason = BARS_UNAVAILABLE_REASON if failed else BARS_INSUFFICIENT_REASON
     else:
         step = max(Decimal(1), sum((bar.high - bar.low for bar in window), Decimal(0)) / count)
         use_ma = ma20 is not None and low <= ma20 <= current - step
@@ -104,6 +161,8 @@ def calculate_market_band(stock_code, name, current, bars, flow):
     atr = atr if atr is not None and atr > 0 else None
     pressure = flow.foreign_net_buy + flow.institution_net_buy if flow is not None else Decimal(0)
     target, sell_reason = sell_target(valid, current, atr, pressure)
+    if failed:
+        sell_reason = BARS_UNAVAILABLE_SELL_REASON
     buy = max(Decimal(1), support.to_integral_value(rounding=ROUND_HALF_UP))
     above = current.to_integral_value(rounding=ROUND_FLOOR) + 1  # the smallest whole won above the price
     sell = max(buy + 1, above, target.to_integral_value(rounding=ROUND_HALF_UP))
@@ -113,6 +172,7 @@ def calculate_market_band(stock_code, name, current, bars, flow):
                 "sell": {"price": sell, "reason": sell_reason, "current_pct": pct(sell, current)}},
         position_pct=position.quantize(Decimal("0.01")),
         indicative=thin or atr is None,
+        range_status=RANGE_UNAVAILABLE if failed else RANGE_INSUFFICIENT if thin else RANGE_OK,
         ma20=ma20.quantize(Decimal(1), rounding=ROUND_HALF_UP) if ma20 is not None else None,
         recent_range={"sessions": count, "low": low, "high": high} if count else None,
         flow={"foreign": flow.foreign_net_buy, "institution": flow.institution_net_buy} if flow is not None else None,
@@ -230,8 +290,8 @@ async def price_band_updates(market):
 
     async def collect(holding):
         bars, flow = await asyncio.gather(
-            optional_data(market.broker.get_daily_bars(holding.stock_code, end - timedelta(days=60), end,
-                                                       asset_type=holding.asset_type), 10, default=()),
+            daily_bars(market.broker, holding.stock_code, end - timedelta(days=60), end,
+                       asset_type=holding.asset_type),
             optional_data(market.broker.get_five_day_flow(holding.stock_code, as_of=now,
                                                          asset_type=holding.asset_type), 10),
         )

@@ -42,9 +42,17 @@ def disclosure_link(alias, title, receipt):
     return f"[{alias}](https://dart.fss.or.kr/dsaf001/main.do?rcpNo={receipt}) · {' '.join(title.split())}"
 
 
+def card_basis(band) -> str:
+    """How the card's prices were made; a failed daily-bar lookup is named, not passed off as thin data."""
+    if band.get("range_status") == "unavailable":
+        return "기본 계산·시세(일봉) 조회 실패"
+    return {"local": "기본 계산", "partial": "AI·기본 계산 혼합"}.get(band.get("ai_status"), "AI")
+
+
 def card_line(band):
     levels = band["levels"]
-    source = {"local": " (기본 계산)", "partial": " (AI·기본 계산 혼합)"}.get(band.get("ai_status"), "")
+    basis = card_basis(band)
+    source = "" if basis == "AI" else f" ({basis})"
     return (f"{band['name']} 2주 가격 카드{source} · 현재가 {won(band['current_price'])}, "
             f"매수가 {won(levels['buy_zone']['price'])}, 매도가 {won(levels['sell_zone']['price'])}")
 

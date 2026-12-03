@@ -77,6 +77,8 @@ export type PriceBand = BandIdentity & ({ levels: null } | {
   };
   position_pct: DecimalString;
   indicative: boolean;
+  /** unavailable: the daily-bar lookup failed. insufficient: fewer than two bars. Absent on older cached cards. */
+  range_status?: "ok" | "insufficient" | "unavailable";
   ma20: DecimalString | null;
   recent_range: { sessions: number; low: DecimalString; high: DecimalString } | null;
   flow: { foreign: DecimalString; institution: DecimalString } | null;

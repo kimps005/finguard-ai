@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cardWarnings, ladderRows, priceFacts, sourceBadge } from "../app/price-card-rows.ts";
+import { cacheableCard, cardWarnings, ladderRows, priceFacts, rangeNote, sourceBadge } from "../app/price-card-rows.ts";
 import type { DecimalString, StockPriceBand } from "../lib/chat-stream.ts";
 
 type Source = "ai" | "local";
@@ -80,4 +80,19 @@ test("clear, ETF and older cards show no notice", () => {
     { status: "not_applicable" as const, message: null }, undefined]) {
     assert.ok(ladderRows({ ...band(), fundamental }).every((row) => row.notice === null));
   }
+});
+
+test("the range note tells a failed daily-bar lookup from too few bars", () => {
+  assert.equal(rangeNote({ indicative: true, range_status: "unavailable" }), "시세(일봉) 조회에 실패해 현재가 기준 참고 가격입니다. 잠시 후 다시 분석해 주세요.");
+  assert.equal(rangeNote({ indicative: true, range_status: "insufficient" }), "변동폭 자료가 부족해 현재가 기준 참고 가격입니다.");
+  // Cards cached before range_status existed keep the old note.
+  assert.equal(rangeNote({ indicative: true }), "변동폭 자료가 부족해 현재가 기준 참고 가격입니다.");
+  assert.equal(rangeNote({ indicative: false, range_status: "ok" }), null);
+});
+
+test("a card built without daily bars is never cached in the browser", () => {
+  assert.equal(cacheableCard({ range_status: "unavailable" }), false);
+  assert.equal(cacheableCard({ range_status: "insufficient" }), true);
+  assert.equal(cacheableCard({ range_status: "ok" }), true);
+  assert.equal(cacheableCard({}), true);
 });

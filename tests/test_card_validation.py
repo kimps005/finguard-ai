@@ -311,3 +311,12 @@ def test_sell_off_the_reach_or_resistance_needs_news_or_doc(price, basis):
 def test_sell_in_reach_on_a_resistance_needs_no_event():
     for price, basis in (("3170", ["P-3"]), ("3250", ["P-4"]), ("3280", ["P-4"])):
         assert sources(validate_card(proposal(high=(price, basis, "저항 후보")), M, LOCAL))["high"] == "ai", price
+
+
+def test_failed_bar_lookup_names_the_failure_even_when_the_analyst_answered():
+    m = Materials(facts=FACTS, news=NEWS, docs=DOCS, current=D(3100), atr=None, asset_type="STOCK",
+                  extra_numbers=set(), bars_failed=True)
+    for analysis in (proposal(), None):
+        card = validate_card(analysis, m, LOCAL)
+        assert set(sources(card).values()) == {"local"}
+        assert card["warnings"] == ["시세(일봉) 조회 실패로 기본 계산을 사용했습니다."]
