@@ -15,6 +15,8 @@ from backend.stock_analysis import cited_sentences
 LEVELS = ("low", "high", "ceiling")
 LEVEL_NAMES = {"low": "단기 저점", "high": "단기 고점", "ceiling": "단기 천장"}
 ATR_WARNING = "변동성 자료 부족으로 기본 계산을 사용했습니다."
+# The daily-bar lookup failed outright, as opposed to a listing too young for a range (ATR_WARNING).
+BARS_FAILED_WARNING = "시세(일봉) 조회 실패로 기본 계산을 사용했습니다."
 AI_UNAVAILABLE_WARNING = "AI 분석을 사용할 수 없어 기본 계산을 사용했습니다."
 # Length limits live in the validator, not the schema: one overlong field must not discard the whole card.
 MAX_REASON, MAX_SUMMARY, MAX_RISK, MAX_RISKS = 200, 400, 120, 3
@@ -52,6 +54,8 @@ class Materials:
     atr: Decimal | None
     asset_type: str = "STOCK"
     extra_numbers: set[Decimal] = field(default_factory=set)
+    # The daily-bar lookup failed, so there is no range or ATR to check AI levels against.
+    bars_failed: bool = False
 
 
 def parse_price(text: str) -> Decimal | None:
@@ -118,6 +122,11 @@ def validate_card(analysis: CardAnalysis | None, materials: Materials, local: di
         result["levels"][name] = {"price": local[name]["price"], "reason": local[name]["reason"],
                                   "basis": [], "source": "local"}
 
+    if m.bars_failed:  # the cause the user can act on, whether or not the analyst answered
+        for name in LEVELS:
+            use_local(name)
+        result["warnings"].append(BARS_FAILED_WARNING)
+        return result
     if analysis is None:
         for name in LEVELS:
             use_local(name)

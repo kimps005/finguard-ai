@@ -282,3 +282,12 @@ def test_compound_man_won_prices_above_one_million_pass_when_listed():
     # A compound amount that is not in the input is still dropped.
     bad = proposal(low=("1014000", ["P-2"], "101만4000원과 100만5000원 사이 저점"))
     assert validate_card(bad, m, LOCAL)["levels"]["low"]["source"] == "local"
+
+
+def test_failed_bar_lookup_names_the_failure_even_when_the_analyst_answered():
+    m = Materials(facts=FACTS, news=NEWS, docs=DOCS, current=D(3100), atr=None, asset_type="STOCK",
+                  extra_numbers=set(), bars_failed=True)
+    for analysis in (proposal(), None):
+        card = validate_card(analysis, m, LOCAL)
+        assert set(sources(card).values()) == {"local"}
+        assert card["warnings"] == ["시세(일봉) 조회 실패로 기본 계산을 사용했습니다."]

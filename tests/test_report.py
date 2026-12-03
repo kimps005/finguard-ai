@@ -1,6 +1,6 @@
 from decimal import Decimal as D
 
-from backend.report import disclosure_link, quote_parts, won
+from backend.report import card_line, disclosure_link, quote_parts, won
 
 
 def test_won_rounds_half_up_to_whole_won():
@@ -25,3 +25,19 @@ def test_quote_lines_for_kis_and_toss_accounts():
 def test_disclosure_link_points_to_dart_and_collapses_whitespace():
     assert disclosure_link("DOC-1", " 주요사항보고서\n(전환사채) ", "20260416000470") == (
         "[DOC-1](https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260416000470) · 주요사항보고서 (전환사채)")
+
+
+def card_band(ai_status, range_status="ok"):
+    level = {"price": D(100)}
+    return {"name": "계양전기", "current_price": D(100), "ai_status": ai_status, "range_status": range_status,
+            "levels": {"buy_zone": level, "sell_zone": level, "peak_limit": level}}
+
+
+def test_card_line_names_a_failed_daily_bar_lookup():
+    assert card_line(card_band("ai")).startswith("계양전기 2주 가격 카드 · ")
+    assert card_line(card_band("local", "insufficient")).startswith("계양전기 2주 가격 카드 (기본 계산) · ")
+    assert card_line(card_band("local", "unavailable")).startswith(
+        "계양전기 2주 가격 카드 (기본 계산·시세(일봉) 조회 실패) · ")
+    # Cards cached before range_status existed read as before.
+    del (old := card_band("partial"))["range_status"]
+    assert card_line(old).startswith("계양전기 2주 가격 카드 (AI·기본 계산 혼합) · ")
