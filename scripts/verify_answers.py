@@ -491,21 +491,29 @@ def header(kind, cases, labels):
             "labels_hash": labels_hash(labels, cases), "cases_hash": digest(cases), "notes": NOTES}
 
 
-def accepts(data, wanted):
-    return (data.get("kind") == "calibration" and data.get("passed") is True and len(data.get("labels", [])) == 80
+def accepts(data, wanted, failed_ok=False):
+    """A finished 80-label calibration of this judge; one below the bar only when a person accepted it."""
+    passed = data.get("passed") is True or (failed_ok and data.get("passed") is False)
+    return (data.get("kind") == "calibration" and passed and len(data.get("labels", [])) == 80
             and all(data.get(key) == wanted[key] for key in ("judge_model", "judge_prompt_hash", "labels_hash")))
 
 
-def find_calibration(path, wanted):
+def find_calibration(path, wanted, failed_ok=False):
     """A passed calibration of exactly this judge: the given file, or the newest one that fits."""
     for candidate in [path] if path else sorted(OUT_DIR.glob("calibration-*.json"), reverse=True):
         try:
             data = json.loads(candidate.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if isinstance(data, dict) and accepts(data, wanted):
+        if isinstance(data, dict) and accepts(data, wanted, failed_ok):
             return candidate
     return None
+
+
+def accepted_criteria(path):
+    """What a person accepted with --accept-calibration, kept beside the run's own verdicts."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {"passed": data.get("passed"), "criteria": data.get("criteria"), "by": "사용자 승인(--accept-calibration)"}
 
 
 def review_markdown(cases, labels):
@@ -607,6 +615,8 @@ def main(argv=None):
     mode.add_argument("--run", action="store_true", help=f"문항마다 {REPEAT}회 답변을 만들어 검증한다 (유료)")
     parser.add_argument("--answer-model", help="이번 실행에만 쓸 ANSWER_MODEL")
     parser.add_argument("--calibration", type=Path, help="--run이 확인할 --calibrate 결과 파일")
+    parser.add_argument("--accept-calibration", action="store_true",
+                        help="--calibration 파일이 기준에 미달해도 사람이 받아들인 것으로 보고 --run을 허용한다. 결과에 기록된다")
     parser.add_argument("--limit", type=positive, help="앞에서부터 이만큼만 실행한다. 통과 판정을 내지 않는다")
     parser.add_argument("--out", type=Path, help=f"결과 파일 (기본: {OUT_DIR.name} 폴더, git이 무시하는 위치)")
     parser.add_argument("--yes", action="store_true", help="표시된 만큼 유료 호출을 해도 된다")
@@ -635,7 +645,10 @@ def main(argv=None):
 def verify(args, cases, labels):
     report = header("calibration" if args.calibrate else "run", cases, labels)
     calibration = None
-    if args.run and (calibration := find_calibration(args.calibration, report)) is None:
+    accepted = args.run and args.accept_calibration
+    if accepted and args.calibration is None:
+        return stop("--accept-calibration은 받아들일 결과 파일을 --calibration으로 직접 지정해야 합니다.")
+    if args.run and (calibration := find_calibration(args.calibration, report, accepted)) is None:
         return stop("같은 Judge 모델·프롬프트·라벨로 통과한 --calibrate 결과가 없습니다. --calibrate를 먼저 실행하세요.")
     models = [llm.model_name("judge")] + ([llm.model_name("answer")] if args.run else [])
     needed = {"GEMINI_API_KEY"} | {"DASHSCOPE_API_KEY" for model in models if not model.startswith("gemini")}
@@ -656,7 +669,8 @@ def verify(args, cases, labels):
         else:
             report |= {"answer_model": llm.model_name("answer"), "fallback_model": llm.model_name("fallback"),
                        "answer_prompt_hash": digest([ANSWER_PROMPT, GroundedAnswer.model_json_schema()]),
-                       "calibration": calibration.name, "repeat": REPEAT, "runs": [], "complete": False, "passed": False}
+                       "calibration": calibration.name,
+                       "calibration_accepted": accepted_criteria(calibration) if accepted else None, "repeat": REPEAT, "runs": [], "complete": False, "passed": False}
             asyncio.run(run(chosen, report, limited, path))
     except Exception as exc:  # provider messages can carry credentials; print the kind only
         report |= {"passed": False, "complete": False, "stopped_by": type(exc).__name__}
