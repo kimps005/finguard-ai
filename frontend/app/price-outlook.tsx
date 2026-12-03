@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertTriangle, ExternalLink, HelpCircle, LoaderCircle, RefreshCw, Search } from "lucide-react";
 import TossTenMinuteChart from "./toss-ten-minute-chart";
-import { cacheableCard, cardWarnings, ladderRows, priceFacts, rangeNote, sourceBadge, type LevelNotice } from "./price-card-rows";
+import { cacheableCard, cardWarnings, ladderRows, priceFacts, rangeNote, sourceBadge, verdictView, type LevelNotice } from "./price-card-rows";
 import {
   SessionExpired, streamChat, type DecimalString, type StockPriceBand,
   type StockPriceBands, type StockSearchResult,
 } from "../lib/chat-stream";
 
-// v3: cards now carry the fundamental check; a v2 card in session storage would show no warning.
-const CACHE_PREFIX = "finguard-stock-outlook-v3:";
+// v4: cards now carry the 매수·관망·매도 verdict; a v3 card in session storage would show none.
+const CACHE_PREFIX = "finguard-stock-outlook-v4:";
 export const WATCHLIST: StockSearchResult[] = [
   { stock_code: "005930", corp_name: "삼성전자", market: "KOSPI" },
   { stock_code: "000660", corp_name: "SK하이닉스", market: "KOSPI" },
@@ -57,6 +57,19 @@ function Notice({ notice }: { notice: LevelNotice }) {
   );
 }
 
+function VerdictBanner({ band }: { band: StockPriceBand }) {
+  const view = verdictView(band);
+  if (!view) return null;
+  return (
+    <div className="verdict" data-verdict={view.tone} role="group" aria-label="종합 판정">
+      <span className="verdict-label">종합 판정</span>
+      <strong className="verdict-badge">{view.label}</strong>
+      <em className="source-badge" data-source={band.verdict?.source}>{view.badge}</em>
+      {view.reason && <p className="verdict-reason">{view.reason}</p>}
+    </div>
+  );
+}
+
 function PriceLadder({ band }: { band: StockPriceBand }) {
   const { buy_zone: buy, sell_zone: sell } = band.levels;
   const rows = ladderRows(band);
@@ -69,6 +82,7 @@ function PriceLadder({ band }: { band: StockPriceBand }) {
 
   return (
     <div className="ladder">
+      <VerdictBanner band={band} />
       <div className="ladder-range" aria-hidden="true">
         <span className="ladder-zone" style={{ left: position(buy.price), right: `calc(100% - ${position(sell.price)})` }} />
         {rows.map(({ key, price }) => <span key={key} className="ladder-mark" data-level={key} style={{ left: position(price) }} />)}

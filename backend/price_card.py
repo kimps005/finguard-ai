@@ -8,9 +8,13 @@ import logging
 
 from backend import dart_rag, llm
 from backend.card_log import record_card
-from backend.card_validation import CardAnalysis, Materials, validate_card
+from backend.card_validation import CardAnalysis, Materials, text_checker, validate_card
+from backend.card_verdict import (
+    VERDICT_PROMPT, Account, account_context, account_numbers, account_of, fingerprint, local_verdict,
+    validate_verdict,
+)
 from backend.chart_levels import Fact, chart_facts
-from backend.citations import AliasBook, mask_receipts
+from backend.citations import TAG, AliasBook, mask_receipts
 from backend.market_time import KST, confirmed_day
 from backend.price_bands import (
     DISCLOSURE_QUERY, RANGE_UNAVAILABLE, TARGET_LEVELS, StockPriceUnavailable, calculate_market_band, daily_bars,
@@ -31,8 +35,10 @@ ANALYST_TIMEOUT = 60
 # Whole build (news, DART, analyst, validation, cache write); a hung build must not block its key forever.
 BUILD_TIMEOUT = 150
 BALANCE_TIMEOUT = 5
-# v2: two levels (매수가·매도가); a cached v1 card with the 2-week ceiling is never restored.
-CACHE_KEY = "finguard:price-card:v2:{code}:{session}"
+# v3: two levels (매수가·매도가, #16) and the 매수·관망·매도 verdict. The verdict depends on this stock's position, so
+# its quantity and average price (hashed) are in the key: a trade rebuilds the card, a cash or price move alone does
+# not. A v2 card (no verdict, or no account part) is never restored.
+CACHE_KEY = "finguard:price-card:v3:{code}:{session}:{account}"
 NEWS_LIMIT = 10
 DISCLOSURE_DAYS = 60
 # Cold start, measured 2026-11-26 in a fresh process: Kiwi 1.8s + bge-m3/reranker load 16.3s + first encode
@@ -68,6 +74,7 @@ ANALYST_PROMPT = (
     "- 매수·매도 의견을 써도 된다. 그 문장에는 [P-n]이나 [DOC-n]을 붙이거나 basis에 넣고 가격 조건을 함께 써라. "
     "뉴스만으로는 매수·매도를 말하지 마라. '반드시'·'무조건'·'당장'·'꼭' 같은 단정 표현은 쓰지 마라."
 )
+ANALYST_PROMPT += "\n" + VERDICT_PROMPT  # the 매수·관망·매도 call; card_verdict validates it
 
 
 def card_ttl(now: datetime) -> int:
@@ -189,25 +196,26 @@ def holding_numbers(holding) -> dict:
             "profit_loss_pct": holding.profit_loss_pct.quantize(Decimal("0.01"), ROUND_HALF_UP)}
 
 
-def build_materials(band, facts, news, docs, stock, holding) -> Materials:
+def build_materials(band, facts, news, docs, stock, account: Account) -> Materials:
     atr = next((f.value for f in facts if f.label == "ATR14"), None)
+    holding = account.holding
+    extra = set(holding_numbers(holding).values()) if holding is not None else set()
     return Materials(facts=facts, news=news, docs=docs, current=band["current_price"],
                      atr=atr if atr is not None and atr > 0 else None, asset_type=stock.asset_type,
-                     extra_numbers=set(holding_numbers(holding).values()) if holding is not None else set(),
-                     bars_failed=bars_failed(band))
+                     extra_numbers=extra | account_numbers(account), bars_failed=bars_failed(band))
 
 
 def bars_failed(band) -> bool:
     return band.get("range_status") == RANGE_UNAVAILABLE
 
 
-async def gather_materials(market, stock, holding, now) -> tuple[Materials, dict]:
+async def gather_materials(market, stock, account: Account, now) -> tuple[Materials, dict]:
     band, facts = await chart_inputs(market, stock, now)
     news, docs, _ = await reference_inputs(market, stock, now)
-    return build_materials(band, facts, news, docs, stock, holding), band
+    return build_materials(band, facts, news, docs, stock, account), band
 
 
-def analyst_context(stock, now, materials, holding) -> str:
+def analyst_context(stock, now, materials, account: Account) -> str:
     context = {
         "stock": {"name": stock.corp_name, "code": stock.stock_code, "asset_type": stock.asset_type},
         "as_of": now.isoformat(timespec="seconds"),
@@ -217,8 +225,11 @@ def analyst_context(stock, now, materials, holding) -> str:
                  for a, n in materials.news.items()],
         "docs": [{"id": a, "title": d["title"], "text": d["text"]} for a, d in materials.docs.items()],
     }
-    if holding is not None:
-        context["holding"] = holding_numbers(holding)
+    if account.holding is not None:
+        context["holding"] = holding_numbers(account.holding)
+    # Cash, total value, this quantity and the other holdings' weights; never an account number.
+    if (view := account_context(account)) is not None:
+        context["account"] = view
     return dump(context)
 
 
@@ -227,9 +238,29 @@ def local_levels(band) -> dict[str, dict]:
             for key, level in band["levels"].items()}
 
 
-def local_card(local) -> dict:
+def local_card(local, current, account: Account) -> dict:
     return {"levels": {name: {**level, "basis": [], "source": "local"} for name, level in local.items()},
-            "summary": "", "risks": [], "news": [], "docs": [], "warnings": []}
+            "summary": "", "risks": [], "news": [], "docs": [], "warnings": [],
+            "verdict": local_verdict(current, local["low"]["price"], local["high"]["price"], account)}
+
+
+def with_verdict(card, analysis, materials: Materials, account: Account) -> dict:
+    """The validated card plus its 매수·관망·매도 verdict; filings and articles the reason cites join the lists."""
+    tags, check = text_checker(materials, card["levels"])
+    verdict, warnings = validate_verdict(analysis, card["levels"], materials.current, account, tags, check)
+    card = {**card, "verdict": verdict, "warnings": [*card["warnings"], *warnings]}
+    if verdict["source"] == "ai":
+        cited = set(TAG.findall(verdict["reason"]))
+
+        def listed(rows, pool, fields):
+            have = {row["alias"] for row in rows}
+            extra = [{"alias": alias, **{key: pool[alias][key] for key in fields}}
+                     for alias in cited if alias in pool and alias not in have]
+            return sorted([*rows, *extra], key=lambda row: int(row["alias"].rsplit("-", 1)[1]))
+
+        card["news"] = listed(card["news"], materials.news, ("title", "link"))
+        card["docs"] = listed(card["docs"], materials.docs, ("title", "receipt"))
+    return card
 
 
 def ai_status(levels) -> str:
@@ -259,6 +290,7 @@ def snapshot(now, band, facts, card, materials=NO_MATERIALS) -> dict:
         "news": [dict(row) for row in card["news"]],
         "facts": fact_rows(facts),
         "ai_status": ai_status(card["levels"]),
+        "verdict": dict(card["verdict"]),
         "warnings": list(card["warnings"]),
         # Every retrieved chunk and article, for the answer model; the screen shows the cited ones above.
         "materials": {"docs": [dict(doc) for doc in materials["docs"]],
@@ -290,12 +322,9 @@ def restore(raw) -> dict:
     return cached
 
 
-async def held_position(broker, stock_code):
-    balance = await optional_data(broker.get_balance(), BALANCE_TIMEOUT)
-    try:
-        return next((h for h in balance.holdings if h.stock_code == stock_code), None)
-    except Exception:
-        return None
+async def account_state(broker, stock_code) -> Account:
+    """This stock's position, the cash and the other weights; UNKNOWN when the balance cannot be read in time."""
+    return account_of(await optional_data(broker.get_balance(), BALANCE_TIMEOUT), stock_code)
 
 
 async def resolve_stock(stock_code: str):
@@ -315,23 +344,24 @@ async def stock_card_updates(market, stock):
     stock_code = stock.stock_code
     broker = market.broker
     now = broker.clock().astimezone(KST)
-    key = CACHE_KEY.format(code=stock_code, session=confirmed_day(now).isoformat())
+    # The balance comes first: the cache key carries this stock's position (see CACHE_KEY).
+    account = await account_state(broker, stock_code)
+    key = CACHE_KEY.format(code=stock_code, session=confirmed_day(now).isoformat(), account=fingerprint(account))
     if (card := await cached_card(broker, key)) is not None:
         yield card
         return
 
     # The local card goes out before news, DART and the lock so the screen never waits on them.
-    holding, (band, facts) = await asyncio.gather(
-        held_position(broker, stock_code), measured("card.chart", chart_inputs(market, stock, now), code=stock_code))
+    band, facts = await measured("card.chart", chart_inputs(market, stock, now), code=stock_code)
     local = local_levels(band)
-    yield snapshot(now, band, facts, local_card(local))
+    yield snapshot(now, band, facts, local_card(local, band["current_price"], account))
 
     # Chat and the price-card screen may ask for one card at once. Uvicorn runs one worker, so both await
     # the same in-process build task; shield() keeps it running (and caching) if this consumer is cancelled.
     task = card_builds.get(key)
     if task is None:
         task = asyncio.create_task(
-            final_card(market, stock, now, key, band, facts, holding), name=f"price-card:{key}")
+            final_card(market, stock, now, key, band, facts, account), name=f"price-card:{key}")
         card_builds[key] = task
         task.add_done_callback(lambda done: finish_build(key, done))
     final = await asyncio.shield(task)
@@ -347,11 +377,11 @@ async def first_update(market, stock_code: str) -> dict:
         await updates.aclose()
 
 
-async def final_card(market, stock, now, key, band, facts, holding) -> dict:
+async def final_card(market, stock, now, key, band, facts, account) -> dict:
     with timed("card.build", code=stock.stock_code):
         async with asyncio.timeout(BUILD_TIMEOUT):
             return await cached_card(market.broker, key) or await built_card(
-                market, stock, now, key, band, facts, holding)
+                market, stock, now, key, band, facts, account)
 
 
 def finish_build(key, task):
@@ -372,10 +402,10 @@ async def cached_card(broker, key) -> dict | None:
         return None
 
 
-async def built_card(market, stock, now, key, band, facts, holding) -> dict:
+async def built_card(market, stock, now, key, band, facts, account) -> dict:
     broker, local = market.broker, local_levels(band)
     news, docs, retrieved = await reference_inputs(market, stock, now)
-    materials = build_materials(band, facts, news, docs, stock, holding)
+    materials = build_materials(band, facts, news, docs, stock, account)
 
     llm.last_model.set(None)
     analysis = None
@@ -383,13 +413,14 @@ async def built_card(market, stock, now, key, band, facts, holding) -> dict:
     if not materials.bars_failed:
         try:
             analysis = await llm.invoke("analyst", ANALYST_PROMPT,
-                                        analyst_context(stock, now, materials, holding),
+                                        analyst_context(stock, now, materials, account),
                                         CardAnalysis, timeout=ANALYST_TIMEOUT)
         except llm.LLMUnavailable as exc:
             logger.warning("Analyst card unavailable (%s)", exc.reason)
     # Kiwi sentence splitting is CPU-bound; keep it off the event loop.
     with timed("card.validate", code=stock.stock_code):
-        card = await asyncio.to_thread(validate_card, analysis, materials, local)
+        card = await asyncio.to_thread(
+            lambda: with_verdict(validate_card(analysis, materials, local), analysis, materials, account))
     final = snapshot(now, band, facts, card, retrieved)
     # A local-only card is kept briefly so the next selection retries the analyst; one built without daily
     # bars only for a minute, so a passing KIS failure does not pin the ±5% card.

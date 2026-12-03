@@ -14,7 +14,7 @@ from backend.finance_calc import OVERHANG_BASIS_NOTES
 from backend.market_time import CONFIRMATION_TIME, KST, krx_calendar, previous_close, session_close
 from backend.news_body import BodyReader
 from backend.price_bands import pct, with_fundamental_warning
-from backend.report import card_basis, won
+from backend.report import card_basis, verdict_phrase, won
 from backend.stock_analysis import LEVEL_LABELS, SHARE_FACTS, WEB_LINK, fact_text, mask_accounts
 from backend.stock_master import fetch_stocks
 from backend.sync_stock_master import Stock
@@ -165,7 +165,9 @@ def card_items(stock, update, now):
     basis = card_basis(band)
     levels = ", ".join(f"{LEVEL_LABELS[key]} {won(band['levels'][key]['price'])}"
                        for key in LEVEL_LABELS if key in band["levels"])
-    items = [Evidence("", "card", code, f"{name} 2주 가격 카드", f"{name} 2주 가격 카드({basis}): {levels}",
+    # The 매수·관망·매도 word reflects this account's position and cash; a buy or sell answer still needs P-/DOC-.
+    verdict = f", {phrase}" if (phrase := verdict_phrase(band)) else ""
+    items = [Evidence("", "card", code, f"{name} 2주 가격 카드", f"{name} 2주 가격 카드({basis}): {levels}{verdict}",
                       "FinGuard 가격 카드", None, at, now)]
     facts = [fact_text(name, fact) for fact in band["facts"]
              if fact["label"] != "현재가" and fact["label"] not in SHARE_FACTS]

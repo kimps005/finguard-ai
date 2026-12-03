@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from backend import dart_rag, fundamentals, llm, price_card
-from backend.broker import KST, DailyBar, Holding, Quote
+from backend.broker import KST, Balance, DailyBar, Holding, Quote
 from backend.card_validation import CardAnalysis, LevelProposal, Risk
 from backend.main import price_band_events
 from backend.price_card import card_ttl, card_updates, get_or_build_card
@@ -57,7 +57,8 @@ def facts_of(context):
     return {fact["label"]: fact for fact in json.loads(context)["facts"]}
 
 
-def analyst(low_reason="[P-1] 현재가 아래 지지 후보입니다 [NEWS-2].", *, offsets=(103, 333), summary=""):
+def analyst(low_reason="[P-1] 현재가 아래 지지 후보입니다 [NEWS-2].", *, offsets=(103, 333), summary="",
+            verdict="관망", verdict_reason="[P-1] 현재가가 매수가와 매도가 사이입니다."):
     """Low a little under the current price; high near the zigzag's 10,380 swing high, inside 1~3 ATR14."""
     async def invoke(role, instruction, context, schema, *, timeout):
         assert role == "analyst" and schema is CardAnalysis and timeout == price_card.ANALYST_TIMEOUT
@@ -67,7 +68,8 @@ def analyst(low_reason="[P-1] 현재가 아래 지지 후보입니다 [NEWS-2]."
         return CardAnalysis(
             low=LevelProposal(price=str(current - down), basis=["P-1"], reason=low_reason),
             high=LevelProposal(price=str(current + up), basis=[swing], reason=f"[{swing}] 스윙 고점 저항입니다."),
-            summary=summary, risks=[Risk(text="실적 발표 예정 [NEWS-3]", basis=["NEWS-3"])], citations=[])
+            summary=summary, risks=[Risk(text="실적 발표 예정 [NEWS-3]", basis=["NEWS-3"])], citations=[],
+            verdict=verdict, verdict_reason=verdict_reason)
     return AsyncMock(side_effect=invoke)
 
 
@@ -155,7 +157,7 @@ def test_analyst_outage_still_finishes_with_local_card(monkeypatch):
 
 BAND_KEYS = {"stock_code", "name", "current_price", "change_pct", "position_pct", "indicative", "range_status", "ma20",
              "recent_range", "flow", "levels", "disclosures", "horizon_sessions", "summary", "risks", "news",
-             "facts", "ai_status", "warnings"}
+             "facts", "ai_status", "warnings", "verdict"}
 
 
 def test_local_card_carries_every_retrieved_material(monkeypatch):
@@ -193,7 +195,7 @@ def test_cache_hit_skips_analyst_and_yields_once(monkeypatch):
 
     first = asyncio.run(collect(card_updates(data, "005930")))
     assert len(first) == 2
-    key = "finguard:price-card:v2:005930:2026-11-20"
+    key = "finguard:price-card:v3:005930:2026-11-20:none"
     data.broker.redis.set.assert_awaited_once_with(key, dump(first[-1]), ex=card_ttl(NOW))
 
     second = asyncio.run(collect(card_updates(data, "005930")))
@@ -225,7 +227,7 @@ def test_cache_failure_only_logs(monkeypatch):
 
 
 def test_cache_key_and_ttl():
-    assert price_card.CACHE_KEY.format(code="005930", session="2026-11-20") == "finguard:price-card:v2:005930:2026-11-20"
+    assert price_card.CACHE_KEY.format(code="005930", session="2026-11-20", account="none") == "finguard:price-card:v3:005930:2026-11-20:none"
     assert card_ttl(datetime(2026, 11, 20, 10, tzinfo=KST)) == 600                          # 금 장중
     assert card_ttl(datetime(2026, 11, 19, 16, tzinfo=KST)) == 16 * 3600 + 30 * 60          # 목 마감 후 → 금 08:30
     assert card_ttl(datetime(2026, 11, 20, 16, tzinfo=KST)) == 64 * 3600 + 30 * 60          # 금 마감 후 → 월 08:30
@@ -418,7 +420,7 @@ def test_malformed_cache_entry_rebuilds_the_card(monkeypatch):
     patch(monkeypatch, invoke)
     data = card_market()
     broken = json.dumps({"as_of": "x", "band": {"levels": [], "facts": []}})
-    data.broker.redis = memory_redis({"finguard:price-card:v2:005930:2026-11-20": broken})
+    data.broker.redis = memory_redis({"finguard:price-card:v3:005930:2026-11-20:none": broken})
     snapshots = asyncio.run(collect(card_updates(data, "005930")))
     assert len(snapshots) == 2 and snapshots[-1]["band"]["ai_status"] == "ai"
     assert invoke.await_count == 1
@@ -456,7 +458,7 @@ def test_build_survives_a_consumer_that_goes_away(monkeypatch):
     data = card_market()
     store = {}
     data.broker.redis = memory_redis(store)
-    key = "finguard:price-card:v2:005930:2026-11-20"
+    key = "finguard:price-card:v3:005930:2026-11-20:none"
 
     async def scenario():
         updates = card_updates(data, "005930")
@@ -525,7 +527,7 @@ def test_failed_build_without_consumers_is_logged_and_removed(monkeypatch, caplo
     monkeypatch.setattr(price_card, "built_card", boom)
     data = card_market()
     data.broker.redis = memory_redis({})
-    key = "finguard:price-card:v2:005930:2026-11-20"
+    key = "finguard:price-card:v3:005930:2026-11-20:none"
     reported = []
 
     async def scenario():
@@ -564,7 +566,7 @@ def test_hung_build_is_capped_and_its_key_freed(monkeypatch, caplog):
     monkeypatch.setattr(price_card, "BUILD_TIMEOUT", 0.05)
     data = card_market()
     data.broker.redis = memory_redis({})
-    key = "finguard:price-card:v2:005930:2026-11-20"
+    key = "finguard:price-card:v3:005930:2026-11-20:none"
 
     async def scenario():
         updates = card_updates(data, "005930")
@@ -604,6 +606,78 @@ def test_warm_cards_builds_each_code_once_and_logs_failures(monkeypatch, caplog)
     assert calls == ["005930", "000660"]
     assert price_card.card_warmups == {}
     assert "Price card warm-up failed (StockPriceUnavailable)" in caplog.text
+
+
+# --- 매수·관망·매도 verdict ------------------------------------------------------------------------------
+
+def balance(*holdings, cash="500000"):
+    return Balance(D(cash), D(1500000), None, holdings)
+
+
+def test_verdict_reaches_both_frames_and_the_analyst_sees_the_account(monkeypatch):
+    invoke = analyst(verdict="관망", verdict_reason="[P-1] 부근이고 예수금 500,000원이 남아 관망합니다.")
+    patch(monkeypatch, invoke)
+    data = card_market()
+    data.broker.get_balance.return_value = balance(held())
+    preliminary, final = (snapshot["band"] for snapshot in asyncio.run(collect(card_updates(data, "005930"))))
+    assert preliminary["verdict"]["source"] == "local" and preliminary["verdict"]["verdict"] in ("매수", "관망", "매도")
+    assert final["verdict"] == {"verdict": "관망", "reason": "[P-1] 부근이고 예수금 500,000원이 남아 관망합니다.",
+                                "source": "ai"}
+    context = json.loads(invoke.await_args.args[2])
+    assert context["account"] == {"quantity": "10", "cash_available": "500000", "total_value": "1500000",
+                                  "other_holdings": []}
+    assert "account_no" not in invoke.await_args.args[2] and "CANO" not in invoke.await_args.args[2]
+    assert "verdict" in invoke.await_args.args[1] and "매도라고 하지 마라" in invoke.await_args.args[1]
+
+
+def test_sell_verdict_on_unheld_stock_is_shown_as_hold(monkeypatch):
+    patch(monkeypatch, analyst(verdict="매도", verdict_reason="[P-1] 위라 매도 검토 구간입니다."))
+    data = card_market()
+    data.broker.get_balance.return_value = balance()
+    final = asyncio.run(get_or_build_card(data, "005930"))["band"]
+    assert final["verdict"] == {"verdict": "관망", "reason": "보유하지 않은 종목이라 매도 대신 관망으로 표시합니다.",
+                                "source": "local"}
+    # The levels stay AI: a verdict correction never discards validated prices.
+    assert final["ai_status"] == "ai"
+
+
+def test_analyst_outage_gives_local_verdict(monkeypatch):
+    patch(monkeypatch, AsyncMock(side_effect=llm.LLMUnavailable("offline")))
+    final = asyncio.run(get_or_build_card(card_market(), "005930"))["band"]
+    assert final["verdict"]["source"] == "local" and final["verdict"]["reason"]
+
+
+def test_verdict_citing_a_filing_lists_it(monkeypatch):
+    patch(monkeypatch, analyst(verdict="관망", verdict_reason="[DOC-1] 공시 확인 전까지 [P-1] 부근 관망입니다."),
+          chunks=[{"rcept_no": RECEIPT, "report_nm": "분기보고서", "chunk_text": "매출이 늘었다."}])
+    final = asyncio.run(get_or_build_card(card_market(), "005930"))["band"]
+    assert final["verdict"]["source"] == "ai"
+    assert final["disclosures"] == [{"alias": "DOC-1", "title": "분기보고서", "receipt": RECEIPT}]
+
+
+def test_position_change_rebuilds_the_card_but_cash_change_does_not(monkeypatch):
+    invoke = analyst()
+    patch(monkeypatch, invoke)
+    data = card_market()
+    store = {}
+    data.broker.redis = memory_redis(store)
+    data.broker.get_balance.return_value = balance(held())
+    asyncio.run(get_or_build_card(data, "005930"))
+    assert invoke.await_count == 1
+    [key] = store
+    assert key.startswith("finguard:price-card:v3:005930:2026-11-20:") and not key.endswith(("none", "unknown"))
+
+    data.broker.get_balance.return_value = balance(held(), cash="1000")  # cash moved, position did not
+    asyncio.run(get_or_build_card(data, "005930"))
+    assert invoke.await_count == 1
+
+    data.broker.get_balance.return_value = balance(held(average="9500"))  # bought more: new average price
+    asyncio.run(get_or_build_card(data, "005930"))
+    assert invoke.await_count == 2 and len(store) == 2
+
+    data.broker.get_balance.return_value = balance()  # sold everything
+    asyncio.run(get_or_build_card(data, "005930"))
+    assert invoke.await_count == 3 and "finguard:price-card:v3:005930:2026-11-20:none" in store
 
 
 def test_failed_bar_lookup_is_reported_as_a_lookup_failure(monkeypatch):

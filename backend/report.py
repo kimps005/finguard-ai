@@ -57,6 +57,20 @@ def card_line(band):
             f"매수가 {won(levels['buy_zone']['price'])}, 매도가 {won(levels['sell_zone']['price'])}")
 
 
+VERDICT_SOURCES = {"ai": "AI", "local": "기본 계산"}
+
+
+def verdict_phrase(band):
+    """The card's 매수·관망·매도 call as "종합 판정 관망(AI)"; empty for a card cached before verdicts existed.
+
+    Only the word and its source: the reason stays on the card, like the level reasons.
+    """
+    verdict = band.get("verdict")
+    if not verdict:
+        return ""
+    return f"종합 판정 {verdict['verdict']}({VERDICT_SOURCES.get(verdict.get('source'), '기본 계산')})"
+
+
 def simulation_line(simulation, name=None):
     """The simulation evidence; `name` attributes it when the answer text may not name the stock."""
     stock = f"{name} · " if name else ""
@@ -318,12 +332,18 @@ def diagnosis_report(state, summary="", disclosures=()):
 
     held = {h["stock_code"] for h in holdings}
     for row in state["stock_analysis_results"]:
+        band = row.get("card")
+        if band and row["stock_code"] in held and (phrase := verdict_phrase(band)):
+            # A held stock's answer is the add/hold verdict above; the card's call is listed as evidence.
+            evidence.append(f"{band['name']} 2주 가격 카드 · {phrase}")
         # A selected stock the account does not hold still gets its card's levels.
-        if (band := row.get("card")) and row["stock_code"] not in held:
+        if band and row["stock_code"] not in held:
             levels = band["levels"]
             answer.append(f"**{band['name']}**(미보유) 2주 가격 카드 기준 매수가는 "
                           f"{won(levels['buy_zone']['price'])}, 매도가는 {won(levels['sell_zone']['price'])}입니다.")
-            evidence.append(card_line(band))
+            if phrase := verdict_phrase(band):
+                answer[-1] += f" 계좌 상황을 반영한 {phrase}입니다."
+            evidence.append(card_line(band) + (f", {phrase}" if phrase else ""))
     if "message" in simulation and decision:
         answer.append(simulation["message"])
     if summary:

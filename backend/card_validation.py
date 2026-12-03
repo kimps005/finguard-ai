@@ -43,6 +43,9 @@ class CardAnalysis(BaseModel):
     summary: str
     risks: list[Risk]
     citations: list[str]
+    # Defaults keep a card whose verdict is missing or malformed; card_verdict replaces it with the local call.
+    verdict: str = ""
+    verdict_reason: str = ""
 
 
 @dataclass
@@ -197,3 +200,11 @@ def validate_card(analysis: CardAnalysis | None, materials: Materials, local: di
     result["docs"] = [{"alias": a, "title": row["title"], "receipt": row["receipt"]}
                       for a, row in sorted(m.docs.items(), key=lambda kv: order(kv[0])) if a in cited]
     return result
+
+
+def text_checker(materials: Materials, levels: dict[str, dict]):
+    """(known tags, check) for card text outside the levels, such as the verdict reason: the summary's rules."""
+    m = materials
+    allowed = (_with_rounded([v for f in m.facts for v in (f.value, f.upper) if v is not None])
+               | _with_rounded(m.extra_numbers) | _with_rounded({level["price"] for level in levels.values()}))
+    return _known_tags(m), lambda text: _text_ok(text, m, allowed)
