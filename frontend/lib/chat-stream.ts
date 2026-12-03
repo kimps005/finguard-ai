@@ -74,7 +74,6 @@ export type PriceBand = BandIdentity & ({ levels: null } | {
   levels: {
     buy: PriceLevel & { current_pct: DecimalString };
     sell: PriceLevel & { current_pct: DecimalString; average_pct: DecimalString | null };
-    ceiling: PriceLevel;
   };
   position_pct: DecimalString;
   indicative: boolean;
@@ -99,7 +98,7 @@ export interface StockSearchResult {
 
 export type StockPriceBand = Omit<Extract<PriceBand, { levels: object }>, "average_price" | "levels"> & {
   change_pct: DecimalString | null;
-  levels: Record<"buy_zone" | "sell_zone" | "peak_limit", StockPriceLevel>;
+  levels: Record<"buy_zone" | "sell_zone", StockPriceLevel>;
   horizon_sessions: number;
   summary: string;
   risks: { text: string; basis: string[] }[];

@@ -39,7 +39,7 @@ DART_API = "https://opendart.fss.or.kr/api/"
 START, END = date(2026, 8, 1), date(2026, 11, 27)
 EVAL_DB = "finguard_eval"
 MIGRATIONS = ["001_module1.sql", "004_module4.sql", "005_stock_market.sql", "006_price_card_log.sql",
-              "007_overhang_refixing.sql"]
+              "007_overhang_refixing.sql", "008_price_card_two_levels.sql"]
 
 # The 47 filings approved for question writing. Every other filing in scope is a distractor.
 TARGETS = {

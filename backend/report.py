@@ -54,8 +54,7 @@ def card_line(band):
     basis = card_basis(band)
     source = "" if basis == "AI" else f" ({basis})"
     return (f"{band['name']} 2주 가격 카드{source} · 현재가 {won(band['current_price'])}, "
-            f"단기 저점 {won(levels['buy_zone']['price'])}, 단기 고점 {won(levels['sell_zone']['price'])}, "
-            f"2주 상단 {won(levels['peak_limit']['price'])}")
+            f"매수가 {won(levels['buy_zone']['price'])}, 매도가 {won(levels['sell_zone']['price'])}")
 
 
 def simulation_line(simulation, name=None):
@@ -322,9 +321,8 @@ def diagnosis_report(state, summary="", disclosures=()):
         # A selected stock the account does not hold still gets its card's levels.
         if (band := row.get("card")) and row["stock_code"] not in held:
             levels = band["levels"]
-            answer.append(f"**{band['name']}**(미보유) 2주 가격 카드 기준 단기 저점은 "
-                          f"{won(levels['buy_zone']['price'])}, 단기 고점은 {won(levels['sell_zone']['price'])}, "
-                          f"2주 상단은 {won(levels['peak_limit']['price'])}입니다.")
+            answer.append(f"**{band['name']}**(미보유) 2주 가격 카드 기준 매수가는 "
+                          f"{won(levels['buy_zone']['price'])}, 매도가는 {won(levels['sell_zone']['price'])}입니다.")
             evidence.append(card_line(band))
     if "message" in simulation and decision:
         answer.append(simulation["message"])

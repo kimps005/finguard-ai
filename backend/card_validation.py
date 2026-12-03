@@ -12,8 +12,12 @@ from backend.citations import (
 )
 from backend.stock_analysis import cited_sentences
 
-LEVELS = ("low", "high", "ceiling")
-LEVEL_NAMES = {"low": "단기 저점", "high": "단기 고점", "ceiling": "단기 천장"}
+LEVELS = ("low", "high")
+LEVEL_NAMES = {"low": "매수가", "high": "매도가"}
+# A sell price must cite one of these resistances above the current price.
+RESISTANCE_LABELS = frozenset({"스윙 고점", "매물대", "5일선", "20일선", "60일선"})
+# Reach of a sell price within 10 sessions, in ATR14 above the current price.
+SELL_REACH = (Decimal(1), Decimal(3))
 ATR_WARNING = "변동성 자료 부족으로 기본 계산을 사용했습니다."
 # The daily-bar lookup failed outright, as opposed to a listing too young for a range (ATR_WARNING).
 BARS_FAILED_WARNING = "시세(일봉) 조회 실패로 기본 계산을 사용했습니다."
@@ -36,7 +40,6 @@ class Risk(BaseModel):
 class CardAnalysis(BaseModel):
     low: LevelProposal
     high: LevelProposal
-    ceiling: LevelProposal
     summary: str
     risks: list[Risk]
     citations: list[str]
@@ -80,7 +83,16 @@ def _distance(price: Decimal, fact: Fact) -> Decimal:
     return max(min(ends) - price, price - max(ends), Decimal(0))
 
 
-def _level_ok(p: LevelProposal, m: Materials, allowed: set[Decimal]) -> Decimal | None:
+def _top(fact: Fact) -> Decimal:
+    return fact.upper if fact.upper is not None else fact.value
+
+
+def _cites_events(reason: str, m: Materials) -> bool:
+    known = _known_tags(m)
+    return any(t.startswith(("NEWS-", "DOC-")) and t in known for t in TAG.findall(reason))
+
+
+def _level_ok(name: str, p: LevelProposal, m: Materials, allowed: set[Decimal]) -> Decimal | None:
     parsed = parse_price(p.price)
     if parsed is None or len(p.reason) > MAX_REASON:
         return None
@@ -92,23 +104,27 @@ def _level_ok(p: LevelProposal, m: Materials, allowed: set[Decimal]) -> Decimal 
         return None
     facts = {f.id: f for f in m.facts}
     anchors = [facts[t] for t in p.basis if t.startswith("P-") and t in facts]
+    if name == "high":  # the sell price stands on a resistance above the current price
+        anchors = [f for f in anchors if f.label in RESISTANCE_LABELS and _top(f) > m.current]
     if not anchors:
         return None
     gap = min(_distance(price, f) for f in anchors)
     if gap > 2 * atr:
         return None
-    if gap > max(atr, m.current * Decimal("0.03")):
-        known = _known_tags(m)
-        if not any(t.startswith(("NEWS-", "DOC-")) and t in known for t in TAG.findall(p.reason)):
-            return None
+    if name == "high":
+        low, high = (m.current + atr * k for k in SELL_REACH)
+        stretched = gap > atr or not low <= price <= high
+    else:
+        stretched = gap > max(atr, m.current * Decimal("0.03"))
+    if stretched and not _cites_events(p.reason, m):
+        return None
     if not _text_ok(p.reason, m, allowed | _with_rounded({parsed, price}), p.basis):
         return None
     return price
 
 
 def _order_ok(prices: dict[str, Decimal], current: Decimal) -> bool:
-    return (prices["low"] <= current <= prices["ceiling"]
-            and prices["low"] < prices["high"] <= prices["ceiling"])
+    return prices["low"] < current < prices["high"]
 
 
 def validate_card(analysis: CardAnalysis | None, materials: Materials, local: dict[str, dict]) -> dict:
@@ -141,7 +157,7 @@ def validate_card(analysis: CardAnalysis | None, materials: Materials, local: di
     cited: set[str] = set()
     for name in LEVELS:
         p = getattr(analysis, name)
-        price = _level_ok(p, m, base_allowed)
+        price = _level_ok(name, p, m, base_allowed)
         if price is None:
             use_local(name)
             result["warnings"].append(f"AI {LEVEL_NAMES[name]} 검증 실패로 기본 계산을 사용했습니다.")

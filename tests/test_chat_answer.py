@@ -122,7 +122,7 @@ def test_answer_context_has_question_and_account_but_no_account_number(monkeypat
     for text in ("20일선 지지", "현재가 위 저항", "실적 발표 일정", "20일선 위에서 거래됩니다"):
         assert text not in raw
     cards = [row for row in context["evidence"] if row["kind"] == "card"]
-    assert len(cards) == 1 and "단기 저점(매수 검토) 95원" in cards[0]["text"]
+    assert len(cards) == 1 and "매수가(매수 검토) 95원" in cards[0]["text"]
 
 
 def test_two_stocks_cite_their_own_sources_by_one_numbering(monkeypatch):
@@ -211,8 +211,8 @@ def test_answer_outage_streams_local_report_and_done_ok(monkeypatch):
     assert "private-provider-detail" not in str(frames)
     # A selected stock the account does not hold still gets its card levels in the local report.
     done = stream(market, "홀드할까?", "005930")[-1][1]
-    assert done["ok"] and "**종목005930**(미보유) 2주 가격 카드 기준 단기 저점은 95원" in done["final_report"]
-    assert "- 종목005930 2주 가격 카드 · 현재가 100원, 단기 저점 95원" in done["final_report"]
+    assert done["ok"] and "**종목005930**(미보유) 2주 가격 카드 기준 매수가는 95원" in done["final_report"]
+    assert "- 종목005930 2주 가격 카드 · 현재가 100원, 매수가 95원" in done["final_report"]
 
 
 def test_unexpected_answer_error_streams_local_report_and_done_ok(monkeypatch, caplog):
