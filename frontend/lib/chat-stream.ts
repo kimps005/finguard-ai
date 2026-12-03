@@ -58,6 +58,8 @@ export type PriceSource = "ai" | "local";
 export interface StockPriceLevel extends PriceLevel {
   current_pct: DecimalString;
   source: PriceSource;
+  /** Set on the buy level when the earnings or overhang score is zero. */
+  warning?: string;
   basis: string[];
 }
 
@@ -103,7 +105,13 @@ export type StockPriceBand = Omit<Extract<PriceBand, { levels: object }>, "avera
   facts: { id: string; label: string; value: DecimalString; upper: DecimalString | null; session: string | null }[];
   ai_status: "ai" | "partial" | "local";
   warnings: string[];
+  /** Earnings and overhang check behind the buy level; absent on cards cached before it existed. */
+  fundamental?: Fundamental;
 };
+
+export type Fundamental =
+  | { status: "risk" | "unknown" | "pending"; message: string }
+  | { status: "clear" | "not_applicable"; message: null };
 
 export interface StockPriceBands {
   as_of: string;

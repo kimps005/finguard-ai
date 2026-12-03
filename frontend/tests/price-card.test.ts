@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ladderRows, priceFacts, sourceBadge } from "../app/price-card-rows.ts";
+import { cardWarnings, ladderRows, priceFacts, sourceBadge } from "../app/price-card-rows.ts";
 import type { DecimalString, StockPriceBand } from "../lib/chat-stream.ts";
 
 type Source = "ai" | "local";
@@ -49,4 +49,34 @@ test("price facts drop the share-count flow facts and keep their ids", () => {
   ];
   const rows = priceFacts({ ...band(), facts });
   assert.deepEqual(rows.map((fact) => fact.id), ["P-1", "P-4"]);
+});
+
+const RISK = "펀더멘털 위험(오버행 희석률 12.5%)이 큰 종목이라 매수 검토가는 기술적 참고선일 뿐입니다.";
+const UNKNOWN = "실적·오버행 점수를 확인하지 못했습니다. 매수 검토가는 가격 흐름만 반영했으며 펀더멘털 위험이 없다는 뜻은 아닙니다.";
+
+test("a zero fundamental score puts the warning on the buy row only, without repeating it below", () => {
+  const risky = band();
+  risky.levels.buy_zone = { ...risky.levels.buy_zone, warning: RISK };
+  risky.warnings = ["AI 분석을 사용할 수 없어 기본 계산을 사용했습니다.", RISK];
+  risky.fundamental = { status: "risk", message: RISK };
+  const rows = ladderRows(risky);
+  assert.deepEqual(rows.find((row) => row.key === "buy")?.notice, { tone: "risk", text: RISK });
+  assert.ok(rows.filter((row) => row.key !== "buy").every((row) => row.notice === null));
+  assert.deepEqual(cardWarnings(risky), ["AI 분석을 사용할 수 없어 기본 계산을 사용했습니다."]);
+  assert.equal(rows.find((row) => row.key === "buy")?.price, "66000");
+});
+
+test("an unchecked score is shown as unknown, and a pending one as checking", () => {
+  const unknown = { ...band(), fundamental: { status: "unknown" as const, message: UNKNOWN } };
+  assert.deepEqual(ladderRows(unknown).find((row) => row.key === "buy")?.notice, { tone: "unknown", text: UNKNOWN });
+  const pending = { ...band(), fundamental: { status: "pending" as const, message: "실적·오버행 점수를 확인하고 있습니다." } };
+  assert.deepEqual(ladderRows(pending).find((row) => row.key === "buy")?.notice,
+    { tone: "pending", text: "실적·오버행 점수를 확인하고 있습니다." });
+});
+
+test("clear, ETF and older cards show no notice", () => {
+  for (const fundamental of [{ status: "clear" as const, message: null },
+    { status: "not_applicable" as const, message: null }, undefined]) {
+    assert.ok(ladderRows({ ...band(), fundamental }).every((row) => row.notice === null));
+  }
 });

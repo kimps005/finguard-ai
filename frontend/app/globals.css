@@ -221,6 +221,12 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
 .ladder-price small { margin-left: 2px; font-size: 13px; font-weight: 500; color: var(--body); }
 .ladder-price span { color: var(--muted); font-size: 12px; font-weight: 500; }
 
+/* Monochrome like the rest: red and blue mean price direction, so the warning stands out by weight and a tinted box. */
+.ladder-notice { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 6px; max-width: 62ch; margin-top: 6px; padding: 6px 10px; border-radius: 8px; font-size: 13px; line-height: 1.5; }
+.ladder-notice svg { flex: none; margin-top: 3px; }
+.ladder-notice[data-tone="risk"] { background: var(--guard-tint); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
+.ladder-notice[data-tone="unknown"] { background: var(--caution-tint); color: var(--body); }
+.ladder-notice[data-tone="pending"] { padding-block: 2px; color: var(--muted); font-size: 12px; }
 .ladder-reason { grid-column: 1 / -1; max-width: 62ch; margin-top: 4px; color: var(--body); font-size: 13px; line-height: 1.6; }
 .ladder-placeholder { display: grid; place-items: center; min-height: 180px; margin-top: 16px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); font-size: 14px; text-align: center; padding: 20px; }
 
