@@ -50,6 +50,7 @@ async def outstanding_events(corp_code: str, on: date) -> list[dict]:
 
 
 async def financial_reports(etl: DartETL, corp_code: str, on: date) -> DartReports:
+    """Annual and Q3 reports of the comparison year and, for the YoY Q4 score, the year before it."""
     reports = {}
 
     async def load(year, period, basis):
@@ -58,8 +59,9 @@ async def financial_reports(etl: DartETL, corp_code: str, on: date) -> DartRepor
     for year in (on.year - 1, on.year - 2):
         for basis in ("CFS", "OFS"):
             async with asyncio.TaskGroup() as group:
-                for period in (ANNUAL, THIRD):
-                    group.create_task(load(year, period, basis))
+                for key in ((y, period, basis) for y in (year, year - 1) for period in (ANNUAL, THIRD)):
+                    if key not in reports:
+                        group.create_task(load(*key))
             pair = [reports[year, period, basis] for period in (ANNUAL, THIRD)]
             if all(item["status"] == "000" and item["list"] for item in pair):
                 return reports
