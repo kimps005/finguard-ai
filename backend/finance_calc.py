@@ -221,6 +221,16 @@ def in_overhang_window(event: Mapping, as_of: date) -> bool:
             and (event.get("exercise_end_date") or date.max) >= as_of)
 
 
+# Plain-language notes for report and evidence, one per overhang_basis value.
+OVERHANG_BASIS_NOTES = {
+    "adjusted": "오버행 산정 기준: 전환가액 조정 반영(조정 공시의 낮아진 전환가액과 늘어난 전환 주식 수로 계산)",
+    "floor": "오버행 산정 기준: 리픽싱 하한 기준으로 보수 산정(주가가 더 내려가면 전환가액도 이 하한까지 "
+             "낮아질 수 있어 하한으로 판단)",
+    "uncertain": "오버행 산정 기준: 전환가액 조정 공시가 있으나 조정 정보가 불확실해 해당 전환 물량을 "
+                 "제외하지 않고 포함",
+}
+
+
 def overhang_basis(stock: Stock, as_of: date, overhang_events: Sequence[Mapping]) -> tuple[str, ...]:
     """How the window's conversion prices were set: any of adjusted, floor, uncertain."""
     bases = {effective_conversion(row)[2] for row in overhang_events

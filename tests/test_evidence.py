@@ -166,6 +166,17 @@ def test_excluded_out_of_the_money_shares_are_their_own_evidence(market):
     assert "전환가액의 80% 미만" in excluded and "4%" in excluded
 
 
+@pytest.mark.parametrize("basis,phrase", [
+    ("adjusted", "전환가액 조정 반영"), ("floor", "리픽싱 하한 기준으로 보수 산정"),
+    ("uncertain", "조정 정보가 불확실"),
+])
+def test_refixing_basis_is_shown_as_evidence(market, basis, phrase):
+    card = {"scores": {"flow": 25, "momentum": 15, "earnings": None, "overhang": 15}, "total": None,
+            "dilution_pct": D("1.5"), "overhang_basis": (basis,)}
+    note, = [t for t in texts(collect(market, quant_scorecards={"018880": card}), "score") if "산정 기준" in t]
+    assert phrase in note and "한온시스템" in note
+
+
 def test_no_scores_and_no_macro_make_no_evidence(market):
     bundle = collect(market, macro_context=None)
     assert texts(bundle, "score") == [] and texts(bundle, "macro") == []
