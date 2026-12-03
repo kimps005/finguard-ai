@@ -638,3 +638,14 @@ def test_chat_card_of_an_unheld_stock_uses_the_scores_the_card_screen_cached(mar
 
     market.broker.redis = MemoryRedis()  # nothing cached: unknown, not clear
     assert asyncio.run(run()).card["band"]["fundamental"]["status"] == "unknown"
+
+
+def test_card_evidence_names_a_failed_daily_bar_lookup():
+    stock = SimpleNamespace(stock_code="012200", corp_name="계양전기")
+    level = {"price": D(3000)}
+    band = {"ai_status": "local", "range_status": "unavailable", "facts": [],
+            "levels": {"buy_zone": level, "sell_zone": level, "peak_limit": level}}
+    now = datetime(2026, 12, 3, 10, tzinfo=KST)
+    items = evidence.card_items(stock, {"band": band, "as_of": now.isoformat()}, now)
+    assert len(items) == 1
+    assert "계양전기 2주 가격 카드(기본 계산·시세(일봉) 조회 실패): " in items[0].text
