@@ -353,6 +353,7 @@ finguard-ai/
 | 우선주는 DART `corp_code`가 없어 공시를 추적할 수 없음 | 같은 법인등록번호(`crno`)를 가진 보통주의 `corp_code`가 **정확히 하나**일 때만 우선주에 전파합니다. ETF·ETN·리츠는 전파 대상에서 뺍니다. | `sync_stock_master.build_stock_master` |
 | 종목 마스터를 다시 동기화하면 모든 행의 `updated_at`이 바뀜 | `WHERE (…) IS DISTINCT FROM (…)` 조건으로 값이 실제로 바뀐 행만 갱신합니다. | `sync_stock_master.UPSERT` |
 | 4분기 실적을 구할 때 연간(CFS)에서 3분기(OFS)를 빼는 오류 | 같은 `fs_div` 쌍(CFS끼리, 없으면 OFS끼리)만 차감합니다. 계정은 XBRL `account_id`를 1순위로, 한글 계정명 정규식을 2순위로 매칭하고, 같은 순위에 서로 다른 값이 있으면 판단하지 않습니다(`None`). | `finance_calc.fourth_quarter`, `_account_amount` |
+| 4분기를 같은 해 3분기와 비교하면 4분기 일회성 비용(성과급·재고 평가손실)이 실적 악화로 잡힘 | 실적 점수는 4분기를 전년 4분기(같은 `fs_div`의 전년 연간 − 전년 3분기 누적)와 비교합니다(YoY). 3분기 단독 값은 보조 정보로만 남깁니다. DART 요청에 전년 연간·3분기 보고서를 함께 넣습니다. | `finance_calc.fourth_quarter`, `earnings_score`, `portfolio_market.financial_reports` |
 | 1~3월에는 전년도 사업보고서가 없음(`status: 013`) | CFS·OFS 모두 `013`일 때만 한 해 전 보고서로 넘어갑니다. | `finance_calc`, `portfolio_market.financial_reports` |
 | 장중 수급·일봉은 확정값이 아님 | 15:40 KST 이전이면 전일까지만 확정 데이터로 봅니다(`confirmed_day`). | `market_time.py` |
 | ETF·ETN은 재무·공시가 없음 | `asset_type != 'STOCK'`이면 DART·보호예수·재무 스코어카드·워커를 건너뛰고 가격·수익률·수급만 요약합니다. DB에도 `CHECK (asset_type NOT IN ('ETF','ETN') OR corp_code IS NULL)` 제약을 둡니다. | `finance_calc.calculate_scorecard`, `001_module1.sql` |

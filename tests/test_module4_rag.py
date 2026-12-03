@@ -58,7 +58,7 @@ def test_other_bond_fields(kind, quantity, period):
     row = bond(**{quantity: "9,007,199,254,740,993", "bd_tm": "3", "ex_prc": "1,234.01",
                   period + "_bgd": "2026.1.15", period + "_edd": "2027-01-16"})
     assert etl.parse_event(CORP, kind, row) == (
-        CORP, "3", DAY, kind, 9007199254740993, Decimal("1234.01"), DAY, date(2027, 1, 16), RECEIPT)
+        CORP, "3", DAY, kind, 9007199254740993, Decimal("1234.01"), None, DAY, date(2027, 1, 16), RECEIPT)
 
 
 @pytest.mark.parametrize("change", [
