@@ -28,6 +28,7 @@ from unittest.mock import patch
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from langchain_core.callbacks import get_usage_metadata_callback
 from pydantic import BaseModel
 
 from backend import llm, stock_analysis
@@ -641,6 +642,13 @@ def positive(text):
     return value
 
 
+def token_usage(by_model):
+    """Tokens the providers reported, per model: what the free allowance is charged."""
+    return {model: {"input": row.get("input_tokens", 0), "output": row.get("output_tokens", 0),
+                    "reasoning": (row.get("output_token_details") or {}).get("reasoning", 0),
+                    "total": row.get("total_tokens", 0)} for model, row in sorted(by_model.items())}
+
+
 def stop(message):
     print(message)
     return 2
@@ -710,6 +718,14 @@ def verify(args, cases, labels):
     if not args.yes:
         return stop("유료 호출입니다. 실행하려면 --yes를 붙이세요.")
     path = args.out or OUT_DIR / f"{report['kind']}-{datetime.now(KST):%Y%m%d-%H%M%S-%f}.json"
+    with get_usage_metadata_callback() as usage:
+        code = paid(args, report, chosen, cases, calibration, accepted, limited, repeat, path, usage)
+    for model, row in report.get("token_usage", {}).items():
+        print(f"토큰 {model}: 입력 {row['input']:,} · 출력 {row['output']:,}(생각 {row['reasoning']:,}) · 합계 {row['total']:,}")
+    return code
+
+
+def paid(args, report, chosen, cases, calibration, accepted, limited, repeat, path, usage):
     try:
         if args.calibrate:
             rows = asyncio.run(calibrate(chosen, cases, report, path))
@@ -721,8 +737,10 @@ def verify(args, cases, labels):
                        "calibration_accepted": accepted_criteria(calibration) if accepted else None, "repeat": repeat,
                        "reduced": limited, "runs": [], "complete": False, "passed": False}
             asyncio.run(run(chosen, report, limited, path, repeat))
+        report["token_usage"] = token_usage(usage.usage_metadata)
     except Exception as exc:  # provider messages can carry credentials; print the kind only
-        report |= {"passed": False, "complete": False, "stopped_by": type(exc).__name__}
+        report |= {"passed": False, "complete": False, "stopped_by": type(exc).__name__,
+                   "token_usage": token_usage(usage.usage_metadata)}
         save(path, report)
         print(f"중단되었습니다 ({type(exc).__name__}). 결과: {path}")
         return 1
