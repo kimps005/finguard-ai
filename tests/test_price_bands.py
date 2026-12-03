@@ -74,18 +74,68 @@ def market(now=NOW):
 def test_market_band_levels_from_recent_range_and_flow():
     band, signals = price_bands.calculate_market_band("005930", "삼성전자", D(105), bars(), flow())
     levels = {key: (value["price"], value["current_pct"]) for key, value in band["levels"].items()}
-    assert levels == {"buy": (D(85), D("-19.05")), "sell": (D(135), D("28.57")), "ceiling": (D(145), D("38.10"))}
-    assert band["position_pct"] == D("40.00") and band["ma20"] == D(100) and band["indicative"] is False
+    # No resistance above 105 and 5-day net buying: sell = 105 + 2.5 x ATR14 (20).
+    assert levels == {"buy": (D(85), D("-19.05")), "sell": (D(155), D("47.62"))}
+    assert band["levels"]["sell"]["reason"] == price_bands.FLOW_SELL_REASONS[1]
+    assert band["position_pct"] == D("28.57") and band["ma20"] == D(100) and band["indicative"] is False
     assert band["recent_range"] == {"sessions": 20, "low": D(90), "high": D(110)}
     assert signals["scores"] == {"ma20": 1, "foreign": 1, "institution": 1}
 
 
 def test_market_band_without_history_is_indicative():
     band, signals = price_bands.calculate_market_band("005930", "삼성전자", D(100), (), None)
-    assert [band["levels"][key]["price"] for key in price_bands.LEVELS] == [D(95), D(107), D(110)]
+    assert [band["levels"][key]["price"] for key in price_bands.LEVELS] == [D(95), D(107)]
+    assert band["levels"]["sell"]["reason"] == price_bands.ASSUMED_SELL_REASON
     assert band["indicative"] is True and band["position_pct"] == D("41.67")
     assert band["ma20"] is None and band["recent_range"] is None and band["flow"] is None
     assert signals["scores"] == {"ma20": None, "foreign": None, "institution": None}
+
+
+def spiked_bars(spikes, *, sessions=40, close=D(100)):
+    """Flat 90-110 bars (ATR14 20) with older swing highs: spikes maps a bar index to its high."""
+    start = NOW.date() - timedelta(days=sessions)
+    return tuple(DailyBar(start + timedelta(days=i), close, spikes.get(i, close + 10), close - 10, close, D(10))
+                 for i in range(sessions))
+
+
+def test_sell_is_the_nearest_resistance_within_one_to_three_atr():
+    # Range for 105 with ATR14 20: [125, 165]. 115 is too close, 130 is the nearest inside, 150 is farther.
+    data = spiked_bars({5: D(150), 10: D(130), 15: D(115)})
+    band, _ = price_bands.calculate_market_band("005930", "삼성전자", D(105), data, flow())
+    sell = band["levels"]["sell"]
+    spike = data[10].session
+    assert sell["price"] == D(130) and f"{spike.month}/{spike.day} 스윙 고점 매물" in sell["reason"]
+    assert band["levels"]["buy"]["price"] < D(105) < sell["price"]
+
+
+@pytest.mark.parametrize("foreign,institution,expected,direction", [
+    (D(5), D(10), D(155), 1), (D(0), D(0), D(145), 0), (D(-5), D(-10), D(135), -1), (D(-5), D(5), D(145), 0)])
+def test_sell_without_reachable_resistance_scales_atr_by_combined_flow(foreign, institution, expected, direction):
+    band, _ = price_bands.calculate_market_band("005930", "삼성전자", D(105), spiked_bars({}),
+                                                flow(foreign, institution))
+    assert band["levels"]["sell"]["price"] == expected
+    assert band["levels"]["sell"]["reason"] == price_bands.FLOW_SELL_REASONS[direction]
+
+
+def test_sell_uses_a_moving_average_above_the_price():
+    # Closes fall from 140 to 100 (ATR14 20): the 20-day average 119 lies in [95 + 20, 95 + 60], while every
+    # volume-zone lower edge (102, 108, 114) is closer than one ATR and is skipped.
+    data = tuple(DailyBar(NOW.date() - timedelta(days=30 - i), c, c + 10, c - 10, c, D(10))
+                 for i, c in enumerate(D(140) - D(2) * i for i in range(21)))
+    band, _ = price_bands.calculate_market_band("005930", "삼성전자", D(95), data, None)
+    found = dict((label, price) for price, label in price_bands.resistances(list(data), D(95)))
+    assert found["20일선"] == D(119)
+    assert band["levels"]["sell"]["price"] == D(119) and "20일선" in band["levels"]["sell"]["reason"]
+
+
+def test_sell_without_atr_keeps_the_assumed_range_and_stays_above_buy():
+    few = spiked_bars({}, sessions=10)
+    band, _ = price_bands.calculate_market_band("005930", "삼성전자", D(105), few, flow(D(-1), D(-1)))
+    assert band["indicative"] is True and band["levels"]["sell"]["reason"] == price_bands.ASSUMED_SELL_REASON
+    assert band["levels"]["sell"]["price"] == D(110)  # 105 + 2 x 5.25 x 0.5
+    tiny, _ = price_bands.calculate_market_band("005930", "삼성전자", D("1.5"), (), None)
+    assert tiny["levels"]["buy"]["price"] == D(1) < D("1.5") < tiny["levels"]["sell"]["price"]
+    assert set(band["levels"]) == {"buy", "sell"}
 
 
 def test_target_stream_sends_local_band_then_cited_disclosure(monkeypatch):
@@ -163,7 +213,7 @@ def test_portfolio_stream_orders_holdings_by_weight_with_local_levels_only(monke
     assert [event for event, _ in events] == ["status", "price_bands", "done"]
     preliminary, final = events[1][1]["bands"], events[2][1]["bands"]
     assert [band["stock_code"] for band in final] == ["000001", "000002"]
-    assert set(final[0]["levels"]) == {"buy", "sell", "ceiling"}
+    assert set(final[0]["levels"]) == {"buy", "sell"}
     assert final[0]["average_price"] == "100" and "average_pct" in final[0]["levels"]["sell"]
     local, _ = price_bands.calculate_band(holding("000001", "0.5"), bars(), flow())
     for snapshot in (preliminary, final):
