@@ -200,7 +200,7 @@ def test_answer_outage_streams_local_report_and_done_ok(monkeypatch):
     done = frames[-1][1]
     assert done["ok"] is True
     assert done["guardrail_warnings"] == ["답변 모델을 사용할 수 없어 로컬 정량 리포트를 제공합니다. [응답 시간초과]"]
-    assert llm.ChatOpenAI.call_count == 1 and llm.ChatOpenAI.call_args.kwargs["model"] == "qwen3.8-flash"
+    assert llm.ChatOpenAI.call_count == 1 and llm.ChatOpenAI.call_args.kwargs["model"] == "qwen3.7-flash"
     assert llm.ChatGoogleGenerativeAI.call_count == 1
     assert llm.ChatGoogleGenerativeAI.call_args.kwargs["model"] == "gemini-3.8-flash"
     assert llm.ChatGoogleGenerativeAI.call_args.kwargs["timeout"] == 15

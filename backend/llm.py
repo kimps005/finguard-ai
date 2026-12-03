@@ -22,7 +22,7 @@ from backend.timing import timed
 
 
 Role = Literal["analyst", "answer", "judge"]
-DEFAULTS = {"analyst": "qwen3.7-plus", "answer": "qwen3.8-flash",
+DEFAULTS = {"analyst": "qwen3.7-plus", "answer": "qwen3.7-flash",
             "fallback": "gemini-3.8-flash", "judge": "qwen3.8-max"}
 BASE_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
 # Reasoning-token cap per role: the analyst must fit its 60s window (2048 took ~45s, 1024 ~25s).

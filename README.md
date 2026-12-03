@@ -152,7 +152,7 @@ flowchart TD
     quant --> fanOut["fan_out_node"]
     fanOut -->|"Command · Send × 최대 3"| stockWorker["Stock Worker · 시세·수급·뉴스·공시·카드(캐시 또는 로컬) 수집"]
     stockWorker -->|"stock_analysis_results · 병렬 누적"| guardrail["guardrail_node · 카드 검증 및 verified_stock_results 기록"]
-    guardrail --> synthesizer["Synthesizer · 근거 번호 · 답변 qwen3.8-flash · 주장 검사 · 실패 시 로컬 리포트"]
+    guardrail --> synthesizer["Synthesizer · 근거 번호 · 답변 qwen3.7-flash · 주장 검사 · 실패 시 로컬 리포트"]
     fanOut -->|"대상 0건 · synthesizer_node"| synthesizer
     fastQuote -->|"로컬 조회 리포트"| synthesizer
     stockWorker -.->|"403 / 429 / 할당량 · 시간초과 · 5xx"| fallback["Gemini 대체 호출 · 1회"]
@@ -167,7 +167,7 @@ FastAPI는 그래프 실행 전에 첫 `status(router_node, started)`를 먼저 
 | 역할 | 모델 설정 및 기본값 | 공급자 키 |
 | --- | --- | --- |
 | 2주 가격 카드 분석가 | `ANALYST_MODEL=qwen3.7-plus` | `DASHSCOPE_API_KEY` |
-| 채팅 질문 답변 (Node 6) | `ANSWER_MODEL=qwen3.8-flash` | `DASHSCOPE_API_KEY` |
+| 채팅 질문 답변 (Node 6) | `ANSWER_MODEL=qwen3.7-flash` | `DASHSCOPE_API_KEY` |
 | 장애 대체 (분석가·답변 공통) | `FALLBACK_MODEL=gemini-3.8-flash` | `GEMINI_API_KEY` |
 | Module 8 답변 검증 Judge | `JUDGE_MODEL=qwen3.8-max` | `DASHSCOPE_API_KEY` |
 | Module 8 RAGAS Judge | `eval_ragas.py --judge-model` (기본 `gemini-3.5-flash-lite`) | `GEMINI_API_KEY` |
@@ -598,7 +598,7 @@ OpenDART 공개 공시에서 5개 유형(전환사채·신주인수권부사채 
 ```
 
 ```powershell
-.\.venv\Scripts\python.exe -m scripts.eval_ragas --answer-model qwen3.8-flash
+.\.venv\Scripts\python.exe -m scripts.eval_ragas --answer-model qwen3.7-flash
 .\.venv\Scripts\python.exe -m scripts.eval_ragas --answer-model gemini-3.8-flash
 ```
 
@@ -644,7 +644,7 @@ TTFE, Fast Path TTFT, Warm Cache는 표본의 최댓값을 사용하고 Cold Cac
 | 질문의 부분에 답함 | 95% 이상 (로컬 리포트는 답하지 않은 것) |
 | 실행 | 90회 모두 그 모델의 답 (대체 모델이 답한 실행은 세지 않음) |
 
-통과 여부는 사용자에게 보이는 검사 후 답변으로 정하고, 검사 전 원본의 판정은 따로 집계합니다. 0건은 이 문항에서 발견되지 않았다는 뜻이며 할루시네이션이 없다는 증명은 아닙니다. Judge(qwen3.8-max)는 답변 모델(qwen3.8-flash)과 같은 Qwen 계열이라 Qwen 답변을 너그럽게 채점하는 편향이 있을 수 있습니다. 무료 토큰 한도 안에서 돌리려고 받아들인 편향입니다. Judge 호출이 Gemini로 넘어가면 그 판정은 실패로 셉니다. Judge가 Qwen이면 `--calibrate`에는 `DASHSCOPE_API_KEY`만 필요하고, `--run`은 답변의 Gemini 대체 경로 때문에 `GEMINI_API_KEY`도 필요합니다.
+통과 여부는 사용자에게 보이는 검사 후 답변으로 정하고, 검사 전 원본의 판정은 따로 집계합니다. 0건은 이 문항에서 발견되지 않았다는 뜻이며 할루시네이션이 없다는 증명은 아닙니다. Judge(qwen3.8-max)는 답변 모델(qwen3.7-flash)과 같은 Qwen 계열이라 Qwen 답변을 너그럽게 채점하는 편향이 있을 수 있습니다. 무료 토큰 한도 안에서 돌리려고 받아들인 편향입니다. Judge 호출이 Gemini로 넘어가면 그 판정은 실패로 셉니다. Judge가 Qwen이면 `--calibrate`에는 `DASHSCOPE_API_KEY`만 필요하고, `--run`은 답변의 Gemini 대체 경로 때문에 `GEMINI_API_KEY`도 필요합니다.
 
 1. 검수 파일을 만들어 라벨 80개를 사람이 확인하고 `verifier_labels.json`의 `reviewed`를 `true`로 바꿉니다. LLM을 호출하지 않습니다.
 

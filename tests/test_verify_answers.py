@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CASES = verify.load_cases(verify.CASES)
 LABELS = verify.load_labels(verify.LABELS, CASES)
 CASE = CASES[0]
-QWEN, GEMINI = "qwen3.8-flash", "gemini-3.8-flash"
+QWEN, GEMINI = "qwen3.7-flash", "gemini-3.8-flash"
 JUDGE = "qwen3.8-max"  # the default judge, a DashScope model
 
 

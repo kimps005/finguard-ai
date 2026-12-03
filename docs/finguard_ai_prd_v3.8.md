@@ -73,7 +73,7 @@
 | 역할 | 모델 환경변수와 기본값 | 제공자 |
 | --- | --- | --- |
 | 가격 카드 분석가 (선택 종목 2주 저점·고점·상단) | `ANALYST_MODEL=qwen3.7-plus` | Alibaba Cloud Model Studio (DashScope) |
-| Node 6 채팅 질문 답변 | `ANSWER_MODEL=qwen3.8-flash` | DashScope |
+| Node 6 채팅 질문 답변 | `ANSWER_MODEL=qwen3.7-flash` | DashScope |
 | 장애 대체 (분석가·답변 공통) | `FALLBACK_MODEL=gemini-3.8-flash` | Google AI Studio (Gemini API) |
 | Module 8 답변 검증 Judge | `JUDGE_MODEL=qwen3.8-max` | DashScope |
 | Module 8 RAGAS Judge | `scripts/eval_ragas.py --judge-model` (기본 `gemini-3.5-flash-lite`) | Google AI Studio (Gemini API) |
@@ -217,7 +217,7 @@ CREATE TABLE overhang_events (
                   │              │
                   └──────────────┴────────┐
                                           ▼
-                               [6. Fast Quote / Synthesizer · 답변 qwen3.8-flash → 대체 gemini-3.8-flash → 로컬 리포트]
+                               [6. Fast Quote / Synthesizer · 답변 qwen3.7-flash → 대체 gemini-3.8-flash → 로컬 리포트]
                                (Next.js로 SSE 스트리밍 출력)
 ```
 
