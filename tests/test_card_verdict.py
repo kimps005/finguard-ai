@@ -162,3 +162,59 @@ def test_fingerprint_follows_quantity_and_average_price_only():
     assert fingerprint(Account(True, holding(quantity="10.0"))) == base  # same position, other spelling
     assert fingerprint(account(held=False)) == "none"
     assert fingerprint(UNKNOWN) == "unknown"
+
+
+# --- chat materials -------------------------------------------------------------------------------------
+
+def chat_band(verdict=None):
+    level = {"price": D(95), "reason": "[P-2] 20일선 지지", "current_pct": D("-5.00"), "source": "ai", "basis": ["P-2"]}
+    band = {"stock_code": "005930", "name": "삼성전자", "current_price": D(100), "ai_status": "ai", "facts": [],
+            "levels": {"buy_zone": level, "sell_zone": {**level, "price": D(105)},
+                       "peak_limit": {**level, "price": D(110)}}, "warnings": []}
+    if verdict:
+        band["verdict"] = verdict
+    return band
+
+
+def test_chat_card_evidence_names_the_verdict_but_not_its_reason():
+    from datetime import datetime
+
+    from backend.evidence import card_items
+    from backend.market_time import KST
+
+    now = datetime(2026, 11, 20, 16, tzinfo=KST)
+    stock = SimpleNamespace(stock_code="005930", corp_name="삼성전자")
+    verdict = {"verdict": "관망", "reason": "[P-2] 매수가와 매도가 사이라 기다립니다.", "source": "ai"}
+    card, = card_items(stock, {"as_of": now.isoformat(), "band": chat_band(verdict)}, now)
+    assert card.text.endswith(", 종합 판정 관망(AI)") and "기다립니다" not in card.text
+    # A card cached before verdicts existed still makes evidence.
+    old, = card_items(stock, {"as_of": now.isoformat(), "band": chat_band()}, now)
+    assert "종합 판정" not in old.text and "95원" in old.text
+
+
+def test_local_report_shows_the_verdict_for_held_and_unheld_cards():
+    from backend.report import diagnosis_report
+
+    local = {"verdict": "매도", "reason": "보유 중이고 현재가가 매도가 이상입니다.", "source": "local"}
+    state = {"user_query": "어때?", "simulation_result": None, "holdings": [], "quant_scorecards": {},
+             "score_inputs": {}, "stock_analysis_results": [{"stock_code": "005930", "card": chat_band(local)}]}
+    report = diagnosis_report(state)
+    assert "단기 고점은 105원, 2주 상단은 110원입니다. 계좌 상황을 반영한 종합 판정 매도(기본 계산)입니다." in report
+    assert "2주 상단 110원, 종합 판정 매도(기본 계산)" in report
+    assert "보유 중이고" not in report
+    # No verdict on an older card: the line is unchanged.
+    state["stock_analysis_results"][0]["card"] = chat_band()
+    assert "종합 판정" not in diagnosis_report(state)
+
+
+def test_held_stock_lists_the_card_verdict_as_evidence_only():
+    from backend.report import diagnosis_report
+
+    held = {"stock_code": "005930", "name": "삼성전자", "current_price": D(100), "average_price": D(90),
+            "weight": D("0.3"), "profit_loss_pct": D("11.11"), "quantity": D(10)}
+    verdict = {"verdict": "관망", "reason": "[P-2] 사이입니다.", "source": "ai"}
+    state = {"user_query": "삼성전자 어때?", "simulation_result": None, "holdings": [held], "quant_scorecards": {},
+             "score_inputs": {}, "stock_analysis_results": [{"stock_code": "005930", "card": chat_band(verdict)}]}
+    answer, evidence = diagnosis_report(state).split("### ", 2)[1:]
+    assert "종합 판정" not in answer
+    assert "- 삼성전자 2주 가격 카드 · 종합 판정 관망(AI)" in evidence
