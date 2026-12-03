@@ -260,6 +260,8 @@ class DartETL:
         # Filings that answered 014. They can never be indexed, so on-demand ingestion does not retry them.
         self._without_document: set[str] = set()
         self._lock_calls: set[asyncio.Task] = set()
+        self._resuming: dict[str, asyncio.Task] = {}
+        self._resume_turn = asyncio.Semaphore(1)
 
     async def has_recent_chunks(self, corp_code: str, start: date, end: date) -> bool:
         async with db.connection() as conn:
@@ -269,17 +271,28 @@ class DartETL:
             return await cursor.fetchone() is not None
 
     async def ingest_missing_stock(self, stock_code: str, corp_code: str, start: date, end: date):
-        if not self.api_key or await self.has_recent_chunks(corp_code, start, end):
+        if not self.api_key:
             return
+        # Chunks of some filings do not mean every filing is indexed, so an indexed issuer is checked too.
+        # It already has something to search: the caller does not wait for the rest.
+        indexed = await self.has_recent_chunks(corp_code, start, end)
+        task = self.start_ingest(stock_code, corp_code, start, end, only_missing=indexed)
+        if not indexed:
+            # A short-lived SSE request can finish while the issuer continues indexing.
+            await asyncio.shield(task)
 
-        # A short-lived SSE request can finish while the issuer continues indexing.
-        await asyncio.shield(self.start_ingest(stock_code, corp_code, start, end))
+    def start_ingest(self, stock_code: str, corp_code: str, start: date, end: date, *,
+                     only_missing: bool = False) -> asyncio.Task:
+        """Index the issuer in the background, one task per issuer. Callers wait without cancelling it.
 
-    def start_ingest(self, stock_code: str, corp_code: str, start: date, end: date) -> asyncio.Task:
-        """Index the issuer in the background, one task per issuer. Callers wait without cancelling it."""
+        `only_missing` first asks DART whether any filing with a document is still unindexed.
+        """
         async def ingest():
             try:
                 async with asyncio.timeout(LOCK_SECONDS):
+                    if only_missing and not any(
+                            row["has_document"] for row in await self.unindexed_filings(corp_code, start, end)):
+                        return
                     await self.ingest_stock(stock_code, start, end)
             except Exception as exc:
                 logger.warning("On-demand DART ingestion failed (%s)", type(exc).__name__)
@@ -290,6 +303,20 @@ class DartETL:
         if task is None:
             task = self._pending_ingests[corp_code] = asyncio.create_task(ingest())
         return task
+
+    def resume_ingest(self, stock_code: str, corp_code: str, start: date, end: date) -> None:
+        """Finish a cut-off ingest in the background, one issuer at a time.
+
+        Issuers resumed together would share the GPU and could all run out of LOCK_SECONDS before any
+        large filing is committed. start_ingest() does not queue, so a question's own stocks go first.
+        """
+        async def resume():
+            async with self._resume_turn:
+                await asyncio.shield(self.start_ingest(stock_code, corp_code, start, end))
+
+        if corp_code not in self._resuming:
+            task = self._resuming[corp_code] = asyncio.create_task(resume())
+            task.add_done_callback(lambda _: self._resuming.pop(corp_code, None))
 
     async def unindexed_filings(self, corp_code: str, start: date, end: date) -> list[dict]:
         """Filings DART lists for the issuer that have no chunk yet, newest first.
@@ -318,7 +345,7 @@ class DartETL:
         return sorted(rows, key=lambda row: (row["rcept_dt"], row["rcept_no"]), reverse=True)
 
     async def close(self):
-        tasks = tuple(self._pending_ingests.values())
+        tasks = (*self._resuming.values(), *self._pending_ingests.values())
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)

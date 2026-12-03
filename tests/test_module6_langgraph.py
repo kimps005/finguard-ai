@@ -563,6 +563,50 @@ def test_slow_dart_ingest_is_bounded(monkeypatch):
     assert result["quant_scorecards"]["000001"]["dilution_pct"] is not None
 
 
+def test_ingest_cut_off_by_the_deadline_is_finished_after_the_answer(monkeypatch):
+    """A stock outside the answer's targets has no worker to resume it: only collect() can."""
+    market = setup_market(monkeypatch, [position("000001")])
+    monkeypatch.setattr(portfolio_market, "INGEST_TIMEOUT", 0.05)
+    market.etl = DartETL(None, None, "test")
+    events = []
+
+    async def large_filing(*_):
+        events.append("started")
+        try:
+            await asyncio.sleep(0.3)
+        except asyncio.CancelledError:
+            events.append("cancelled")
+            raise
+        events.append("indexed")
+
+    market.etl.ingest_stock = large_filing
+
+    async def scenario():
+        started = perf_counter()
+        *_, warnings = await market.collect()
+        assert perf_counter() - started < 0.25 and any("최신 공시 적재" in w for w in warnings)
+        await asyncio.sleep(0.5)
+        await market.etl.close()
+
+    asyncio.run(scenario())
+    assert events == ["started", "cancelled", "started", "indexed"]
+
+
+def test_failed_ingest_is_not_resumed(monkeypatch):
+    market = setup_market(monkeypatch, [position("000001")])
+    market.etl.ingest_stock.side_effect = RuntimeError("DART list.json returned HTTP 500")
+    *_, warnings = asyncio.run(market.collect())
+    assert any("최신 공시 적재" in w for w in warnings)
+    market.etl.resume_ingest.assert_not_called()
+
+
+def test_issuer_still_being_indexed_elsewhere_is_reported(monkeypatch):
+    market = setup_market(monkeypatch, [position("000001")])
+    market.etl.ingest_stock.return_value = False  # another ingest holds the issuer lock
+    *_, warnings = asyncio.run(market.collect())
+    assert any("최신 공시 적재" in w for w in warnings)
+
+
 def test_worker_status_events_name_their_stock_once(monkeypatch):
     market = setup_market(monkeypatch, [position("000001", weight="0.3"), position("000002", weight="0.4")])
 
