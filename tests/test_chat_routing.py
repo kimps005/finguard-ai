@@ -36,14 +36,25 @@ def targets(query, mentioned=(), selected=None, holdings=HOLDINGS):
 
 @pytest.mark.parametrize("query", [
     "주가 언제쯤 오를까?", "더 보유할까 팔까?", "수익률 언제 회복될까?", "이 종목 비중 줄여야 해?",
-    "지금 한온시스템이 급등하는 이유가 뭐고 내가 지금 본전인데 언제 팔아야 해?"])
+    "지금 한온시스템이 급등하는 이유가 뭐고 내가 지금 본전인데 언제 팔아야 해?",
+    # A figure such as 비중 or 평단 next to a judgment word is still a judgment question.
+    "이 종목 비중 너무 큰데 어떡하지?", "평단 대비 손실인데 어떻게 해야 해?", "비중 이 정도면 괜찮아?",
+    "보유 비중 대응 전략 알려줘", "예수금으로 뭘 하는 게 좋을까?", "현금 비중 줄일까?",
+    "지금 손실 중인데 대응 전략 알려줘"])
 def test_judgment_questions_are_diagnosed(query):
     assert asyncio.run(router_node({"user_query": query}))["intent_type"] == "deep_diagnosis"
 
 
-@pytest.mark.parametrize("query", ["잔고 보여줘", "삼성전자 현재가", "보유 비중 알려줘"])
+@pytest.mark.parametrize("query", ["잔고 보여줘", "삼성전자 현재가", "보유 비중 알려줘", "예수금 얼마야",
+                                   "평가손익 보여줘", "현금 잔액 알려줘", "삼성전자 평단 얼마야?"])
 def test_lookups_stay_fast(query):
     assert asyncio.run(router_node({"user_query": query}))["intent_type"] == "fast_lookup"
+
+
+@pytest.mark.parametrize("query", ["삼성전자 물타기하면 평단 어떻게 돼?", "추매 시뮬레이션 해줘",
+                                   "10주 추가매수하면 비중 괜찮아?"])
+def test_purchase_questions_are_simulated(query):
+    assert asyncio.run(router_node({"user_query": query}))["intent_type"] == "simulation"
 
 
 def test_mentioned_stocks_replace_the_selected_stock_and_are_capped():

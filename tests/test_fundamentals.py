@@ -29,8 +29,12 @@ EVENT = {"corp_code": "00000001", "rcept_no": "20261110000001", "event_type": "C
 def reports():
     statement = {"account_id": "dart_OperatingIncomeLoss", "sj_div": "IS",
                  "thstrm_amount": "10", "thstrm_add_amount": "60"}
-    return {(2025, period, "CFS"): {"status": "000", "list": [row]}
-            for period, row in (("11011", statement | {"thstrm_amount": "100"}), ("11014", statement))}
+    # Q4 2025 is 100 - 60 = 40; the prior year's Q4 is 50 - 30 = 20, so earnings rise YoY.
+    amounts = {2025: ("100", "60"), 2024: ("50", "30")}
+    return {(year, period, "CFS"): {"status": "000", "list": [row]}
+            for year, (annual, ytd) in amounts.items()
+            for period, row in (("11011", statement | {"bsns_year": str(year), "thstrm_amount": annual}),
+                                ("11014", statement | {"bsns_year": str(year), "thstrm_add_amount": ytd}))}
 
 
 @pytest.fixture
@@ -174,6 +178,21 @@ def test_healthy_stock_is_marked_clear(screen):
     assert final["fundamental"] == {"status": "clear", "message": None}
     assert "warning" not in final["levels"]["buy_zone"]
     assert not [warning for warning in final["warnings"] if "펀더멘털" in warning]
+
+
+def test_screen_scores_overhang_against_the_quote_like_chat(screen):
+    """A conversion far above the quote (105 < 1,000 x 0.8) leaves the dilution, as in chat's scorecard."""
+    portfolio_market.outstanding_events.return_value = [EVENT | {"conversion_price": D(1000)}]
+    final = frames(screen, "018880")[-1][1]["band"]
+    assert final["fundamental"] == {"status": "clear", "message": None}
+
+
+def test_screen_without_a_quote_keeps_every_conversion(screen):
+    """No price to compare: the conversion stays in the dilution, the conservative reading."""
+    portfolio_market.outstanding_events.return_value = [EVENT | {"conversion_price": D(1000)}]
+    screen.broker.get_quote.side_effect = RuntimeError("down")
+    part = asyncio.run(fundamentals.compute(screen, STOCK, NOW))
+    assert part["scores"]["overhang"] == 0 and part["dilution_pct"] == D("12.5")
 
 
 def test_lookup_fits_inside_the_card_build_budget():

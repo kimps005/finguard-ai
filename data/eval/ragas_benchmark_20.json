@@ -34,7 +34,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "200000",
         "lockup_shares": "125000",
-        "q3_profit": "110",
+        "prior_q4_profit": "110",
         "q4_profit": "230"
       }
     },
@@ -70,7 +70,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "350000",
         "lockup_shares": "250000",
-        "q3_profit": "-50",
+        "prior_q4_profit": "-50",
         "q4_profit": "60"
       }
     },
@@ -106,7 +106,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "500000",
         "lockup_shares": "375000",
-        "q3_profit": "-80",
+        "prior_q4_profit": "-80",
         "q4_profit": "-40"
       }
     },
@@ -142,7 +142,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "650000",
         "lockup_shares": "0",
-        "q3_profit": "150",
+        "prior_q4_profit": "150",
         "q4_profit": "100"
       }
     },
@@ -178,7 +178,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "0",
         "lockup_shares": "125000",
-        "q3_profit": "110",
+        "prior_q4_profit": "110",
         "q4_profit": "230"
       }
     },
@@ -214,7 +214,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "0",
         "lockup_shares": "250000",
-        "q3_profit": "-50",
+        "prior_q4_profit": "-50",
         "q4_profit": "60"
       }
     },
@@ -250,7 +250,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "0",
         "lockup_shares": "375000",
-        "q3_profit": "-80",
+        "prior_q4_profit": "-80",
         "q4_profit": "-40"
       }
     },
@@ -286,7 +286,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "0",
         "lockup_shares": "0",
-        "q3_profit": "150",
+        "prior_q4_profit": "150",
         "q4_profit": "100"
       }
     },
@@ -322,7 +322,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "0",
         "lockup_shares": "125000",
-        "q3_profit": "110",
+        "prior_q4_profit": "110",
         "q4_profit": "230"
       }
     },
@@ -358,7 +358,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "0",
         "lockup_shares": "250000",
-        "q3_profit": "-50",
+        "prior_q4_profit": "-50",
         "q4_profit": "60"
       }
     },
@@ -394,7 +394,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "0",
         "lockup_shares": "375000",
-        "q3_profit": "-80",
+        "prior_q4_profit": "-80",
         "q4_profit": "-40"
       }
     },
@@ -430,7 +430,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "0",
         "lockup_shares": "0",
-        "q3_profit": "150",
+        "prior_q4_profit": "150",
         "q4_profit": "100"
       }
     },
@@ -466,7 +466,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "0",
         "lockup_shares": "125000",
-        "q3_profit": "110",
+        "prior_q4_profit": "110",
         "q4_profit": "230"
       }
     },
@@ -502,7 +502,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "0",
         "lockup_shares": "250000",
-        "q3_profit": "-50",
+        "prior_q4_profit": "-50",
         "q4_profit": "60"
       }
     },
@@ -538,7 +538,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "0",
         "lockup_shares": "375000",
-        "q3_profit": "-80",
+        "prior_q4_profit": "-80",
         "q4_profit": "-40"
       }
     },
@@ -574,7 +574,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "0",
         "lockup_shares": "0",
-        "q3_profit": "150",
+        "prior_q4_profit": "150",
         "q4_profit": "100"
       }
     },
@@ -610,7 +610,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "0",
         "lockup_shares": "125000",
-        "q3_profit": "110",
+        "prior_q4_profit": "110",
         "q4_profit": "230"
       }
     },
@@ -646,7 +646,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "0",
         "lockup_shares": "250000",
-        "q3_profit": "-50",
+        "prior_q4_profit": "-50",
         "q4_profit": "60"
       }
     },
@@ -682,7 +682,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "0",
         "lockup_shares": "375000",
-        "q3_profit": "-80",
+        "prior_q4_profit": "-80",
         "q4_profit": "-40"
       }
     },
@@ -718,7 +718,7 @@
         "listed_shares": "10000000",
         "convertible_shares": "0",
         "lockup_shares": "0",
-        "q3_profit": "150",
+        "prior_q4_profit": "150",
         "q4_profit": "100"
       }
     }

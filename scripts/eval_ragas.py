@@ -102,13 +102,14 @@ def scenario(case):
     bars = tuple(DailyBar(AS_OF - timedelta(days=21 - i), close, close, close, close, Decimal(100))
                  for i in range(21))
     earnings = {"corp_code": corp, "fs_div": "CFS", "sj_div": "IS", "account_id": "dart_OperatingIncomeLoss"}
-    q3, q4 = values["q3_profit"], values["q4_profit"]
-    reports = {
-        (AS_OF.year - 1, ANNUAL, "CFS"): {"status": "000", "list": [dict(earnings, thstrm_amount=q3 + q4)]},
-        (AS_OF.year - 1, THIRD, "CFS"): {
-            "status": "000", "list": [dict(earnings, thstrm_amount=q3, thstrm_add_amount=q3)],
-        },
-    }
+    prior_q4, q4 = values["prior_q4_profit"], values["q4_profit"]
+    # The earnings score compares Q4 (annual - Q3 cumulative) with the prior year's Q4.
+    # Q1-Q3 earn 100 each year, so the annual report is 300 + Q4.
+    reports = {}
+    for year, quarter in ((AS_OF.year - 1, q4), (AS_OF.year - 2, prior_q4)):
+        rows = {ANNUAL: dict(earnings, thstrm_amount=Decimal(300) + quarter),
+                THIRD: dict(earnings, thstrm_amount=Decimal(100), thstrm_add_amount=Decimal(300))}
+        reports.update({(year, code, "CFS"): {"status": "000", "list": [row]} for code, row in rows.items()})
     events = []
     if values["convertible_shares"]:
         events = [{"corp_code": corp, "convertible_shares": values["convertible_shares"],

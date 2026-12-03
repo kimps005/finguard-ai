@@ -91,13 +91,18 @@ async def compute(market, stock: Stock, now: datetime) -> dict:
         await optional(ingest)
         return await optional(lambda: portfolio_market.outstanding_events(stock.corp_code, on))
 
-    reports, overhang_events, lockup = await asyncio.gather(
+    reports, overhang_events, lockup, quote = await asyncio.gather(
         optional(lambda: portfolio_market.financial_reports(market.etl, stock.corp_code, on)),
         events(),
-        optional(lambda: market.external.get_lockup(asdict(stock), as_of=on), {"status": "unavailable"}))
+        optional(lambda: market.external.get_lockup(asdict(stock), as_of=on), {"status": "unavailable"}),
+        # Chat scores overhang against the holding's current price; without a quote every conversion
+        # stays in the dilution (the conservative reading), never out of it.
+        optional(lambda: market.broker.get_quote(stock.stock_code, asset_type=stock.asset_type)))
     releases = lockup["releases"] if lockup["status"] == "ok" else None
+    price = getattr(quote, "current_price", None)
     scores = fundamental_scores(stock, as_of=on, reports=reports, releases=releases,
-                                overhang_events=overhang_events)
+                                overhang_events=overhang_events,
+                                current_price=price if price is not None and price > 0 else None)
     return {"scores": {"earnings": scores["earnings"], "overhang": scores["overhang"]},
             "dilution_pct": scores["dilution_pct"]}
 
