@@ -223,3 +223,18 @@ def test_ingest_applies_the_latest_adjustment_without_touching_the_original_pric
     run(scenario())
     assert db.execute("SELECT adjusted_price FROM overhang_events WHERE event_type = 'CB'").fetchone() == \
         (D("8000.00"),)
+
+
+def test_outstanding_events_carry_the_refixing_columns(db):
+    from backend.finance_calc import effective_conversion
+    from backend.portfolio_market import outstanding_events
+
+    db.execute(etl.UPSERT_EVENT, etl.parse_event(CORP, "CB", cb()))
+    db.execute("UPDATE overhang_events SET adjusted_price = 8000, adjusted_shares = 1250, "
+               "adjusted_date = '2026-11-20', adjusted_rcept_no = '20261120000001'")
+    row, = run(outstanding_events(CORP, date(2026, 12, 1)))
+    assert {k: row[k] for k in ("refixing_floor_price", "adjusted_price", "adjusted_shares",
+                                "adjustment_uncertain")} == {
+        "refixing_floor_price": D("7000.00"), "adjusted_price": D("8000.00"), "adjusted_shares": 1250,
+        "adjustment_uncertain": False}
+    assert effective_conversion(row) == (D(1250), D("8000.00"), "adjusted")

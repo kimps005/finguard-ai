@@ -205,6 +205,62 @@ def test_scorecard_passes_the_holding_price_to_the_overhang():
     assert unknown["dilution_pct"] is None and unknown["excluded_dilution_pct"] is None
 
 
+def refixed(shares=400, price=D(200), **changes):
+    return convertible(shares, price) | changes
+
+
+@pytest.mark.parametrize("event,pct,points,excluded", [
+    # The adjustment filing lowered 200 to 150: 125 >= 150 x 0.8, so the bond now counts, and the same
+    # bonds buy floor(400 x 200 / 150) = 533 shares.
+    (refixed(adjusted_price=D(150)), "5.33", 0, "0"),
+    # The filing's own adjusted share count wins over the recalculation.
+    (refixed(adjusted_price=D(150), adjusted_shares=500), "5", 0, "0"),
+    # Adjusted price is used even with a lower floor: 125 < 180 x 0.8, floor(400 x 200 / 180) = 444.
+    (refixed(adjusted_price=D(180), refixing_floor_price=D(100)), "0", 25, "4.44"),
+    # Only a floor: the price may still fall to 140, and 125 >= 140 x 0.8.
+    (refixed(refixing_floor_price=D(140)), "4", 5, "0"),
+    (refixed(refixing_floor_price=D(160)), "0", 25, "4"),
+    # A floor above the published price cannot raise the price used.
+    (refixed(price=D(150), refixing_floor_price=D(300)), "4", 5, "0"),
+    # Adjustment filing found but unreadable: never excluded, last confirmed shares kept.
+    (refixed(adjustment_uncertain=True), "4", 5, "0"),
+    (refixed(adjusted_price=D(150), adjustment_uncertain=True), "5.33", 0, "0"),
+    (refixed(price=None, adjusted_price=D(150)), "4", 5, "0"),
+])
+def test_refixing_sets_the_price_and_shares_of_the_overhang(event, pct, points, excluded):
+    assert calc.overhang_safety(STOCK, AS_OF, [], [event], D(125)) == (D(pct), points, D(excluded))
+
+
+def test_adjusted_shares_round_down():
+    shares, price, basis = calc.effective_conversion(refixed(shares=1, price=D(3), adjusted_price=D(2)))
+    assert (shares, price, basis) == (D(1), D(2), "adjusted")
+    assert calc.effective_conversion(refixed(refixing_floor_price=D(140)))[1:] == (D(140), "floor")
+    assert calc.effective_conversion(refixed())[1:] == (D(200), "original")
+    assert calc.effective_conversion(refixed(adjustment_uncertain=True))[1:] == (None, "uncertain")
+
+
+def test_bonds_not_yet_convertible_within_30_days_are_left_out():
+    late = refixed(price=None, exercise_start_date=AS_OF + timedelta(days=31))
+    due = refixed(price=None, exercise_start_date=AS_OF + timedelta(days=30))
+    assert calc.overhang_safety(STOCK, AS_OF, [], [late], D(125)) == (D(0), 25, D(0))
+    assert calc.overhang_safety(STOCK, AS_OF, [], [due], D(125)) == (D(4), 5, D(0))
+    assert not calc.in_overhang_window(late, AS_OF) and calc.in_overhang_window(due, AS_OF)
+
+
+def test_scorecard_reports_how_the_conversion_prices_were_set():
+    events = [refixed(adjusted_price=D(150)), refixed(refixing_floor_price=D(140)),
+              refixed(adjustment_uncertain=True), refixed(),
+              refixed(adjustment_uncertain=True, exercise_start_date=AS_OF + timedelta(days=31))]
+    result = calc.calculate_scorecard(STOCK, HOLDING, flows(), as_of=AS_OF, reports={},
+                                      bars=bars("102"), releases=[], overhang_events=events)
+    assert result["overhang_basis"] == ("adjusted", "floor", "uncertain")
+    plain = calc.calculate_scorecard(STOCK, HOLDING, flows(), as_of=AS_OF, reports={},
+                                     bars=bars("102"), releases=[], overhang_events=[refixed()])
+    assert plain["overhang_basis"] == ()
+    unknown = calc.calculate_scorecard(STOCK, HOLDING, flows(), as_of=AS_OF, reports={}, bars=bars("102"))
+    assert unknown["overhang_basis"] is None
+
+
 @pytest.mark.parametrize("foreign,institution,points", [
     ((2, 2, 2, 2, 2), (1, 1, 1, 1, 1), 25), ((-1, -1, -1, -1, -1), (1, 1, 1, 1, 1), 15),
     ((-9, -9, -9, -2, -2), (0, 0, 0, 0, 0), 5), ((-2, -2, -2, -2, -2), (0, 0, 0, 0, 0), 0),
