@@ -134,7 +134,7 @@ def test_dashscope_parses_json_content_without_a_tool_call(monkeypatch):
     assert result == Analysis(analysis_text="공시 위험 진단", citations=["DOC-1"])
     payload = request.await_args.kwargs
     assert payload["response_format"] == {"type": "json_object"}
-    assert payload["extra_body"] == {"thinking_budget": 2048}
+    assert payload["extra_body"] == {"thinking_budget": 1024}
     assert "tools" not in payload
     assert "analysis_text" in payload["messages"][0]["content"]
     assert payload["messages"][1] == {"role": "user", "content": "공시"}
@@ -165,7 +165,7 @@ def test_answer_reports_empty_and_blocked_responses(monkeypatch, metadata, reaso
 def test_thinking_budget_is_chosen_by_role(monkeypatch):
     clear_models(monkeypatch)
     monkeypatch.setenv("DASHSCOPE_API_KEY", "dash")
-    for role, budget in (("analyst", 1024), ("answer", 2048), ("judge", 1024)):
+    for role, budget in (("analyst", 1024), ("answer", 1024), ("judge", 1024)):
         dash = Mock()
         dash.return_value.with_structured_output.return_value.ainvoke = AsyncMock(
             return_value=Analysis(analysis_text="x", citations=[]))

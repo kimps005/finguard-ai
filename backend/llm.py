@@ -27,7 +27,8 @@ DEFAULTS = {"analyst": "qwen3.7-plus", "answer": "qwen3.7-flash",
 BASE_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
 # Reasoning-token cap per role: the analyst must fit its 60s window (2048 took ~45s, 1024 ~25s).
 # qwen3.8-max thinks by default; the offline judge is capped to stay inside the free token allowance.
-QWEN_THINKING_BUDGET = {"analyst": 1024, "answer": 2048, "judge": 1024}
+# qwen3.7-flash spends the whole answer budget: 2048 took 25-31s against the 30s cap, 1024 ~17s.
+QWEN_THINKING_BUDGET = {"analyst": 1024, "answer": 1024, "judge": 1024}
 # A Gemini call that follows a DashScope failure never waits longer than this.
 FALLBACK_TIMEOUT = 30
 # Hard limits of one chat answer: the first model, then the Gemini call that replaces a failed DashScope one.
