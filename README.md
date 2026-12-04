@@ -179,7 +179,7 @@ DashScope의 기본 주소는 `DASHSCOPE_BASE_URL=https://dashscope-intl.aliyunc
 | 공개 경로 (Next.js) | 동작 | 내부 경로 (FastAPI) |
 | --- | --- | --- |
 | `GET /api/account` | PIN 검증 후 잔고와 주문 가능 현금 조회 | `GET /api/v1/account` |
-| `POST /api/chat` | PIN 검증 후 `{ "user_query": "…" }` 또는 `{ "mode": "price_bands" }` 전송, SSE 중계 | `POST /api/v1/chat/stream` |
+| `POST /api/chat` | PIN 검증 후 `{ "user_query": "…", "selected_stock_code"?, "history"? }` 또는 `{ "mode": "price_bands" }` 전송, SSE 중계 | `POST /api/v1/chat/stream` |
 | `GET /api/stocks/search` | PIN 검증 후 종목 코드·이름 검색 (최대 8건) | `GET /api/v1/stocks/search` |
 | `GET /api/v1/stocks/{code}/candles` | PIN 검증 후 10분·일·주·연봉 캔들 조회, `X-Candle-Poll-After` 전달 | `GET /api/v1/stocks/{code}/candles` |
 | — | 헬스체크 | `GET /health` |
@@ -323,7 +323,7 @@ finguard-ai/
 - `stock_analysis_results: Annotated[list, operator.add]`: 병렬 워커가 각자 결과 하나씩을 붙이는 **버퍼**입니다.
 - `verified_stock_results: list`: 리듀서가 **없습니다**. 가드레일 노드가 한 번만 기록하므로 병렬 키 충돌이나 중복 누적이 생기지 않습니다.
 - `fan_out_node`는 `Command(goto=...)`로 비중 상위 3종목에 `Send`를 보냅니다. 대상이 없으면 문자열 `"synthesizer_node"`를 반환합니다. 빈 `Send` 목록을 반환하면 그래프가 종합 단계 없이 끝나기 때문입니다(`test_empty_fanout_reaches_synthesis`).
-- `StateGraph(PortfolioState, input_schema=Query)`이므로 요청 경계를 넘는 값은 `user_query` 하나뿐입니다. 체크포인터가 없어 이전 요청의 리듀서 채널이 남지 않습니다.
+- `StateGraph(PortfolioState, input_schema=Query)`이므로 요청 경계를 넘는 값은 `user_query`, `selected_stock_code`, `history`(직전 최대 3턴의 질문과 종목 코드, 답변 본문 없음)뿐입니다. 종목을 말하지 않은 추가 질문("그럼 손절가는?", "그 종목은?")은 종목이 있던 가장 최근 턴의 종목을 이어받고, 질문에 나온 종목이 항상 우선합니다. 체크포인터가 없어 이전 요청의 리듀서 채널이 남지 않습니다.
 
 ### 3.6 근거 번호와 주장 단위 검사
 
