@@ -44,7 +44,7 @@ body {
   word-break: keep-all;
 }
 
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .5; }
 :focus-visible { outline: 2px solid var(--guard); outline-offset: 2px; }
@@ -53,7 +53,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .shell { width: min(1720px, calc(100% - 64px)); margin-inline: auto; }
 
 /* ---------- Shared controls ---------- */
-input, select {
+input, select, textarea {
   width: 100%;
   min-height: 44px;
   border: 1px solid var(--line);
@@ -64,8 +64,8 @@ input, select {
   transition: border-color .15s, box-shadow .15s;
 }
 input::placeholder { color: var(--muted); }
-input:hover, select:hover { border-color: #cdd2d8; }
-input:focus, select:focus { outline: none; border-color: var(--guard); box-shadow: 0 0 0 3px var(--guard-tint); }
+input:hover, select:hover, textarea:hover { border-color: #cdd2d8; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--guard); box-shadow: 0 0 0 3px var(--guard-tint); }
 
 .primary-button, .ghost-button {
   display: inline-flex;
@@ -252,11 +252,16 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
 
 /* ---------- Diagnosis ---------- */
 .diagnosis { padding: 22px 24px 24px; }
-.ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 16px; }
-.diagnosis-empty { margin-top: 20px; padding: 18px; border-radius: 12px; background: var(--paper); color: var(--muted); font-size: 14px; text-align: center; }
+.diagnosis .block-head { justify-content: flex-start; }
+.new-conversation { margin-left: auto; }
+.conversation { display: grid; gap: 36px; margin-top: 20px; }
+.turn-question { display: flex; justify-content: flex-end; }
+.turn-question p { max-width: min(85%, 60ch); padding: 10px 14px; border-radius: 16px 16px 4px 16px; background: var(--guard-tint); color: var(--ink); font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.turn-answer { margin-top: 4px; }
+.turn-answer > .inline-error { margin-top: 14px; }
+.ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; margin-top: 20px; }
+.ask textarea { display: block; min-height: 44px; max-height: 200px; resize: none; overflow-y: auto; line-height: 1.5; field-sizing: content; }
 
-.report { margin-top: 24px; padding-top: 22px; border-top: 1px solid var(--line); }
-.report-head h2 { font-size: 19px; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
 
 .progress { margin-top: 14px; border-radius: 12px; background: var(--paper); font-size: 14px; }
 .progress-live { overflow: hidden; }
