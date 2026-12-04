@@ -12,6 +12,7 @@ import pytest
 
 from backend import dart_rag, evidence, llm, portfolio_graph, price_card
 from backend.broker import KST, Balance, Candle, Quote
+from backend.news_body import BodyReader
 from backend.portfolio_graph import build_graph
 from backend.portfolio_market import ScoreInputs
 from backend.sync_stock_master import Stock
@@ -67,8 +68,17 @@ def state(**changes):
             "macro_context": MACRO, "simulation_result": None, **changes}
 
 
+async def collect_evidence(market, snapshot, codes, question):
+    """Both halves the graph runs apart: stock_worker's collect_stock() per stock, then synthesizer_node's bundle()."""
+    deadline = snapshot.get("collect_deadline") or evidence.loop_time() + evidence.COLLECT_SECONDS
+    bodies = BodyReader(max(len(codes), 1))
+    parts = await asyncio.gather(*(evidence.collect_stock(market, snapshot, code, question, deadline, bodies)
+                                   for code in codes))
+    return evidence.bundle(market, snapshot, parts)
+
+
 def collect(market, codes=("018880",), question="한온시스템 왜 올라?", **changes):
-    return asyncio.run(evidence.collect_evidence(market, state(**changes), list(codes), question))
+    return asyncio.run(collect_evidence(market, state(**changes), list(codes), question))
 
 
 def texts(bundle, kind):
@@ -235,7 +245,7 @@ def test_slow_ingest_is_not_cancelled_and_search_still_runs(market, monkeypatch)
     async def run():
         ingest = asyncio.create_task(asyncio.sleep(30))
         market.etl.start_ingest = Mock(return_value=ingest)
-        bundle = await evidence.collect_evidence(market, state(), ["018880"], "왜?")
+        bundle = await collect_evidence(market, state(), ["018880"], "왜?")
         alive = not ingest.done()
         ingest.cancel()
         return bundle, alive
@@ -447,7 +457,7 @@ def test_a_source_that_resists_cancellation_cannot_hold_the_answer(market, monke
 
     async def run():
         started = perf_counter()
-        bundle = await evidence.collect_evidence(market, state(), ["018880"], "왜?")
+        bundle = await collect_evidence(market, state(), ["018880"], "왜?")
         return perf_counter() - started, bundle
 
     elapsed, bundle = asyncio.run(run())
@@ -464,7 +474,7 @@ def test_abandoned_search_returns_the_gpu_permit(market, monkeypatch):
     async def run():
         monkeypatch.setattr(dart_rag, "gpu_semaphore", asyncio.Semaphore(1))
         monkeypatch.setattr(dart_rag, "search", search)
-        bundle = await evidence.collect_evidence(market, state(), ["018880", "005930"], "왜?")
+        bundle = await collect_evidence(market, state(), ["018880", "005930"], "왜?")
         await asyncio.sleep(0.6)
         return bundle, dart_rag.gpu_semaphore.locked()
 

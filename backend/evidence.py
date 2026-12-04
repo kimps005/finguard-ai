@@ -425,12 +425,3 @@ def bundle(market, state, parts) -> EvidenceBundle:
         items.append(replace(item, id=f"{prefix}-{counts[prefix]}"))
     names = [part.name for part in parts] + [holding["name"] for holding in state.get("holdings", [])]
     return EvidenceBundle(tuple(items), tuple(dict.fromkeys(missing)), previous_close(now), tuple(dict.fromkeys(names)))
-
-
-async def collect_evidence(market, state, codes: list[str], question: str) -> EvidenceBundle:
-    """Every stock's evidence within the chat's collection deadline. The graph runs its two halves itself:
-    stock_worker calls collect_stock() and synthesizer_node calls bundle()."""
-    deadline = state.get("collect_deadline") or loop_time() + COLLECT_SECONDS
-    bodies = BodyReader(max(len(codes), 1))
-    parts = await asyncio.gather(*(collect_stock(market, state, code, question, deadline, bodies) for code in codes))
-    return bundle(market, state, parts)
