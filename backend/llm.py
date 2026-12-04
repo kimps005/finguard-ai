@@ -22,11 +22,14 @@ from backend.timing import timed
 
 
 Role = Literal["analyst", "answer", "judge"]
-DEFAULTS = {"analyst": "qwen3.7-plus", "answer": "qwen3.8-flash",
-            "fallback": "gemini-3.8-flash", "judge": "gemini-3.8-flash"}
+DEFAULTS = {"analyst": "qwen3.7-plus", "answer": "qwen4-35b-a3b",
+            "fallback": "gemini-3.8-flash", "judge": "qwen3.8-max"}
 BASE_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
 # Reasoning-token cap per role: the analyst must fit its 60s window (2048 took ~45s, 1024 ~25s).
-QWEN_THINKING_BUDGET = {"analyst": 1024, "answer": 2048}
+# qwen3.8-max thinks by default; the offline judge is capped to stay inside the free token allowance.
+# qwen3.7-flash spent the whole answer budget (2048 took 25-31s against the 30s cap, 1024 ~17s); qwen4-35b-a3b
+# replaced it when its free quota ran out: 1024 answered a short question in 4.4s (2026-12-04).
+QWEN_THINKING_BUDGET = {"analyst": 1024, "answer": 1024, "judge": 1024}
 # A Gemini call that follows a DashScope failure never waits longer than this.
 FALLBACK_TIMEOUT = 30
 # Hard limits of one chat answer: the first model, then the Gemini call that replaces a failed DashScope one.
@@ -148,7 +151,7 @@ async def invoke_dashscope(role, model, key, messages, schema, *, timeout):
     if not key:
         raise LLMUnavailable("DashScope API key is missing", reason="API키 미설정")
     options = {}
-    if model in (DEFAULTS["analyst"], DEFAULTS["answer"]) and role in QWEN_THINKING_BUDGET:
+    if model in (DEFAULTS["analyst"], DEFAULTS["answer"], DEFAULTS["judge"]) and role in QWEN_THINKING_BUDGET:
         options["extra_body"] = {"thinking_budget": QWEN_THINKING_BUDGET[role]}
     base_url = os.getenv("DASHSCOPE_BASE_URL", "").strip() or BASE_URL
     clients = _dashscope_clients.setdefault(asyncio.get_running_loop(), {})

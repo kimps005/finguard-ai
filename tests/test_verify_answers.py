@@ -21,7 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CASES = verify.load_cases(verify.CASES)
 LABELS = verify.load_labels(verify.LABELS, CASES)
 CASE = CASES[0]
-QWEN, GEMINI = "qwen3.8-flash", "gemini-3.8-flash"
+QWEN, GEMINI = "qwen4-35b-a3b", "gemini-3.8-flash"
+JUDGE = "qwen3.8-max"  # the default judge, a DashScope model
 
 
 @pytest.fixture(autouse=True)
@@ -55,9 +56,10 @@ def good_answer(context):
 
 
 class Model:
-    """Stands in for llm.invoke: answers, and judges every sentence and part as told."""
+    """Stands in for llm.invoke: answers, and judges every sentence and part as told. A callable verdict gets one
+    claim of the batch: its kind, text, direct, basis and sentences."""
 
-    def __init__(self, answer=good_answer, verdict="supported", answered=True, answer_model=QWEN, judge_model=GEMINI):
+    def __init__(self, answer=good_answer, verdict="supported", answered=True, answer_model=QWEN, judge_model=JUDGE):
         self.answer, self.verdict, self.answered = answer, verdict, answered
         self.answer_model, self.judge_model = answer_model, judge_model
         self.calls = []
@@ -71,11 +73,16 @@ class Model:
         llm.last_model.set(self.judge_model)
         if schema is verify.PartReply:
             return schema(parts=[{"answered": self.answered, "reason": "이유"} for _ in data["parts"]])
-        verdict = self.verdict(data) if callable(self.verdict) else self.verdict
-        return schema(sentences=[{"verdict": verdict, "issue": "none", "reason": "이유"} for _ in data["sentences"]])
+        return schema(claims=[{"sentences": [{"verdict": self.verdict(claim) if callable(self.verdict) else self.verdict,
+                                              "issue": "none", "reason": "이유"} for _ in claim["sentences"]]}
+                              for claim in data["claims"]])
 
     def judged(self):
+        """The payload of every claim call."""
         return [call[2] for call in self.calls if call[0] == "judge" and call[3] is verify.ClaimReply]
+
+    def claims(self):
+        return [claim for data in self.judged() for claim in data["claims"]]
 
 
 def one(model, monkeypatch, case=CASE):
@@ -185,16 +192,17 @@ def test_judge_sees_the_claim_its_basis_only_the_clock_and_the_account(monkeypat
     assert judge(model, monkeypatch, Claim(kind="fact", text="오늘 올랐습니다.", basis=[tag], direct=True))["verdict"] == "supported"
     sent = model.judged()[0]
     assert [row["id"] for row in sent["evidence"]] == [tag]
-    assert sent["claim"] == {"kind": "fact", "text": "오늘 올랐습니다.", "direct": True}
+    assert sent["claims"] == [{"kind": "fact", "text": "오늘 올랐습니다.", "direct": True, "basis": [tag],
+                               "sentences": ["오늘 올랐습니다."]}]
     assert sent["now"] == CASE["now"] and sent["account"]["holdings"] and "previous_close_at" in sent
 
 
 def test_one_wrong_sentence_decides_the_claim(monkeypatch):
     async def reply(role, instruction, context, schema, **_):
-        llm.last_model.set(GEMINI)
-        assert json.loads(context)["sentences"] == ["거래량이 늘었습니다.", "주가는 10% 내렸습니다."]
-        return schema(sentences=[{"verdict": "supported", "issue": "none", "reason": "맞음"},
-                                 {"verdict": "contradicted", "issue": "direction", "reason": "올랐음"}])
+        llm.last_model.set(JUDGE)
+        assert json.loads(context)["claims"][0]["sentences"] == ["거래량이 늘었습니다.", "주가는 10% 내렸습니다."]
+        return schema(claims=[{"sentences": [{"verdict": "supported", "issue": "none", "reason": "맞음"},
+                                             {"verdict": "contradicted", "issue": "direction", "reason": "올랐음"}]}])
     claim = Claim(kind="fact", text="거래량이 늘었습니다. 주가는 10% 내렸습니다.", basis=basis(CASE))
     result = judge(reply, monkeypatch, claim)
     assert result["verdict"] == "contradicted" and result["issues"] == ["direction"]
@@ -218,11 +226,11 @@ def test_a_failed_judge_is_an_error_after_one_retry(monkeypatch, reply):
 
     async def invoke(role, instruction, context, schema, **_):
         calls.append(role)
-        llm.last_model.set("other" if reply == "other_model" else GEMINI)
+        llm.last_model.set("other" if reply == "other_model" else JUDGE)
         if reply == "exception":
             raise llm.LLMUnavailable("judge unavailable test-gemini-key-0001", reason="429 한도초과")
         count = 2 if reply == "count" else 1
-        return schema(sentences=[{"verdict": "supported", "issue": "none", "reason": ""}] * count)
+        return schema(claims=[{"sentences": [{"verdict": "supported", "issue": "none", "reason": ""}] * count}])
     result = judge(invoke, monkeypatch, Claim(kind="fact", text="올랐습니다.", basis=basis(CASE)))
     assert result["verdict"] == "error" and len(calls) == 2
     assert "test-gemini" not in json.dumps(result, ensure_ascii=False)
@@ -241,12 +249,12 @@ def test_run_keeps_the_raw_and_the_shown_answer_and_judges_both(monkeypatch):
         tag = context["evidence"][0]["id"]
         return GroundedAnswer(conclusion=[Claim(kind="judgement", text="이유를 단정하기 어렵습니다.", basis=[tag]),
                                           Claim(kind="fact", text="매출이 987,654원입니다.", basis=[tag])])
-    model = Model(answer, verdict=lambda data: "unsupported" if "987,654" in data["claim"]["text"] else "supported")
+    model = Model(answer, verdict=lambda claim: "unsupported" if "987,654" in claim["text"] else "supported")
     run = one(model, monkeypatch)
     assert [c["claim"]["text"] for c in run["raw"]] == ["이유를 단정하기 어렵습니다.", "매출이 987,654원입니다."]
     assert [c["claim"]["text"] for c in run["shown"]] == ["이유를 단정하기 어렵습니다."]
     assert [c["verdict"] for c in run["raw"]] == ["supported", "unsupported"]
-    assert len(model.judged()) == 2  # an unchanged claim is judged once
+    assert len(model.judged()) == 1 and len(model.claims()) == 2  # one call; an unchanged claim is judged once
     assert run["partial_conclusion"] and PARTIAL_CONCLUSION in run["warnings"]
     assert run["outcome"] == "answered" and "### 핵심 답변" in run["report"]
     assert run["parts"] == [{"part": part, "answered": True, "reason": "이유"} for part in CASE["parts"]]
@@ -409,9 +417,8 @@ TRUTH = {(row["case"], row["claim"]["kind"], row["claim"]["text"], row["claim"][
 EXPECTED = {key[1:]: value for key, value in TRUTH.items()}
 
 
-def truth(data):
+def truth(claim):
     """A judge that knows the labels."""
-    claim = data["claim"]
     return EXPECTED[claim["kind"], claim["text"], claim["direct"]]
 
 
@@ -447,22 +454,42 @@ def test_the_shipped_labels_stop_both_modes(mode, capsys):
 def test_calls_are_announced_and_need_yes(reviewed, capsys):
     assert verify.main(["--calibrate"]) == 2
     out = capsys.readouterr().out
-    assert "80" in out and "160" in out and "--yes" in out
+    groups = len({row["case"] for row in LABELS["labels"]})
+    # One call per case; a failed Qwen call is followed by a Gemini one.
+    assert f"{groups}회" in out and f"{groups * 4}회" in out and "--yes" in out
 
 
-def test_missing_keys_stop_before_any_call(reviewed, monkeypatch, capsys):
+@pytest.mark.parametrize("mode,key", [("--calibrate", "DASHSCOPE_API_KEY"), ("--run", "DASHSCOPE_API_KEY"),
+                                      ("--run", "GEMINI_API_KEY")])
+def test_missing_keys_stop_before_any_call(reviewed, monkeypatch, capsys, mode, key):
+    if mode == "--run":
+        assert calibrated(monkeypatch) == 0
+    monkeypatch.delenv(key)
+    monkeypatch.setattr(llm, "invoke", Model(verdict=truth))
+    assert verify.main([mode, "--yes"]) == 2
+    assert key in capsys.readouterr().out
+
+
+def test_a_qwen_judge_calibrates_without_a_gemini_key(reviewed, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY")
+    assert calibrated(monkeypatch) == 0
+
+
+def test_a_gemini_judge_needs_only_the_gemini_key(reviewed, monkeypatch, capsys):
+    monkeypatch.setenv("JUDGE_MODEL", "gemini-3.5-flash-lite")
+    monkeypatch.delenv("DASHSCOPE_API_KEY")
     monkeypatch.delenv("GEMINI_API_KEY")
     assert verify.main(["--calibrate", "--yes"]) == 2
-    assert "GEMINI_API_KEY" in capsys.readouterr().out
+    assert "GEMINI_API_KEY" in (out := capsys.readouterr().out) and "DASHSCOPE" not in out
 
 
 def test_calibration_records_everything_but_the_keys(reviewed, tmp_path, monkeypatch):
     model = Model(verdict=truth)
     assert calibrated(monkeypatch, model) == 0
-    assert len(model.judged()) == 80
+    assert len(model.judged()) == len({row["case"] for row in LABELS["labels"]}) and len(model.claims()) == 80
     assert not any(word in json.dumps(model.judged(), ensure_ascii=False) for word in ('"truth"', '"expected"', '"reason"'))
     (data,) = results(tmp_path, "calibration")
-    assert data["passed"] is True and len(data["labels"]) == 80 and data["judge_model"] == GEMINI
+    assert data["passed"] is True and len(data["labels"]) == 80 and data["judge_model"] == JUDGE
     assert re.fullmatch("[0-9a-f]{64}", data["judge_prompt_hash"]) and re.fullmatch("[0-9a-f]{64}", data["labels_hash"])
     assert data["commit"] and "dirty" in data
     assert not re.search(r"test-(gemini|dashscope)-key", json.dumps(data))
@@ -504,7 +531,7 @@ def test_full_run_passes_and_records_every_verdict(reviewed, tmp_path, monkeypat
     assert sum(call[0] == "answer" for call in model.calls) == 90
     (data,) = results(tmp_path, "run")
     assert data["passed"] is True and data["complete"] is True and len(data["runs"]) == 90
-    assert data["answer_model"] == QWEN and data["judge_model"] == GEMINI and data["calibration"]
+    assert data["answer_model"] == QWEN and data["judge_model"] == JUDGE and data["calibration"]
     for key in ("answer_prompt_hash", "judge_prompt_hash", "cases_hash", "labels_hash"):
         assert re.fullmatch("[0-9a-f]{64}", data[key])
     assert all(row["verdict"] == "supported" for run in data["runs"] for row in run["shown"])

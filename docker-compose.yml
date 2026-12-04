@@ -45,7 +45,7 @@ services:
       ANSWER_MODEL: ${ANSWER_MODEL:-qwen3.8-flash}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       FALLBACK_MODEL: ${FALLBACK_MODEL:-gemini-3.8-flash}
-      JUDGE_MODEL: ${JUDGE_MODEL:-gemini-3.8-flash}
+      JUDGE_MODEL: ${JUDGE_MODEL:-qwen3.8-max}
       BROKER_PROVIDER: ${BROKER_PROVIDER:-toss}
       TOSS_CLIENT_ID: ${TOSS_CLIENT_ID:-}
       TOSS_CLIENT_SECRET: ${TOSS_CLIENT_SECRET:-}

@@ -42,6 +42,8 @@ from backend.sync_stock_master import Stock
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = ROOT / "data/eval/ragas_benchmark_20.json"
+# RAGAS scores through the Gemini client (llm.gemini), so it keeps a Gemini judge apart from JUDGE_MODEL.
+RAGAS_JUDGE_MODEL = "gemini-3.5-flash-lite"
 AS_OF = date(2026, 4, 30)
 # After the 15:40 KRX confirmation, so the card's session is AS_OF and its DART window ends there.
 CARD_CLOCK = datetime(2026, 4, 30, 18, tzinfo=KST)
@@ -411,8 +413,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, default=DATASET)
     parser.add_argument("--dry-run", action="store_true", help="Use offline fixture retrieval and scoring")
-    parser.add_argument("--answer-model", help="ANSWER_MODEL for this run only, e.g. qwen3.8-flash or gemini-3.8-flash")
-    parser.add_argument("--judge-model", default=llm.model_name("judge"))
+    parser.add_argument("--answer-model", help="ANSWER_MODEL for this run only, e.g. qwen4-35b-a3b or gemini-3.8-flash")
+    parser.add_argument("--judge-model", default=RAGAS_JUDGE_MODEL, help="RAGAS는 Gemini 클라이언트로 채점한다")
     parser.add_argument("--format", choices=("json", "markdown"), default="json")
     args = parser.parse_args(argv)
     if not args.dry_run and not os.getenv("GEMINI_API_KEY", "").strip():

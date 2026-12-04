@@ -107,8 +107,8 @@ flowchart LR
     end
 
     subgraph LLM["LLM 공급자"]
-        Qwen["DashScope Qwen<br/>분석가 · 답변"]
-        Gemini["Gemini<br/>대체 호출 · Judge"]
+        Qwen["DashScope Qwen<br/>분석가 · 답변 · 검증 Judge"]
+        Gemini["Gemini<br/>대체 호출 · RAGAS 채점"]
     end
 
     UI -->|"POST /api/chat"| Proxy
@@ -152,7 +152,7 @@ flowchart TD
     quant --> fanOut["fan_out_node"]
     fanOut -->|"Command · Send × 최대 3"| stockWorker["Stock Worker · 시세·수급·뉴스·공시·카드(캐시 또는 로컬) 수집"]
     stockWorker -->|"stock_analysis_results · 병렬 누적"| guardrail["guardrail_node · 카드 검증 및 verified_stock_results 기록"]
-    guardrail --> synthesizer["Synthesizer · 근거 번호 · 답변 qwen3.8-flash · 주장 검사 · 실패 시 로컬 리포트"]
+    guardrail --> synthesizer["Synthesizer · 근거 번호 · 답변 qwen4-35b-a3b · 주장 검사 · 실패 시 로컬 리포트"]
     fanOut -->|"대상 0건 · synthesizer_node"| synthesizer
     fastQuote -->|"로컬 조회 리포트"| synthesizer
     stockWorker -.->|"403 / 429 / 할당량 · 시간초과 · 5xx"| fallback["Gemini 대체 호출 · 1회"]
@@ -167,9 +167,10 @@ FastAPI는 그래프 실행 전에 첫 `status(router_node, started)`를 먼저 
 | 역할 | 모델 설정 및 기본값 | 공급자 키 |
 | --- | --- | --- |
 | 2주 가격 카드 분석가 | `ANALYST_MODEL=qwen3.7-plus` | `DASHSCOPE_API_KEY` |
-| 채팅 질문 답변 (Node 6) | `ANSWER_MODEL=qwen3.8-flash` | `DASHSCOPE_API_KEY` |
+| 채팅 질문 답변 (Node 6) | `ANSWER_MODEL=qwen4-35b-a3b` | `DASHSCOPE_API_KEY` |
 | 장애 대체 (분석가·답변 공통) | `FALLBACK_MODEL=gemini-3.8-flash` | `GEMINI_API_KEY` |
-| Module 8 RAGAS Judge | `JUDGE_MODEL=gemini-3.8-flash` | `GEMINI_API_KEY` |
+| Module 8 답변 검증 Judge | `JUDGE_MODEL=qwen3.8-max` | `DASHSCOPE_API_KEY` |
+| Module 8 RAGAS Judge | `eval_ragas.py --judge-model` (기본 `gemini-3.5-flash-lite`) | `GEMINI_API_KEY` |
 
 의도 분류는 LLM 없이 로컬 정규식이 맡고, 종목별 위험 분석문을 쓰던 워커 LLM 호출도 없앴습니다. Gemini는 평소 호출하지 않고 DashScope가 429·403·할당량 오류, 시간초과, 5xx를 내면 한 번만 호출합니다. 그래도 실패하면 로컬 결과를 냅니다.
 
@@ -306,10 +307,11 @@ finguard-ai/
 | --- | --- | --- |
 | 가격 카드 분석가 | Qwen 3.7-plus (`timeout=60`) | 403·429·할당량·시간초과·5xx면 Gemini를 한 번 호출하고, 그래도 실패하면 로컬 카드와 경고를 반환 |
 | 채팅 답변 | Qwen 3.8-flash (30초) | 같은 조건에서 Gemini를 한 번(15초) 호출하고, 실패하면 로컬 `diagnosis_report`로 완결 |
-| RAGAS Judge | Gemini 3.8-flash | 평가 전용이며 대체 경로 없음 |
+| 답변 검증 Judge | Qwen 3.8-max | 같은 조건에서 Gemini를 한 번 호출하지만 검증기는 그 판정을 실패로 센다 |
+| RAGAS Judge | Gemini 3.5-flash-lite (`--judge-model`) | 평가 전용이며 대체 경로 없음 |
 
 - **할당량 판정**: HTTP 상태 코드를 예외의 `__cause__` 체인을 따라 찾고, 메시지의 `quota`, `free tier`, `allocation exhausted` 패턴도 확인합니다.
-- **응답 검증**: Gemini의 안전 필터 차단(`SAFETY`, `PROHIBITED_CONTENT` 등)이나 빈 응답, 스키마 불일치는 모두 `LLMUnavailable`로 바꿔 상위에 전달합니다. DashScope는 `json_mode`에 스키마를 함께 넣고 Qwen의 추론 토큰을 역할별 `thinking_budget`(분석가 1024, 답변 2048)으로 제한합니다.
+- **응답 검증**: Gemini의 안전 필터 차단(`SAFETY`, `PROHIBITED_CONTENT` 등)이나 빈 응답, 스키마 불일치는 모두 `LLMUnavailable`로 바꿔 상위에 전달합니다. DashScope는 `json_mode`에 스키마를 함께 넣고 Qwen의 추론 토큰을 역할별 `thinking_budget`(분석가 1024, 답변 1024, Judge 1024)으로 제한합니다.
 - **로그 보안**: 공급자 트레이스백에 인증 헤더나 키가 담긴 URL이 섞일 수 있어, 로그에 남기기 전에 `DASHSCOPE_API_KEY`, `GEMINI_API_KEY` 값을 `[REDACTED]`로 치환합니다. SSE 에러 메시지에는 예외 내용을 넣지 않습니다.
 
 **트레이드오프.** 공급자마다 구조화 출력 방식(`with_structured_output` vs `json_mode`)이 달라 어댑터가 둘 필요합니다. `test_real_langchain_adapters_parse_gemini_fallback`이 실제 LangChain 어댑터로 대체 경로를 검증합니다.
@@ -604,11 +606,11 @@ OpenDART 공개 공시에서 5개 유형(전환사채·신주인수권부사채 
 ```
 
 ```powershell
-.\.venv\Scripts\python.exe -X utf8 scripts/eval_ragas.py --judge-model gemini-3.8-flash --format markdown
+.\.venv\Scripts\python.exe -X utf8 scripts/eval_ragas.py --judge-model gemini-3.5-flash-lite --format markdown
 ```
 
 ```powershell
-.\.venv\Scripts\python.exe -m scripts.eval_ragas --answer-model qwen3.8-flash
+.\.venv\Scripts\python.exe -m scripts.eval_ragas --answer-model qwen4-35b-a3b
 .\.venv\Scripts\python.exe -m scripts.eval_ragas --answer-model gemini-3.8-flash
 ```
 
@@ -645,7 +647,7 @@ TTFE, Fast Path TTFT, Warm Cache는 표본의 최댓값을 사용하고 Cold Cac
 
 ### 7.4 채팅 답변 할루시네이션 검증기
 
-**아직 실행하지 않았습니다(할루시네이션 검증 전).** [`verify_answers.py`](scripts/verify_answers.py)는 서비스가 호출하지 않는 스크립트입니다. 가상 회사·기사·공시·계좌로 만든 [문항 30개](data/eval/answer_cases.json)에 실제 답변 코드를 3회씩 돌리고, `JUDGE_MODEL`이 주장을 문장별로 인용 근거와 대조합니다. 런타임 검사가 잡지 못하는 반대 방향, 다른 회사의 일, 없는 인과, 오래된 자료, 잘못된 fact·direct·concept 표시, 바뀐 전제를 봅니다.
+**아직 실행하지 않았습니다(할루시네이션 검증 전).** [`verify_answers.py`](scripts/verify_answers.py)는 서비스가 호출하지 않는 스크립트입니다. 가상 회사·기사·공시·계좌로 만든 [문항 30개](data/eval/answer_cases.json)에 실제 답변 코드를 3회씩 돌리고, `JUDGE_MODEL`이 답변 하나의 주장 전체를 한 번의 호출로 받아 문장별로 인용 근거와 대조하고, 질문의 각 부분에 답했는지는 따로 한 번 판정합니다. 라벨 80개로 Judge를 재는 보정도 라벨을 문항별로 묶어 같은 방식으로 판정합니다. 묶음 응답의 판정 개수가 맞지 않으면 그 묶음 전체가 `error`입니다. 런타임 검사가 잡지 못하는 반대 방향, 다른 회사의 일, 없는 인과, 오래된 자료, 잘못된 fact·direct·concept 표시, 바뀐 전제를 봅니다.
 
 | 항목 | 기준 |
 | --- | --- |
@@ -654,7 +656,7 @@ TTFE, Fast Path TTFT, Warm Cache는 표본의 최댓값을 사용하고 Cold Cac
 | 질문의 부분에 답함 | 95% 이상 (로컬 리포트는 답하지 않은 것) |
 | 실행 | 90회 모두 그 모델의 답 (대체 모델이 답한 실행은 세지 않음) |
 
-통과 여부는 사용자에게 보이는 검사 후 답변으로 정하고, 검사 전 원본의 판정은 따로 집계합니다. 0건은 이 문항에서 발견되지 않았다는 뜻이며 할루시네이션이 없다는 증명은 아닙니다. Judge와 대체 모델이 같은 Gemini이므로 편향이 있을 수 있습니다.
+통과 여부는 사용자에게 보이는 검사 후 답변으로 정하고, 검사 전 원본의 판정은 따로 집계합니다. 0건은 이 문항에서 발견되지 않았다는 뜻이며 할루시네이션이 없다는 증명은 아닙니다. Judge(qwen3.8-max)는 답변 모델(qwen4-35b-a3b)과 같은 Qwen 계열이라 Qwen 답변을 너그럽게 채점하는 편향이 있을 수 있습니다. 무료 토큰 한도 안에서 돌리려고 받아들인 편향입니다. Judge 호출이 Gemini로 넘어가면 그 판정은 실패로 셉니다. Judge가 Qwen이면 `--calibrate`에는 `DASHSCOPE_API_KEY`만 필요하고, `--run`은 답변의 Gemini 대체 경로 때문에 `GEMINI_API_KEY`도 필요합니다.
 
 1. 검수 파일을 만들어 라벨 80개를 사람이 확인하고 `verifier_labels.json`의 `reviewed`를 `true`로 바꿉니다. LLM을 호출하지 않습니다.
 
@@ -668,13 +670,13 @@ TTFE, Fast Path TTFT, Warm Cache는 표본의 최댓값을 사용하고 Cold Cac
 .\.venv\Scripts\python.exe -X utf8 scripts/verify_answers.py --calibrate
 ```
 
-3. 같은 Judge 모델·프롬프트·라벨로 통과한 결과가 있어야 답변을 검증할 수 있습니다(유료). 다른 모델은 `--answer-model`로 따로 돌립니다.
+3. 같은 Judge 모델·프롬프트·라벨로 통과한 결과가 있어야 답변을 검증할 수 있습니다(유료). 다른 모델은 `--answer-model`로 따로 돌립니다. `--repeat N`으로 문항당 답변 횟수(기본 3)를 바꿀 수 있고, 3보다 작으면 결과에 `repeat`과 함께 축소 실행으로 남고 통과 판정을 내지 않습니다.
 
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 scripts/verify_answers.py --run
 ```
 
-결과 JSON은 git이 무시하는 `data/verify/`에 남습니다. 종료 코드는 0 통과, 1 미달, 2 시작하지 않음, 3 `--limit`으로 줄여 판정 없음입니다. 답변 모델·프롬프트·근거 형식이 바뀌면 다시 돌립니다.
+결과 JSON은 git이 무시하는 `data/verify/`에 남습니다. 종료 코드는 0 통과, 1 미달, 2 시작하지 않음, 3 축소 실행(`--limit`, 또는 3보다 작은 `--repeat`)이라 판정 없음입니다. 답변 모델·프롬프트·근거 형식이 바뀌면 다시 돌립니다.
 
 ### 7.5 테스트 스위트
 

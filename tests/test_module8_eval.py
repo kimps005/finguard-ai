@@ -36,12 +36,12 @@ def test_balanced_offline_evaluation_uses_the_graph_and_all_numeric_fields(monke
     }
     assert "| Faithfulness | 1.0000 | ≥ 0.90 |" in ragas.markdown(report)
     assert report["answer_failures"] == 0
-    assert report["answer_model"] == "qwen3.8-flash" and report["judge_model"] == "unused"
+    assert report["answer_model"] == "qwen4-35b-a3b" and report["judge_model"] == "unused"
 
 
 def test_answer_model_flag_is_recorded(monkeypatch, capsys):
     clear_model_env(monkeypatch)
-    monkeypatch.setenv("ANSWER_MODEL", "qwen3.8-flash")
+    monkeypatch.setenv("ANSWER_MODEL", "qwen4-35b-a3b")
     seen = []
     production = ragas.evaluate
 
@@ -53,13 +53,13 @@ def test_answer_model_flag_is_recorded(monkeypatch, capsys):
     assert ragas.main(["--dry-run", "--answer-model", "gemini-3.8-flash"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["answer_model"] == "gemini-3.8-flash" and seen == ["gemini-3.8-flash"]
-    assert report["judge_model"] == "gemini-3.8-flash"
+    assert report["judge_model"] == "gemini-3.5-flash-lite"
     assert report["passed"] is True and report["numeric_failures"] == 0
     # The override lasts only for the run.
-    assert ragas.os.environ["ANSWER_MODEL"] == "qwen3.8-flash"
+    assert ragas.os.environ["ANSWER_MODEL"] == "qwen4-35b-a3b"
 
 
-@pytest.mark.parametrize("argv", [[], ["--answer-model", "qwen3.8-flash"]])
+@pytest.mark.parametrize("argv", [[], ["--answer-model", "qwen4-35b-a3b"]])
 def test_live_qwen_comparison_requires_the_dashscope_key(monkeypatch, capsys, argv):
     clear_model_env(monkeypatch)
     monkeypatch.setenv("GEMINI_API_KEY", "gemini-test")
@@ -68,7 +68,7 @@ def test_live_qwen_comparison_requires_the_dashscope_key(monkeypatch, capsys, ar
     with pytest.raises(SystemExit) as exit_:
         ragas.main(argv)
     assert exit_.value.code == 2
-    assert "qwen3.8-flash 답변 모델을 쓰려면 DASHSCOPE_API_KEY가 필요합니다" in capsys.readouterr().err
+    assert "qwen4-35b-a3b 답변 모델을 쓰려면 DASHSCOPE_API_KEY가 필요합니다" in capsys.readouterr().err
 
 
 def test_gemini_answer_under_a_qwen_label_is_a_provider_fallback(monkeypatch):

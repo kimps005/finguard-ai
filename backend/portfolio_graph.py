@@ -70,7 +70,8 @@ async def router_node(state):
         r"언제|[할팔살갈오를릴질될]까|오르|올라|올랐|내리|내려|내릴|떨어|팔아|팔지|매도|사야|살지|"
         r"보유할|보유해|홀드|줄여|줄일|늘려|늘릴|회복|본전|손절|익절|급등|급락|"
         r"어떡|어떻게|어쩌|대응|전략|괜찮|좋을|나을|나아|낫|적정|적절|해야|할지", query)
-    if re.search(r"물타|추매|추가매수|시뮬|리밸런|매수하면|사면|simulation", query):
+    if re.search(r"물타|추매|추가매수|시뮬|리밸런|매수하면|매수한다면|사면|산다면|사들이면|구매하면|담으면|담는다면|"
+                 r"평단(을|가)?낮추|simulation", query):
         intent = "simulation"
     elif lookup and not (diagnosis or judgment):
         intent = "fast_lookup"
