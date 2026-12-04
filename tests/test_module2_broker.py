@@ -63,6 +63,10 @@ def stock(code, asset_type, corp_code):
     return Stock(code, corp_code, "KR7" + code + "000", None, "종목" + code, asset_type, None, Decimal(1000))
 
 
+async def quote_all(broker, codes):
+    return await asyncio.gather(*(broker.get_quote(code) for code in codes))
+
+
 def market_rows():
     return [
         {"stck_bsop_date": session.strftime("%Y%m%d"), "frgn_ntby_qty": str(index),
@@ -289,7 +293,7 @@ def test_oauth_singleton_reuses_token_across_instances_and_refreshes_once(settin
         nonlocal now
         async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
             first, second = (BrokerConnector(settings, redis, http, clock=lambda: now) for _ in range(2))
-            await asyncio.gather(first.get_quotes(["A", "B"]), second.get_quotes(["C", "D"]))
+            await asyncio.gather(quote_all(first, ["A", "B"]), quote_all(second, ["C", "D"]))
             assert issued == 1
             [(raw, ttl)] = redis.values.values()
             assert ttl == 3600
@@ -300,7 +304,7 @@ def test_oauth_singleton_reuses_token_across_instances_and_refreshes_once(settin
             await restarted.get_quote("E")
             assert issued == 1
             now += timedelta(minutes=59, seconds=1)
-            await asyncio.gather(restarted.get_quotes(["A", "B"]), second.get_quote("C"))
+            await asyncio.gather(quote_all(restarted, ["A", "B"]), second.get_quote("C"))
             assert issued == 2
 
     asyncio.run(run())
@@ -338,7 +342,7 @@ def test_parallel_requests_are_limited_and_back_off_on_both_rate_limit_formats(s
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
             broker = BrokerConnector(settings, MemoryRedis(), http, sleep=sleep)
-            return await broker.get_quotes(["005930", "005935", "069500", "000660"])
+            return await quote_all(broker, ["005930", "005935", "069500", "000660"])
 
     assert len(asyncio.run(run())) == 4
     assert peak == 2

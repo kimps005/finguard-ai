@@ -324,9 +324,6 @@ class BrokerConnector:
 
         return await self._with_fallback(primary, fallback)
 
-    async def get_quotes(self, stock_codes) -> tuple[Quote, ...]:
-        return tuple(await asyncio.gather(*(self.get_quote(code) for code in stock_codes)))
-
     async def get_daily_bars(self, stock_code: str, start: date, end: date, *,
                              asset_type=None) -> tuple[DailyBar, ...]:
         if start > end:
