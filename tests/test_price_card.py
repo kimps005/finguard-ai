@@ -734,3 +734,27 @@ def test_card_without_bars_skips_the_analyst_and_is_cached_for_a_minute(monkeypa
     invoke.assert_not_awaited()
     assert data.broker.redis.set.await_args.kwargs["ex"] == price_card.FAILED_CARD_TTL == 60
     record.assert_not_awaited()
+
+
+def test_analyst_sees_the_validator_limits_and_may_quote_them(monkeypatch):
+    seen = {}
+
+    async def invoke(role, instruction, context, schema, *, timeout):
+        limits = json.loads(context)["limits"]
+        seen.update(limits=limits, instruction=instruction)
+        facts = facts_of(context)
+        current, swing = D(facts["현재가"]["value"]), facts["스윙 고점"]["id"]
+        return CardAnalysis(
+            low=LevelProposal(price=str(current - 103), basis=["P-1"],
+                              reason=f"[P-1] 아래 지지 후보로 하한 {limits['price_min']}원 안입니다."),
+            high=LevelProposal(price=str(current + 333), basis=[swing],
+                               reason=f"[{swing}] 저항이며 도달 범위 {limits['sell_reach_max']}원 안입니다."),
+            summary="", risks=[], citations=[])
+
+    patch(monkeypatch, AsyncMock(side_effect=invoke))
+    final = asyncio.run(get_or_build_card(card_market(), "005930"))["band"]
+    assert set(sources({"band": final}).values()) == {"ai"}
+    assert set(seen["limits"]) == {"price_min", "price_max", "sell_reach_min", "sell_reach_max",
+                                   "anchor_gap_max", "buy_plain_gap_max"}
+    assert all(D(value) == D(value).to_integral_value() for value in seen["limits"].values())
+    assert "ATR14×4" in seen["instruction"] and "ATR14×2" in seen["instruction"]

@@ -8,7 +8,7 @@ import logging
 
 from backend import dart_rag, llm
 from backend.card_log import record_card
-from backend.card_validation import CardAnalysis, Materials, text_checker, validate_card
+from backend.card_validation import CardAnalysis, Materials, price_limits, text_checker, validate_card
 from backend.card_verdict import (
     VERDICT_PROMPT, Account, account_context, account_numbers, account_of, fingerprint, local_verdict,
     validate_verdict,
@@ -64,8 +64,15 @@ ANALYST_PROMPT = (
     "순매수 합계가 양수면 ATR14×2.5, 0이면 ×2, 음수면 ×1.5를 현재가에 더하되 가장 가까운 저항 P-n을 "
     "basis에 넣고 reason에 그 이유가 되는 [NEWS-n]이나 [DOC-n]을 인용하라.\n"
     "- low < 현재가 < high를 지켜라. price는 쉼표·단위 없는 양의 정수 문자열이다.\n"
-    "- 각 가격의 basis에는 근거가 된 지표 번호 P-n을 1개 이상 넣어라. 매수가가 인용한 지표값에서 "
-    "ATR14나 현재가의 3%보다 크게 벗어나면 reason에 그 이유가 되는 [NEWS-n]이나 [DOC-n]을 인용하라.\n"
+    "- 각 가격의 basis에는 근거가 된 지표 번호 P-n을 1개 이상 넣어라. 매도가의 basis에는 현재가보다 높은 "
+    "스윙 고점·매물대·5일선·20일선·60일선 P-n이 있어야 한다.\n"
+    "- 검증 한도(벗어나면 그 가격은 버려지고 기본 계산으로 바뀐다): 두 가격 모두 현재가에서 ATR14×4 이내, "
+    "곧 limits.price_min 이상 limits.price_max 이하다. 또 basis에 넣은 P-n 지표값(구간이면 가까운 끝)에서 "
+    "ATR14×2, 곧 limits.anchor_gap_max원 이내여야 한다. limits의 값은 이미 호가 단위로 맞춰져 있으니 "
+    "직접 계산하지 말고 그대로 써라.\n"
+    "- 매수가가 인용한 지표값에서 ATR14나 현재가의 3%보다, 곧 limits.buy_plain_gap_max원보다 크게 벗어나면 "
+    "reason에 그 이유가 되는 [NEWS-n]이나 [DOC-n]을 인용하라. 매도가가 인용한 저항에서 ATR14보다 멀거나 "
+    "limits.sell_reach_min~limits.sell_reach_max 밖이면 마찬가지로 [NEWS-n]이나 [DOC-n]을 인용하라.\n"
     "- reason은 근거 번호를 포함한 한 문장, summary는 근거 번호를 포함한 2~3문장으로 써라. "
     "risks에는 실적 발표 같은 이벤트 위험을 0~3개 쓰고 basis에 근거 번호를 넣어라. "
     "citations에는 실제로 인용한 번호만 넣어라.\n"
@@ -200,10 +207,13 @@ def build_materials(band, facts, news, docs, stock, account: Account) -> Materia
     atr = next((f.value for f in facts if f.label == "ATR14"), None)
     holding = account.holding
     extra = set(holding_numbers(holding).values()) if holding is not None else set()
-    return Materials(facts=facts, news=news, docs=docs, current=band["current_price"],
-                     atr=atr if atr is not None and atr > 0 else None, asset_type=stock.asset_type,
-                     extra_numbers=extra | account_numbers(account), bars_failed=bars_failed(band),
-                     code=stock.stock_code)
+    materials = Materials(facts=facts, news=news, docs=docs, current=band["current_price"],
+                          atr=atr if atr is not None and atr > 0 else None, asset_type=stock.asset_type,
+                          extra_numbers=extra | account_numbers(account), bars_failed=bars_failed(band),
+                          code=stock.stock_code)
+    # The analyst reads these limits in its materials, so a reason quoting one is not an unlisted number.
+    materials.extra_numbers |= set((price_limits(materials) or {}).values())
+    return materials
 
 
 def bars_failed(band) -> bool:
@@ -220,6 +230,9 @@ def analyst_context(stock, now, materials, account: Account) -> str:
                  for a, n in materials.news.items()],
         "docs": [{"id": a, "title": d["title"], "text": d["text"]} for a, d in materials.docs.items()],
     }
+    # The validator's distance rules as prices, from ATR14 and the current price above.
+    if (limits := price_limits(materials)) is not None:
+        context["limits"] = limits
     if account.holding is not None:
         context["holding"] = holding_numbers(account.holding)
     # Cash, total value, this quantity and the other holdings' weights; never an account number.
