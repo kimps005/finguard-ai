@@ -32,6 +32,16 @@ test("a chat question carries the stock whose price card is on screen", async (t
   await collect(streamChat(chatRequest("추가매수할까? 홀드할까?", "005930"), options, "시작 실패"));
 });
 
+test("a follow-up carries only the last three questions and their stocks", () => {
+  const turns = [1, 2, 3, 4].map((n) => ({ question: `질문 ${n}`, stock_codes: [`00000${n}`], answer: "답변 본문" }));
+  assert.deepEqual(chatRequest("그 종목은?", undefined, turns), {
+    user_query: "그 종목은?",
+    history: [2, 3, 4].map((n) => ({ question: `질문 ${n}`, stock_codes: [`00000${n}`] })),
+  });
+  assert.deepEqual(chatRequest("그럼 손절가는?", "005930", []), { user_query: "그럼 손절가는?", selected_stock_code: "005930" });
+  assert.deepEqual(chatRequest("어때?"), { user_query: "어때?" });
+});
+
 test("a rejected PIN raises SessionExpired and other failures raise the caller's message", async (t) => {
   let status = 401;
   t.mock.method(globalThis, "fetch", async () => new Response("{}", { status }));

@@ -139,14 +139,28 @@ type ChatEvent =
   | { event: "error"; data: { message: string } }
   | { event: "done"; data: Diagnosis | (BandSnapshot & { ok: true; mode: "price_bands" }) | { ok: false } };
 
+/** An earlier question and the stocks its answer covered. The answer text itself is never sent. */
+export interface ChatTurn {
+  question: string;
+  stock_codes: string[];
+}
+
+/** The backend refuses more earlier turns than this (422). */
+export const MAX_HISTORY = 3;
+
 export interface ChatRequest {
   user_query: string;
   /** The stock whose price card is on screen; the answer covers it even when it is not held. */
   selected_stock_code?: string;
+  /** The last turns, oldest first, so a follow-up ("그 종목은?") is about the stocks it continues. */
+  history?: ChatTurn[];
 }
 
-export function chatRequest(user_query: string, selected_stock_code?: string): ChatRequest {
-  return selected_stock_code ? { user_query, selected_stock_code } : { user_query };
+export function chatRequest(user_query: string, selected_stock_code?: string, history: ChatTurn[] = []): ChatRequest {
+  const request: ChatRequest = selected_stock_code ? { user_query, selected_stock_code } : { user_query };
+  const recent = history.slice(-MAX_HISTORY)
+    .map(({ question, stock_codes }) => ({ question, stock_codes: [...stock_codes] }));
+  return recent.length ? { ...request, history: recent } : request;
 }
 
 /** The access PIN was rejected or has expired; the caller should lock the dashboard. */
