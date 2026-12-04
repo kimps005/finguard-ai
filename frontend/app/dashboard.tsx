@@ -109,7 +109,7 @@ export default function Dashboard() {
   const [stock, setStock] = useState<StockSearchResult>(WATCHLIST[0]);
   const [query, setQuery] = useState("");
   const [analysis, dispatch] = useReducer(analysisReducer, idleRun);
-  const { topic, running, elapsed, statuses, report, warnings, error: analysisError } = analysis;
+  const { running, elapsed, statuses, report, warnings, error: analysisError } = analysis;
   const requestRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -206,7 +206,7 @@ export default function Dashboard() {
     const controller = new AbortController();
     const startedAt = performance.now();
     requestRef.current = controller;
-    dispatch({ type: "start", topic: question });
+    dispatch({ type: "start" });
 
     try {
       // The chat answers about the card on screen as well as the holdings the question names.
@@ -404,11 +404,8 @@ export default function Dashboard() {
               </form>
 
 
-              {topic ? (
-                <div className="report" aria-labelledby="report-title">
-                  <div className="report-head">
-                    <h2 id="report-title">{topic}</h2>
-                  </div>
+              {running || elapsed !== null || analysisError ? (
+                <div className="report">
                   {(running || elapsed !== null) && (
                     <AnalysisProgress statuses={Object.values(statuses)} holdings={holdingOptions} elapsed={elapsed} />
                   )}
