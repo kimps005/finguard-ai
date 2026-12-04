@@ -39,7 +39,6 @@ if __package__ in (None, ""):
 ROOT = Path(__file__).resolve().parents[1]
 EVAL = ROOT / "data" / "eval"
 BLIND = EVAL / "blind_labels.json"
-BENCHMARK = EVAL / "retrieval_benchmark.json"
 RECEIPTS = EVAL / "retrieval_receipts.json"
 ADJUDICATION = EVAL / "adjudication_input.md"
 EVAL_DB = "finguard_eval"
