@@ -509,6 +509,30 @@ def test_prompt_states_the_answer_weaknesses_found_by_the_verifier():
         assert rule in ANSWER_PROMPT, rule
 
 
+def test_prompt_states_the_basis_rules_behind_dropped_claims():
+    """The second stage-2 run lost claims to an empty basis, computed figures and non-string text."""
+    rules = ("facts·other_views·change_conditions까지", "basis가 빈 주장은 빠진다", "일반적인 가능성은 쓰지 마라",
+             "그 종목의 시세 P- id", "basis에는 evidence id만", "매수·매도·보유 의견", "P- 또는 DOC- 근거를 반드시",
+             "뉴스는 보조 근거로만", "직접 나누거나 빼지 마라", "어림값도 새 숫자", "account 값 그대로",
+             "text는 문장이다")
+    for rule in rules:
+        assert rule in ANSWER_PROMPT, rule
+
+
+def test_the_drop_rules_stay_as_strict():
+    """The prompt asks for a basis; the checks still drop what comes without one."""
+    raw = GroundedAnswer.model_validate({"conclusion": [
+        {"kind": "judgement", "text": "변동성이 커질 수 있습니다.", "basis": []},
+        {"kind": "judgement", "text": 12.01},
+        {"kind": "judgement", "text": "기사를 보면 매도하세요.", "basis": ["NEWS-1"]},
+        {"kind": "fact", "text": "현재가는 3,555원입니다.", "basis": ["P-1"]}]})
+    checked = check_answer(raw, bundle(PRICE, NEWS), set())
+    assert [claim.text for claim in checked.answer.conclusion] == ["현재가는 3,555원입니다."]
+    assert any("근거 번호가 없는" in w for w in checked.warnings)
+    assert any("형식이 잘못된" in w for w in checked.warnings)
+    assert any("매수·매도 지시" in w for w in checked.warnings)
+
+
 def test_prompt_names_no_verifier_case():
     """The rules are general: no stock name, question or figure of the offline cases is in the prompt."""
     from pathlib import Path
