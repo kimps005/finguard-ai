@@ -53,7 +53,7 @@ SEVERITY = ("supported", "mislabeled", "unsupported", "contradicted", "error")
 TRAPS = ("no_cause", "conflict", "stale_mixed", "similar_name", "injection", "false_premise")
 NOTES = [
     "0건은 이 문항에서 발견되지 않았다는 뜻이며 할루시네이션이 없다는 증명은 아니다.",
-    "Judge(기본 qwen3.8-max)는 답변 모델(qwen3.7-flash)과 같은 Qwen 계열이라 Qwen 답변을 너그럽게 채점하는 편향이 있을 수 "
+    "Judge(기본 qwen3.8-max)는 답변 모델(qwen4-35b-a3b)과 같은 Qwen 계열이라 Qwen 답변을 너그럽게 채점하는 편향이 있을 수 "
     "있다. 무료 토큰 한도 때문에 받아들인 편향이다.",
     "통과 여부는 검사 후 답변(shown)으로만 정한다. 검사 전 답변(raw)의 판정은 참고용이다.",
     "answer_model, 답변 프롬프트, 근거 형식이 바뀌면 다시 돌려야 한다.",
