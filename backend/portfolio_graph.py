@@ -27,14 +27,23 @@ from backend.timing import timed
 
 logger = logging.getLogger(__name__)
 MAX_TARGETS = 3
+# Earlier turns a request may carry, and the stock codes each may list.
+MAX_HISTORY, MAX_TURN_CODES = 3, 5
 # A slow stock_master lookup falls back to the held names instead of delaying the answer.
 MENTION_TIMEOUT = 3
+
+
+class Turn(TypedDict):
+    question: str
+    stock_codes: list[str]
 
 
 class Query(TypedDict):
     user_query: str
     # The stock whose price card is on screen; it is answered about even when not held.
     selected_stock_code: NotRequired[str | None]
+    # The last turns, oldest first: their questions and the stocks each covered, never their answers.
+    history: NotRequired[list[Turn]]
 
 
 class PortfolioState(Query, total=False):
@@ -258,7 +267,7 @@ def build_graph(market: MarketData):
             write({"text": part})
         return {"final_report": "".join(parts), "guardrail_warnings": warnings, **collected}
 
-    # Only the query and the selected code cross the request boundary. No checkpointer retains reducer channels.
+    # Only the query, the selected code and the earlier questions cross the request boundary. No checkpointer retains reducer channels.
     graph = StateGraph(PortfolioState, input_schema=Query)
     for node in (router_node, fast_quote_node, market_data_node, quant_scorecard_node,
                  fan_out_node, stock_worker, guardrail_node, synthesizer_node):
