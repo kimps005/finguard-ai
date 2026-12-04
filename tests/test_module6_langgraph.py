@@ -665,6 +665,8 @@ def test_market_phase_returns_what_it_has_when_sources_hang(monkeypatch):
     assert item.events  # ingestion gives up early enough to read the events already stored
     for word in ("환율·금리", "보호예수", "재무제표", "일봉", "최신 공시 적재"):
         assert any(word in warning for warning in warnings), word
+    # A lookup cut off by the deadline says so, instead of reading like a missing source.
+    assert any("보호예수 조회가 제한 시간 안에 끝나지 않아" in warning for warning in warnings)
 
 
 def lockup_market(monkeypatch, *, fsc, dart, fsc_seconds=0.2, dart_seconds=0.3):
@@ -724,3 +726,10 @@ def test_dart_lockup_fallback_waits_for_the_ingest_within_its_reserve(monkeypatc
     assert inputs["000001"].events
     assert not any("보호예수" in warning for warning in warnings)
 
+
+def test_missing_lockup_schedule_is_told_apart_from_a_timeout(monkeypatch):
+    market, _ = lockup_market(monkeypatch, fsc=None, dart=[])
+    *_, inputs, warnings = asyncio.run(market.collect())
+    assert inputs["000001"].releases is None
+    lockup = [warning for warning in warnings if "보호예수" in warning]
+    assert lockup == ["종목000001 보호예수 해제 일정을 확인할 자료가 없어 오버행 점수를 산정하지 않았습니다."]

@@ -95,13 +95,14 @@ class MarketData:
         clock = asyncio.get_running_loop().time
         deadline = clock() + MARKET_SECONDS
 
-        async def optional(operation, warning, default=None):
+        async def optional(operation, warning, default=None, late=None):
+            # `late`, when given, replaces `warning` for a source the deadline cut off.
             try:
                 async with asyncio.timeout_at(deadline):
                     return await operation
             except Exception as exc:  # CancelledError is not an Exception and still propagates.
                 logger.warning("Score input unavailable (%s)", type(exc).__name__)
-                warnings.append(warning)
+                warnings.append(late if late and isinstance(exc, TimeoutError) else warning)
                 return default
 
         async def ingest(stock):
@@ -142,7 +143,7 @@ class MarketData:
                     lockup = group.create_task(optional(
                         self.external.get_lockup(asdict(stock), as_of=on, indexed=indexed),
                         f"{name} 보호예수 자료를 불러오지 못해 오버행 점수를 산정하지 않았습니다.",
-                        {"status": "unavailable"}))
+                        late=f"{name} 보호예수 조회가 제한 시간 안에 끝나지 않아 오버행 점수를 산정하지 않았습니다."))
                     events = await issuer[1] if issuer else None
             if flow.result() is None:
                 return None
@@ -150,8 +151,13 @@ class MarketData:
             if stock.asset_type == "STOCK":
                 inputs.bars = bars.result()
                 inputs.events = events
-                if lockup.result()["status"] == "ok":
+                # None: the lookup failed and already left its warning.
+                status = lockup.result() and lockup.result()["status"]
+                if status == "ok":
                     inputs.releases = lockup.result()["releases"]
+                elif status == "unavailable":
+                    # Neither FSC nor the indexed filings hold a release schedule for the next 30 days.
+                    warnings.append(f"{name} 보호예수 해제 일정을 확인할 자료가 없어 오버행 점수를 산정하지 않았습니다.")
             return inputs
 
         async with asyncio.TaskGroup() as group:
