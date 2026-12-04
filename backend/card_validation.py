@@ -1,5 +1,6 @@
 """Validate AI-proposed 2-week price levels against numbered materials; replace failures locally."""
 
+import logging
 import re
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -11,6 +12,15 @@ from backend.citations import (
     RECEIPT, TAG, definitive_order, grounded_order, unlisted_number, with_rounded as _with_rounded,
 )
 from backend.stock_analysis import cited_sentences
+
+logger = logging.getLogger(__name__)
+# Which rule refused an AI level, one INFO line each. Uvicorn configures only its own loggers, so without
+# this handler the lines would be dropped (the same arrangement as finguard.timing).
+logger.setLevel(logging.INFO)
+if not logger.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(asctime)s [card] %(message)s"))
+    logger.addHandler(_handler)
 
 LEVELS = ("low", "high")
 LEVEL_NAMES = {"low": "매수가", "high": "매도가"}
@@ -59,6 +69,8 @@ class Materials:
     extra_numbers: set[Decimal] = field(default_factory=set)
     # The daily-bar lookup failed, so there is no range or ATR to check AI levels against.
     bars_failed: bool = False
+    # Only for the rejection log: which stock a refused level belongs to.
+    code: str = ""
 
 
 def parse_price(text: str) -> Decimal | None:
@@ -95,35 +107,47 @@ def _cites_events(reason: str, m: Materials) -> bool:
     return any(t.startswith(("NEWS-", "DOC-")) and t in known for t in TAG.findall(reason))
 
 
-def _level_ok(name: str, p: LevelProposal, m: Materials, allowed: set[Decimal]) -> Decimal | None:
+def _level_check(name: str, p: LevelProposal, m: Materials, allowed: set[Decimal]) -> Decimal | str:
+    """The tick-rounded price, or the name of the first rule it breaks."""
     parsed = parse_price(p.price)
-    if parsed is None or len(p.reason) > MAX_REASON:
-        return None
+    if parsed is None:
+        return "price"
+    if len(p.reason) > MAX_REASON:
+        return "reason_length"
     price = round_to_tick(parsed, m.asset_type)
     atr = m.atr
     if abs(price - m.current) > 4 * atr:
-        return None
+        return "current_4atr"
     if any(t not in _known_tags(m) for t in p.basis):
-        return None
+        return "unknown_tag"
     facts = {f.id: f for f in m.facts}
     anchors = [facts[t] for t in p.basis if t.startswith("P-") and t in facts]
     if name == "high":  # the sell price stands on a resistance above the current price
         anchors = [f for f in anchors if f.label in RESISTANCE_LABELS and _top(f) > m.current]
     if not anchors:
-        return None
+        return "no_anchor"
     gap = min(_distance(price, f) for f in anchors)
     if gap > 2 * atr:
-        return None
+        return "anchor_2atr"
     if name == "high":
         low, high = (m.current + atr * k for k in SELL_REACH)
         stretched = gap > atr or not low <= price <= high
     else:
         stretched = gap > max(atr, m.current * Decimal("0.03"))
     if stretched and not _cites_events(p.reason, m):
-        return None
+        return "uncited_stretch"
     if not _text_ok(p.reason, m, allowed | _with_rounded({parsed, price}), p.basis):
-        return None
+        return "text"
     return price
+
+
+def _level_ok(name: str, p: LevelProposal, m: Materials, allowed: set[Decimal]) -> Decimal | None:
+    outcome = _level_check(name, p, m, allowed)
+    if isinstance(outcome, str):
+        # The rule only: the model's reason may quote news or filings and stays out of the log.
+        logger.info("Card level rejected (%s %s: %s)", m.code, name, outcome)
+        return None
+    return outcome
 
 
 def _order_ok(prices: dict[str, Decimal], current: Decimal) -> bool:

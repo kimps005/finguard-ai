@@ -202,7 +202,8 @@ def build_materials(band, facts, news, docs, stock, account: Account) -> Materia
     extra = set(holding_numbers(holding).values()) if holding is not None else set()
     return Materials(facts=facts, news=news, docs=docs, current=band["current_price"],
                      atr=atr if atr is not None and atr > 0 else None, asset_type=stock.asset_type,
-                     extra_numbers=extra | account_numbers(account), bars_failed=bars_failed(band))
+                     extra_numbers=extra | account_numbers(account), bars_failed=bars_failed(band),
+                     code=stock.stock_code)
 
 
 def bars_failed(band) -> bool:

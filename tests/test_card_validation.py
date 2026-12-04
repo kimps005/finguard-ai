@@ -3,7 +3,7 @@ from decimal import Decimal as D
 import pytest
 
 from backend.card_validation import (
-    CardAnalysis, LevelProposal, Materials, Risk, parse_price, validate_card,
+    LEVEL_NAMES, CardAnalysis, LevelProposal, Materials, Risk, parse_price, validate_card,
 )
 from backend.chart_levels import Fact
 
@@ -320,3 +320,38 @@ def test_failed_bar_lookup_names_the_failure_even_when_the_analyst_answered():
         card = validate_card(analysis, m, LOCAL)
         assert set(sources(card).values()) == {"local"}
         assert card["warnings"] == ["시세(일봉) 조회 실패로 기본 계산을 사용했습니다."]
+
+
+@pytest.mark.parametrize("name,spec,cause", [
+    ("low", ("약 3천원", ["P-2"], "지지 후보"), "price"),
+    ("low", ("2982", ["P-2"], "가" * 201), "reason_length"),
+    ("low", ("2800", ["P-2"], "[NEWS-1] 악재 반영"), "current_4atr"),
+    ("low", ("2982", ["P-9"], "지지 후보"), "unknown_tag"),
+    ("low", ("2982", ["NEWS-1"], "지지 후보"), "no_anchor"),
+    ("high", ("3170", ["P-2"], "저항 후보"), "no_anchor"),
+    ("high", ("3300", ["P-3"], "[NEWS-1] 호재"), "anchor_2atr"),
+    ("low", ("2880", ["P-2"], "지지 후보"), "uncited_stretch"),
+    ("low", ("2982", ["P-2"], "[NEWS-9] 비밀 사유"), "text"),
+])
+def test_rejected_level_logs_its_cause_without_the_reason_text(caplog, name, spec, cause):
+    m = Materials(facts=FACTS, news=NEWS, docs=DOCS, current=D(3100), atr=D(60), code="005930",
+                  extra_numbers={D(3200)})
+    with caplog.at_level("INFO", logger="backend.card_validation"):
+        card = validate_card(proposal(**{name: spec}), m, LOCAL)
+    assert card["levels"][name]["source"] == "local"
+    assert card["warnings"][0] == f"AI {LEVEL_NAMES[name]} 검증 실패로 기본 계산을 사용했습니다."
+    rejected = [r.getMessage() for r in caplog.records if r.levelname == "INFO"]
+    assert rejected == [f"Card level rejected (005930 {name}: {cause})"]
+    assert spec[2] not in caplog.text
+
+
+def test_accepted_levels_log_nothing(caplog):
+    with caplog.at_level("INFO", logger="backend.card_validation"):
+        validate_card(proposal(), M, LOCAL)
+    assert caplog.records == []
+
+
+def test_rejection_log_is_emitted_at_the_default_uvicorn_log_level():
+    import logging
+    from backend import card_validation
+    assert card_validation.logger.getEffectiveLevel() == logging.INFO and card_validation.logger.handlers
