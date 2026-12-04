@@ -64,10 +64,6 @@ class AliasBook:
     def alias(self, receipt: str) -> str:
         return self._aliases.setdefault(receipt, f"DOC-{len(self._aliases) + 1}")
 
-    def doc_map(self) -> dict[str, str]:
-        """Map each alias back to its receipt, in alias order."""
-        return {alias: receipt for receipt, alias in self._aliases.items()}
-
     def document(self, row: dict) -> dict:
         """Turn a retrieved chunk row into the masked document a prompt may carry."""
         return {"source": self.alias(row["rcept_no"]), "title": mask_receipts(row["report_nm"]),

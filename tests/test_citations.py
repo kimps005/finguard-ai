@@ -14,7 +14,6 @@ def test_aliases_follow_first_seen_order_and_repeat_for_the_same_receipt():
     book = AliasBook()
     assert [book.alias(r) for r in ("20260101000002", "20260101000001", "20260101000002")] == [
         "DOC-1", "DOC-2", "DOC-1"]
-    assert book.doc_map() == {"DOC-1": "20260101000002", "DOC-2": "20260101000001"}
     # A separate book is a separate namespace.
     assert AliasBook().alias("20260101000001") == "DOC-1"
 
