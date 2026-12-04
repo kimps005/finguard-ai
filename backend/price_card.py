@@ -209,12 +209,6 @@ def bars_failed(band) -> bool:
     return band.get("range_status") == RANGE_UNAVAILABLE
 
 
-async def gather_materials(market, stock, account: Account, now) -> tuple[Materials, dict]:
-    band, facts = await chart_inputs(market, stock, now)
-    news, docs, _ = await reference_inputs(market, stock, now)
-    return build_materials(band, facts, news, docs, stock, account), band
-
-
 def analyst_context(stock, now, materials, account: Account) -> str:
     context = {
         "stock": {"name": stock.corp_name, "code": stock.stock_code, "asset_type": stock.asset_type},
