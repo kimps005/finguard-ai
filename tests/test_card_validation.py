@@ -3,7 +3,7 @@ from decimal import Decimal as D
 import pytest
 
 from backend.card_validation import (
-    CardAnalysis, LevelProposal, Materials, Risk, parse_price, validate_card,
+    LEVEL_NAMES, CardAnalysis, LevelProposal, Materials, Risk, parse_price, price_limits, validate_card,
 )
 from backend.chart_levels import Fact
 
@@ -320,3 +320,64 @@ def test_failed_bar_lookup_names_the_failure_even_when_the_analyst_answered():
         card = validate_card(analysis, m, LOCAL)
         assert set(sources(card).values()) == {"local"}
         assert card["warnings"] == ["시세(일봉) 조회 실패로 기본 계산을 사용했습니다."]
+
+
+@pytest.mark.parametrize("name,spec,cause", [
+    ("low", ("약 3천원", ["P-2"], "지지 후보"), "price"),
+    ("low", ("2982", ["P-2"], "가" * 201), "reason_length"),
+    ("low", ("2800", ["P-2"], "[NEWS-1] 악재 반영"), "current_4atr"),
+    ("low", ("2982", ["P-9"], "지지 후보"), "unknown_tag"),
+    ("low", ("2982", ["NEWS-1"], "지지 후보"), "no_anchor"),
+    ("high", ("3170", ["P-2"], "저항 후보"), "no_anchor"),
+    ("high", ("3300", ["P-3"], "[NEWS-1] 호재"), "anchor_2atr"),
+    ("low", ("2880", ["P-2"], "지지 후보"), "uncited_stretch"),
+    ("low", ("2982", ["P-2"], "[NEWS-9] 비밀 사유"), "text"),
+])
+def test_rejected_level_logs_its_cause_without_the_reason_text(caplog, name, spec, cause):
+    m = Materials(facts=FACTS, news=NEWS, docs=DOCS, current=D(3100), atr=D(60), code="005930",
+                  extra_numbers={D(3200)})
+    with caplog.at_level("INFO", logger="backend.card_validation"):
+        card = validate_card(proposal(**{name: spec}), m, LOCAL)
+    assert card["levels"][name]["source"] == "local"
+    assert card["warnings"][0] == f"AI {LEVEL_NAMES[name]} 검증 실패로 기본 계산을 사용했습니다."
+    rejected = [r.getMessage() for r in caplog.records if r.levelname == "INFO"]
+    assert rejected == [f"Card level rejected (005930 {name}: {cause})"]
+    assert spec[2] not in caplog.text
+
+
+def test_accepted_levels_log_nothing(caplog):
+    with caplog.at_level("INFO", logger="backend.card_validation"):
+        validate_card(proposal(), M, LOCAL)
+    assert caplog.records == []
+
+
+def test_rejection_log_is_emitted_at_the_default_uvicorn_log_level():
+    import logging
+    from backend import card_validation
+    assert card_validation.logger.getEffectiveLevel() == logging.INFO and card_validation.logger.handlers
+
+
+def test_price_limits_match_the_validator_rules_and_sit_on_ticks():
+    assert price_limits(M) == {
+        "price_min": D(2860), "price_max": D(3340),            # 3100 ± 4×60
+        "sell_reach_min": D(3160), "sell_reach_max": D(3280),  # 3100 + 1~3×60
+        "anchor_gap_max": D(120),                              # 2×60
+        "buy_plain_gap_max": D(90),                            # max(60, 93) floored to the 5-won tick
+    }
+    # Bounds round inward: 3100 ± 244 is 2856~3344, and the nearest 5-won ticks inside are 2860~3340.
+    m = Materials(facts=FACTS, news=NEWS, docs=DOCS, current=D(3100), atr=D(61))
+    limits = price_limits(m)
+    assert (limits["price_min"], limits["price_max"]) == (D(2860), D(3340))
+    assert (limits["sell_reach_min"], limits["sell_reach_max"]) == (D(3165), D(3280))
+    assert price_limits(Materials(facts=FACTS, news=NEWS, docs=DOCS, current=D(3100), atr=None)) is None
+
+
+def test_prices_at_the_limits_pass_the_distance_rules():
+    limits = price_limits(M)
+    # 3340 is 4×ATR above the current price and within 2×ATR of the 3250~3300 zone.
+    card = validate_card(proposal(high=(str(limits["price_max"]), ["P-4"], "[NEWS-1] 매물대 상단 돌파 가정")),
+                         M, LOCAL)
+    assert card["levels"]["high"]["source"] == "ai"
+    over = limits["price_max"] + 10
+    card = validate_card(proposal(high=(str(over), ["P-4"], "[NEWS-1] 매물대 상단 돌파 가정")), M, LOCAL)
+    assert card["levels"]["high"]["source"] == "local"

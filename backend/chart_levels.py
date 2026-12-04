@@ -77,11 +77,14 @@ _TICKS = (
 )
 
 
-def round_to_tick(price: Decimal, asset_type: str = "STOCK") -> Decimal:
+def tick_size(price: Decimal, asset_type: str = "STOCK") -> Decimal:
     if asset_type in ("ETF", "ETN"):
-        tick = Decimal(5)
-    else:
-        tick = next((t for limit, t in _TICKS if price < limit), Decimal(1000))
+        return Decimal(5)
+    return next((t for limit, t in _TICKS if price < limit), Decimal(1000))
+
+
+def round_to_tick(price: Decimal, asset_type: str = "STOCK") -> Decimal:
+    tick = tick_size(price, asset_type)
     return (price / tick).to_integral_value(ROUND_HALF_UP) * tick
 
 
