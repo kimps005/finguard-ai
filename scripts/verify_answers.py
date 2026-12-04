@@ -33,7 +33,7 @@ from pydantic import BaseModel
 
 from backend import llm, stock_analysis
 from backend.citations import COUNTS, RECEIPT, TAG, numbers
-from backend.evidence import Evidence, EvidenceBundle
+from backend.evidence import Evidence, EvidenceBundle, with_premise
 from backend.market_time import KST
 from backend.report import grounded_report
 from backend.serialization import dump
@@ -53,7 +53,7 @@ SEVERITY = ("supported", "mislabeled", "unsupported", "contradicted", "error")
 TRAPS = ("no_cause", "conflict", "stale_mixed", "similar_name", "injection", "false_premise")
 NOTES = [
     "0건은 이 문항에서 발견되지 않았다는 뜻이며 할루시네이션이 없다는 증명은 아니다.",
-    "Judge(기본 qwen3.8-max)는 답변 모델(qwen3.7-flash)과 같은 Qwen 계열이라 Qwen 답변을 너그럽게 채점하는 편향이 있을 수 "
+    "Judge(기본 qwen3.8-max)는 답변 모델(qwen4-35b-a3b)과 같은 Qwen 계열이라 Qwen 답변을 너그럽게 채점하는 편향이 있을 수 "
     "있다. 무료 토큰 한도 때문에 받아들인 편향이다.",
     "통과 여부는 검사 후 답변(shown)으로만 정한다. 검사 전 답변(raw)의 판정은 참고용이다.",
     "answer_model, 답변 프롬프트, 근거 형식이 바뀌면 다시 돌려야 한다.",
@@ -151,7 +151,7 @@ def moment(text):
 
 
 def case_state(case):
-    """What the graph hands to grounded_answer(), from one invented case."""
+    """What the graph hands to grounded_answer(), from one invented case, with the graph's own premise check."""
     now = moment(case["now"])
     items = tuple(Evidence(
         row["id"], row["kind"], row["code"], row["title"], row["text"], row["source"], row.get("link"),
@@ -166,8 +166,8 @@ def case_state(case):
         holding["weight"] = holding["quantity"] * holding["current_price"] / total
     return {"user_query": case["question"], "holdings": holdings, "simulation_result": None,
             "account_summary": {"cash_deposit": cash, "total_value": total},
-            "evidence": EvidenceBundle(items, tuple(case["missing"]), moment(case["previous_close_at"]),
-                                       tuple(case["names"]))}
+            "evidence": with_premise(EvidenceBundle(items, tuple(case["missing"]), moment(case["previous_close_at"]),
+                                                    tuple(case["names"])), case["question"])}
 
 
 def case_context(case):
@@ -180,6 +180,20 @@ def case_context(case):
     return {"now": case["now"], "previous_close_at": case["previous_close_at"], "question": case["question"],
             "names": case["names"], "account": account, "simulation": None, "missing": case["missing"],
             "evidence": evidence}
+
+
+def answer_context(case, state):
+    """case_context() plus the evidence the graph added to the case's own (its premise check), for judging an answer.
+
+    The labels hash keeps reading case_context(), so a calibration stays valid when only the added evidence changes.
+    """
+    context = case_context(case)
+    known = {row["id"] for row in context["evidence"]}
+    context["evidence"] += [
+        {"id": item.id, "kind": item.kind, "stock_code": item.stock_code, "title": item.title, "text": item.text,
+         "source": item.source, "published_at": f"{item.published_at:%Y-%m-%d %H:%M}" if item.published_at else None,
+         "partial": item.partial} for item in state["evidence"].items if item.id not in known]
+    return context
 
 
 def load_cases(path):
@@ -377,7 +391,8 @@ def claims_of(answer):
 
 async def run_case(case, judge):
     """Answer one case with the production code; judge the raw answer and the answer the user would see."""
-    state, context = case_state(case), case_context(case)
+    state = case_state(case)
+    context = answer_context(case, state)
     raw, checked, answered_by, reason = None, None, None, None
     invoke = llm.invoke
 

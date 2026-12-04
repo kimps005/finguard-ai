@@ -134,7 +134,7 @@ def parse_frame(frame):
     return event.removeprefix("event: "), json.loads(data.removeprefix("data: "))
 
 
-@pytest.mark.parametrize("role,model", [("analyst", "qwen3.7-plus"), ("answer", "qwen3.7-flash")])
+@pytest.mark.parametrize("role,model", [("analyst", "qwen3.7-plus"), ("answer", "qwen4-35b-a3b")])
 @pytest.mark.parametrize("status", [403, 429, 400])
 def test_dashscope_quota_falls_back_once_to_gemini(monkeypatch, role, model, status):
     from openai import APIStatusError
@@ -402,7 +402,7 @@ def test_deep_diagnosis_default_models_make_one_dashscope_call_and_no_worker_cal
 
     state = asyncio.run(build_graph(market).ainvoke({"user_query": "포트폴리오 위험 진단"}))
     assert "기준 진단입니다." in state["final_report"]
-    assert llm.ChatOpenAI.call_count == 1 and llm.ChatOpenAI.call_args.kwargs["model"] == "qwen3.7-flash"
+    assert llm.ChatOpenAI.call_count == 1 and llm.ChatOpenAI.call_args.kwargs["model"] == "qwen4-35b-a3b"
     llm.ChatGoogleGenerativeAI.assert_not_called()
 
 

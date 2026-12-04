@@ -498,7 +498,32 @@ def test_account_carries_the_profit_the_model_must_not_compute(monkeypatch):
 def test_prompt_states_the_rules():
     for rule in ("모든 부분", "먼저", "direct", "judgement", "지시", "missing", "now", "전망", "서로 다른 conclusion 주장", "조건의 기준값"):
         assert rule in ANSWER_PROMPT, rule
-    assert len(ANSWER_PROMPT) < 1800
+    assert len(ANSWER_PROMPT) < 2400
+
+
+def test_prompt_states_the_answer_weaknesses_found_by_the_verifier():
+    rules = ("direct=true는 kind=fact이고", "direct=false", "현재가·등락률·거래량", "공시·기사의 내용을 옮긴 사실",
+             "직접 설명하는 자료가 없다", "지어내지 마라", "'연속'", "지지선·저항선", "설명이 다르다",
+             "보유자 관점의 조건부 판단", "질문의 전제와 실제 시세가 다름")
+    for rule in rules:
+        assert rule in ANSWER_PROMPT, rule
+
+
+def test_prompt_names_no_verifier_case():
+    """The rules are general: no stock name, question or figure of the offline cases is in the prompt."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    cases = json.loads((root / "data/eval/answer_cases.json").read_text(encoding="utf-8"))["cases"]
+    words = {name for case in cases for name in case["names"]} | {case["question"] for case in cases}
+    words |= {row["text"] for case in cases for row in case["evidence"]}
+    assert not [word for word in words if word in ANSWER_PROMPT]
+    assert not [n for n in numbers(ANSWER_PROMPT) if n.value >= 10]
+
+
+def test_a_price_fact_marked_direct_false_leaves_no_confidence():
+    """The direct flag means a news or filing states the asked move's cause, as _confidence() counts it."""
+    assert check(fact("현재가는 3,555원입니다.", ["P-1"], direct=False)).confidence is None
+    assert confidence(ev("NEWS-1")) == "보통"
 
 
 # --- the report --------------------------------------------------------------------------------

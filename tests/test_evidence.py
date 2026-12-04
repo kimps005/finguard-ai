@@ -91,6 +91,24 @@ def test_today_bar_and_volume_multiple_are_evidence(market):
     assert market.broker.get_candle_history.await_args.kwargs == {"recent": True}
 
 
+def test_price_items_date_the_earlier_closes(market):
+    market.broker.get_candle_history.return_value = [
+        candle(date(2026, 11, 18), 100, close=3400), candle(PREVIOUS, 2711597, close=3500), candle(TODAY, 8453963)]
+    item, = today_items(collect(market))
+    assert item.text.endswith("이전 종가: 2026-11-19 3,500원, 2026-11-18 3,400원")
+    assert evidence.daily_moves([item])["018880"] == {TODAY: (D(3500), D(3555), "현재가"),
+                                                      PREVIOUS: (D(3400), D(3500), "종가")}
+
+
+def test_the_graph_bundle_flags_a_false_premise(market):
+    question = "한온시스템 왜 급등해?"
+    bundle = collect(market, question=question, user_query=question)
+    item = bundle.items[-1]
+    assert item.text.startswith(evidence.PREMISE_MISMATCH) and "+0.00% 보합" in item.text
+    assert item.id == f"P-{sum(i.id.startswith('P-') for i in bundle.items)}"
+    assert not collect(market, user_query="한온시스템 지금 사도 돼?").items[-1].text.startswith(evidence.PREMISE_MISMATCH)
+
+
 def test_volume_multiple_is_decimal():
     assert evidence.volume_multiple(D(8453963), D(2711597)) == D("3.12")
     assert isinstance(evidence.volume_multiple(D(1), D(3)), D)
