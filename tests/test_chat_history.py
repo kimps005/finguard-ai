@@ -2,6 +2,7 @@
 
 import asyncio
 from decimal import Decimal as D
+import json
 
 import httpx
 import pytest
@@ -9,7 +10,9 @@ import pytest
 from backend import price_card
 from backend.main import ChatRequest, ChatTurn, app, chat_events
 from backend.portfolio_graph import build_graph, target_codes
+from backend.stock_analysis import GroundedAnswer, grounded_answer
 from test_chat_answer import capture_answer
+from test_grounded_answer import NEWS, PRICE, RECEIPT, capture, fact, graph_state, judgement
 from test_module6_langgraph import grounded, parse_frame, position, setup_market
 
 
@@ -134,3 +137,42 @@ def test_graph_answers_a_follow_up_about_the_earlier_stock(monkeypatch):
     assert event == "done" and done["ok"]
     assert [call.args[1] for call in price_card.get_or_build_card.await_args_list] == ["005930"]
     assert [row["stock_code"] for row in done["verified_stock_results"]] == ["005930"]
+
+
+# --- what the answer model sees ------------------------------------------------------------------
+
+def test_earlier_questions_reach_the_answer_model_masked_without_answers(monkeypatch):
+    calls = capture(monkeypatch, GroundedAnswer(conclusion=[fact()]))
+    history = [{"question": f"오래된 질문 {n}", "stock_codes": []} for n in range(2)] + [
+        {"question": f"한온시스템 87654321-01 계좌로 공시 {RECEIPT} 봤어", "stock_codes": ["018880"],
+         "answer": "이전 답변 본문"},
+        {"question": "내 계좌 9876543210 잔고", "stock_codes": []}]
+    asyncio.run(grounded_answer(graph_state(PRICE, NEWS, query="그럼 손절가는?", history=history), ["87654321"]))
+    _, prompt, context, _ = calls[0]
+    # Three at most, oldest first, each the masked question and its codes only.
+    assert context["previous_questions"] == [
+        {"question": "오래된 질문 1", "stock_codes": []},
+        {"question": "한온시스템 (계좌번호 생략) 계좌로 공시 (공시번호 생략) 봤어", "stock_codes": ["018880"]},
+        {"question": "내 계좌 (계좌번호 생략) 잔고", "stock_codes": []}]
+    raw = json.dumps(context, ensure_ascii=False)
+    for secret in (RECEIPT, "87654321", "9876543210", "이전 답변 본문", "오래된 질문 0"):
+        assert secret not in raw, secret
+    assert "previous_questions" in prompt
+
+
+def test_without_history_the_answer_model_input_is_unchanged(monkeypatch):
+    calls = capture(monkeypatch, GroundedAnswer(conclusion=[fact()]))
+    asyncio.run(grounded_answer(graph_state(PRICE, NEWS, history=[])))
+    asyncio.run(grounded_answer(graph_state(PRICE, NEWS)))
+    for call in calls:
+        assert set(call[2]) == {"now", "question", "account", "evidence", "simulation", "missing"}
+
+
+def test_an_earlier_questions_number_is_not_a_source(monkeypatch):
+    texts = ["3,300원 아래면 손절을 검토하는 조건입니다.", "질문하신 3,400원 아래면 비중 축소를 검토합니다."]
+    capture(monkeypatch, GroundedAnswer(conclusion=[judgement(t) for t in texts]))
+    history = [{"question": "한온시스템 3,300원까지 빠지면?", "stock_codes": ["018880"]}]
+    checked = asyncio.run(grounded_answer(graph_state(
+        PRICE, NEWS, query="그럼 3,400원이면 손절가는?", history=history)))
+    # The current question's figure passes; the earlier question's does not.
+    assert [c.text for c in checked.answer.conclusion] == texts[1:]
