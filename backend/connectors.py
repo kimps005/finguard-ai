@@ -1,7 +1,7 @@
 """Module 5 data collectors. Share the broker's HTTP and Redis clients."""
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Awaitable, Mapping
 from datetime import date, datetime, timedelta
 from decimal import Decimal, DecimalException, localcontext
 from email.utils import parsedate_to_datetime
@@ -201,8 +201,13 @@ class ExternalConnectors:
         releases = [LockupRelease(isin, released, shares) for released, shares in sorted(evidence)]
         return releases, sorted({receipt for receipts in evidence.values() for receipt in receipts})
 
-    async def get_lockup(self, stock: Mapping, *, as_of: date | None = None) -> dict:
-        """Use a Module 1 stock_master row and return Module 3-compatible releases."""
+    async def get_lockup(self, stock: Mapping, *, as_of: date | None = None,
+                         indexed: Awaitable | None = None) -> dict:
+        """Use a Module 1 stock_master row and return Module 3-compatible releases.
+
+        `indexed` ends when this request's disclosure ingest does. Only the DART RAG fallback reads
+        those filings, so the FSC lookup starts at once and the fallback alone waits for it.
+        """
         asset_type = stock["asset_type"]
         result = {"asset_type": asset_type, "applicable": asset_type == "STOCK",
                   "source": None, "status": "unavailable", "release_shares": None,
@@ -219,6 +224,8 @@ class ExternalConnectors:
         source, receipts = "fsc", []
         if releases is None:
             source = "dart_rag"
+            if indexed is not None:
+                await indexed
             try:
                 releases, receipts = await self._dart_releases(stock, start, end)
             except _PAYLOAD_ERRORS:

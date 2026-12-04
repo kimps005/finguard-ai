@@ -25,6 +25,11 @@ MARKET_SECONDS = 9
 INGEST_TIMEOUT = 6
 # Ingestion stops this long before the deadline: the events already stored still need one query.
 EVENT_RESERVE = 2
+# Ingestion also stops this long before the deadline: the DART RAG lockup fallback waits for it and then
+# runs two searches. Measured 2026-12-04 on the RTX 5060 Laptop, models warm: two concurrent searches
+# (bge-m3 query + 48 reranked 1,800-char chunks each, one gpu_semaphore) took 3.18-3.52s, median 3.28s
+# over 10 runs. A background resume_ingest batch can hold the GPU for part of the rest.
+LOCKUP_RESERVE = 4
 
 
 @dataclass
@@ -90,35 +95,38 @@ class MarketData:
         clock = asyncio.get_running_loop().time
         deadline = clock() + MARKET_SECONDS
 
-        async def optional(operation, warning, default=None):
+        async def optional(operation, warning, default=None, late=None):
+            # `late`, when given, replaces `warning` for a source the deadline cut off.
             try:
                 async with asyncio.timeout_at(deadline):
                     return await operation
             except Exception as exc:  # CancelledError is not an Exception and still propagates.
                 logger.warning("Score input unavailable (%s)", type(exc).__name__)
-                warnings.append(warning)
+                warnings.append(late if late and isinstance(exc, TimeoutError) else warning)
                 return default
 
-        async def issuer_data(stock):
+        async def ingest(stock):
             # Module 4 owns the issuer lock, index and correction-safe event upserts. A timed-out
             # ingest keeps the receipts it finished and the rest is indexed in the background: a filing
             # longer than INGEST_TIMEOUT would otherwise start over in every request.
-            async def ingest():
-                window = on - timedelta(days=90), on
-                try:
-                    async with asyncio.timeout_at(min(clock() + INGEST_TIMEOUT, deadline - EVENT_RESERVE)):
-                        finished = await self.etl.ingest_stock(stock.stock_code, *window)
-                except TimeoutError:
-                    self.etl.resume_ingest(stock.stock_code, stock.corp_code, *window)
-                    raise
-                if not finished:
-                    raise RuntimeError("Another ingest holds the issuer lock")
+            window = on - timedelta(days=90), on
+            stop = deadline - max(EVENT_RESERVE, LOCKUP_RESERVE)
+            try:
+                async with asyncio.timeout_at(min(clock() + INGEST_TIMEOUT, stop)):
+                    finished = await self.etl.ingest_stock(stock.stock_code, *window)
+            except TimeoutError:
+                self.etl.resume_ingest(stock.stock_code, stock.corp_code, *window)
+                raise
+            if not finished:
+                raise RuntimeError("Another ingest holds the issuer lock")
 
-            await optional(ingest(), f"{stock.corp_name} 최신 공시 적재가 끝나지 않아 저장된 공시로 분석했습니다.")
+        async def stored_events(stock, ingested):
+            await ingested
             return await optional(outstanding_events(stock.corp_code, on),
                                   f"{stock.corp_name} 오버행 이벤트를 불러오지 못해 오버행 점수를 산정하지 않았습니다.")
 
         async def score_inputs(stock, issuer):
+            # issuer: the (ingested, events) tasks shared by the issuer's listings, or None.
             code, name = stock.stock_code, stock.corp_name
             async with asyncio.TaskGroup() as group:
                 flow = group.create_task(optional(
@@ -130,19 +138,26 @@ class MarketData:
                     bars = group.create_task(optional(
                         self.broker.get_daily_bars(code, end - timedelta(days=60), end, asset_type=stock.asset_type),
                         f"{name} 일봉을 불러오지 못해 모멘텀 점수를 산정하지 않았습니다.", ()))
-                    events = await issuer if issuer else None
+                    # Shielded: a lockup cut off by the deadline must not cancel the issuer's shared ingest.
+                    indexed = asyncio.shield(issuer[0]) if issuer else None
                     lockup = group.create_task(optional(
-                        self.external.get_lockup(asdict(stock), as_of=on),
+                        self.external.get_lockup(asdict(stock), as_of=on, indexed=indexed),
                         f"{name} 보호예수 자료를 불러오지 못해 오버행 점수를 산정하지 않았습니다.",
-                        {"status": "unavailable"}))
+                        late=f"{name} 보호예수 조회가 제한 시간 안에 끝나지 않아 오버행 점수를 산정하지 않았습니다."))
+                    events = await issuer[1] if issuer else None
             if flow.result() is None:
                 return None
             inputs = ScoreInputs(stock, flow.result())
             if stock.asset_type == "STOCK":
                 inputs.bars = bars.result()
                 inputs.events = events
-                if lockup.result()["status"] == "ok":
+                # None: the lookup failed and already left its warning.
+                status = lockup.result() and lockup.result()["status"]
+                if status == "ok":
                     inputs.releases = lockup.result()["releases"]
+                elif status == "unavailable":
+                    # Neither FSC nor the indexed filings hold a release schedule for the next 30 days.
+                    warnings.append(f"{name} 보호예수 해제 일정을 확인할 자료가 없어 오버행 점수를 산정하지 않았습니다.")
             return inputs
 
         async with asyncio.TaskGroup() as group:
@@ -154,7 +169,9 @@ class MarketData:
             for code, stock in master.items():
                 corp = stock.corp_code
                 if stock.asset_type == "STOCK" and corp and corp not in issuers:
-                    issuers[corp] = group.create_task(issuer_data(stock))
+                    ingested = group.create_task(optional(
+                        ingest(stock), f"{stock.corp_name} 최신 공시 적재가 끝나지 않아 저장된 공시로 분석했습니다."))
+                    issuers[corp] = ingested, group.create_task(stored_events(stock, ingested))
                     reports[corp] = group.create_task(optional(
                         financial_reports(self.etl, corp, on),
                         f"{stock.corp_name} 재무제표를 불러오지 못해 실적 점수를 산정하지 않았습니다."))
