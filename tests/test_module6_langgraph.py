@@ -16,6 +16,7 @@ from backend.broker import (
 )
 from backend.connectors import ExternalConnectors
 from backend.dart_etl import DartETL
+from backend.finance_calc import LockupRelease
 from backend.main import app, chat_events
 from backend.portfolio_graph import build_graph, route_to_stock_workers
 from backend.portfolio_market import MarketData
@@ -664,3 +665,62 @@ def test_market_phase_returns_what_it_has_when_sources_hang(monkeypatch):
     assert item.events  # ingestion gives up early enough to read the events already stored
     for word in ("환율·금리", "보호예수", "재무제표", "일봉", "최신 공시 적재"):
         assert any(word in warning for warning in warnings), word
+
+
+def lockup_market(monkeypatch, *, fsc, dart, fsc_seconds=0.2, dart_seconds=0.3):
+    """A slow issuer ingest beside the real get_lockup, whose FSC and DART RAG calls are faked.
+
+    The phase is scaled down: a 1s deadline, the ingest stopped 0.5s before it (LOCKUP_RESERVE),
+    one FSC round trip of 0.2s and two DART RAG searches of 0.3s together.
+    """
+    market = setup_market(monkeypatch, [position("000001")])
+    monkeypatch.setattr(portfolio_market, "MARKET_SECONDS", 1.0)
+    monkeypatch.setattr(portfolio_market, "EVENT_RESERVE", 0.1)
+    monkeypatch.setattr(portfolio_market, "LOCKUP_RESERVE", 0.5, raising=False)
+    order = []
+
+    async def slow_ingest(*args, **kwargs):
+        try:
+            await asyncio.sleep(60)
+        finally:
+            order.append("ingest stopped")
+
+    market.etl.ingest_stock.side_effect = slow_ingest
+    external = ExternalConnectors(None, None, fsc_key="key")
+
+    async def fsc_releases(stock, start, end):
+        await asyncio.sleep(fsc_seconds)
+        return fsc
+
+    async def dart_releases(stock, start, end):
+        order.append("dart search")
+        await asyncio.sleep(dart_seconds)
+        return dart, [RECEIPT] if dart else []
+
+    monkeypatch.setattr(external, "_fsc_releases", fsc_releases)
+    monkeypatch.setattr(external, "_dart_releases", dart_releases)
+    external.get_macro_context = market.external.get_macro_context
+    market.external = external
+    return market, order
+
+
+def test_fsc_lockup_does_not_wait_for_a_slow_disclosure_ingest(monkeypatch):
+    release = LockupRelease("KR0000000001", DAY + timedelta(days=5), D(100))
+    market, order = lockup_market(monkeypatch, fsc=[release], dart=[])
+    *_, inputs, warnings = asyncio.run(market.collect())
+    assert inputs["000001"].releases == [release]
+    assert not any("보호예수" in warning for warning in warnings)
+    assert any("최신 공시 적재" in warning for warning in warnings)
+    assert "dart search" not in order
+
+
+def test_dart_lockup_fallback_waits_for_the_ingest_within_its_reserve(monkeypatch):
+    release = LockupRelease("KR0000000001", DAY + timedelta(days=10), D(200))
+    market, order = lockup_market(monkeypatch, fsc=None, dart=[release])
+    *_, inputs, warnings = asyncio.run(market.collect())
+    # The fallback searches the filings this request just indexed, and still ends before the deadline.
+    assert order == ["ingest stopped", "dart search"]
+    assert inputs["000001"].releases == [release]
+    assert inputs["000001"].events
+    assert not any("보호예수" in warning for warning in warnings)
+
