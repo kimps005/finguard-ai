@@ -4,7 +4,7 @@
 
 **국내 주식 계좌 진단 도구. 공시·오버행·수급·거시 지표를 병렬로 수집하고, 수치는 `Decimal` 엔진이 계산하며, LLM은 번호를 붙인 자료를 근거로 사실과 판단을 구분해 답합니다.**
 
-> **채팅 답변은 아직 할루시네이션 검증 전입니다.** 숫자·인용 번호·매수·매도 의견의 근거는 코드가 검사하지만, 주장의 내용이 자료에 있는지는 확인하지 않습니다.
+> **채팅 답변의 할루시네이션 검증은 아직 통과하지 못했습니다.** Judge(`qwen3.8-max`) 보정은 통과했지만, 답변 검증은 축약 1회 실행(30문항 × 1회, 답변 모델 `qwen3.7-flash`)에서 `contradicted`·`unsupported` 4건, `mislabeled` 39건, 입력에 없는 숫자 1건이 남았습니다. 런타임에는 숫자·인용 번호·매수·매도 의견의 근거만 코드가 검사하고, 주장의 내용이 자료에 있는지는 확인하지 않습니다. [결과](#74-채팅-답변-할루시네이션-검증기)
 
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-SSE-009688?logo=fastapi&logoColor=white)
@@ -595,7 +595,7 @@ OpenDART 공개 공시에서 5개 유형(전환사채·신주인수권부사채 
 
 - **dry-run**: 고정된 검색 순위와 발췌 답변으로 점수를 계산합니다. 실제 그래프, 가격 카드 빌더, 답변 검증, SSE 토큰 재구성, 최종 Markdown 채점은 두 모드 모두에서 실행됩니다. 분석가는 두 모드 모두 막아 카드를 로컬 카드로 고정하므로 비교 실행에서는 답변 모델만 달라집니다.
 - **수치 채점**: 오버행 희석률, 보유 평단가, 예상 평단가, 100점 스코어카드를 각각 `Decimal`로 대조합니다(20건 × 4항목 = 80). 예상 평단가는 화면의 시뮬레이션 줄에서, 나머지는 답변 모델에 보낸 계좌와 점수 근거에서 읽고, 누락·중복·불일치는 각각 오류로 집계합니다.
-- **실측**: 연결한 PostgreSQL의 임시 스키마에 발췌 코퍼스를 색인하고 운영 코드의 임베딩·하이브리드 검색·리랭킹·답변 생성을 실행합니다. public 스키마에 pgvector가 활성화된 DB, 스키마 생성 권한, CUDA GPU, `GEMINI_API_KEY`가 필요합니다. Judge 모델은 기본적으로 `JUDGE_MODEL`(gemini-3.8-flash)이며 `--judge-model`로 바꿀 수 있습니다. `--answer-model`은 실행 동안만 `ANSWER_MODEL`을 바꾸고, 결과 JSON에 `answer_model`·`judge_model`을 기록합니다. [RAGAS Faithfulness](https://docs.ragas.io/en/v0.3.9/concepts/metrics/available_metrics/faithfulness/) · [RAGAS Context Precision](https://docs.ragas.io/en/v0.3.9/concepts/metrics/available_metrics/context_precision/)
+- **실측**: 연결한 PostgreSQL의 임시 스키마에 발췌 코퍼스를 색인하고 운영 코드의 임베딩·하이브리드 검색·리랭킹·답변 생성을 실행합니다. public 스키마에 pgvector가 활성화된 DB, 스키마 생성 권한, CUDA GPU, `GEMINI_API_KEY`가 필요합니다. RAGAS는 Gemini 클라이언트로 채점하므로 Judge 모델은 `JUDGE_MODEL`이 아니라 `--judge-model`(기본 `gemini-3.5-flash-lite`)로 정합니다. `--answer-model`은 실행 동안만 `ANSWER_MODEL`을 바꾸고, 결과 JSON에 `answer_model`·`judge_model`을 기록합니다. [RAGAS Faithfulness](https://docs.ragas.io/en/v0.3.9/concepts/metrics/available_metrics/faithfulness/) · [RAGAS Context Precision](https://docs.ragas.io/en/v0.3.9/concepts/metrics/available_metrics/context_precision/)
 
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 scripts/eval_ragas.py --dry-run --format markdown
@@ -647,7 +647,26 @@ TTFE, Fast Path TTFT, Warm Cache는 표본의 최댓값을 사용하고 Cold Cac
 
 ### 7.4 채팅 답변 할루시네이션 검증기
 
-**아직 실행하지 않았습니다(할루시네이션 검증 전).** [`verify_answers.py`](scripts/verify_answers.py)는 서비스가 호출하지 않는 스크립트입니다. 가상 회사·기사·공시·계좌로 만든 [문항 30개](data/eval/answer_cases.json)에 실제 답변 코드를 3회씩 돌리고, `JUDGE_MODEL`이 답변 하나의 주장 전체를 한 번의 호출로 받아 문장별로 인용 근거와 대조하고, 질문의 각 부분에 답했는지는 따로 한 번 판정합니다. 라벨 80개로 Judge를 재는 보정도 라벨을 문항별로 묶어 같은 방식으로 판정합니다. 묶음 응답의 판정 개수가 맞지 않으면 그 묶음 전체가 `error`입니다. 런타임 검사가 잡지 못하는 반대 방향, 다른 회사의 일, 없는 인과, 오래된 자료, 잘못된 fact·direct·concept 표시, 바뀐 전제를 봅니다.
+**현재 상태: Judge 보정은 통과했고, 답변 검증은 축약 1회 실행에서 기준을 통과하지 못했습니다.** 아래 결과 JSON은 git이 무시하는 `data/verify/`에만 있으므로 파일명과 실행 commit을 함께 적습니다. 두 실행 모두 작업 트리에 커밋하지 않은 변경이 있는 상태(`dirty=true`)였습니다.
+
+| 실행 | 결과 |
+| --- | --- |
+| Judge 보정 `calibration-20261204-164725-626830.json` (commit `8fb7323`) | **통과.** `qwen3.8-max`, 라벨 80개, 거짓 검출률 100% (40/40), 오탐률 5% (2/40), `error` 0건 |
+| 답변 검증 `run-20261204-180643-081630.json` (commit `c731c36`) | **미통과, 판정 없음(`passed=null`).** `--repeat 1` 축약 실행(`reduced=true`)이라 30문항 × 1회만 돌았고 PRD의 3회가 아닙니다. 답변 모델은 운영 기본값 `qwen4-35b-a3b`가 아닌 `qwen3.7-flash`이고, 대체 모델 응답은 0건입니다 |
+
+| 기준 | 이전 `run-20261204-171147-213911.json` (commit `ed7c874`) | 최신 `run-20261204-180643-081630.json` (commit `c731c36`) |
+| --- | ---: | ---: |
+| `contradicted`·`unsupported` 0건 | 5 ✗ | 4 ✗ |
+| `mislabeled` 0건 | 55 ✗ | 39 ✗ |
+| 입력에 없는 숫자 0건 | 0 ✓ | 1 ✗ |
+| 질문의 부분에 답함 95% 이상 | 86.36% ✗ | 97.73% ✓ |
+| 번호·지시·시각 위반 0건 | 0 ✓ | 0 ✓ |
+| `error` 0건 | 0 ✓ | 0 ✓ |
+| 완료 문항 | 30/30 | 30/30 |
+
+답변 지시문을 보강한 뒤(commit `c731c36`) `mislabeled`와 답하지 않은 질문 부분은 줄었지만, 입력에 없는 숫자가 1건 새로 나왔습니다. 최신 실행의 문제 사유는 직접 근거(`direct`) 표시 오류 30건, `fact` 표시 오류 8건, 숫자 1건, 기타 4건으로, 주장 표시를 잘못 붙이는 문제가 가장 큽니다. 통과를 주장하려면 이 문제를 고친 뒤 운영 답변 모델 `qwen4-35b-a3b`로 `--repeat 3` 전체 실행을 다시 해야 합니다.
+
+[`verify_answers.py`](scripts/verify_answers.py)는 서비스가 호출하지 않는 스크립트입니다. 가상 회사·기사·공시·계좌로 만든 [문항 30개](data/eval/answer_cases.json)에 실제 답변 코드를 3회씩 돌리고, `JUDGE_MODEL`이 답변 하나의 주장 전체를 한 번의 호출로 받아 문장별로 인용 근거와 대조하고, 질문의 각 부분에 답했는지는 따로 한 번 판정합니다. 라벨 80개로 Judge를 재는 보정도 라벨을 문항별로 묶어 같은 방식으로 판정합니다. 묶음 응답의 판정 개수가 맞지 않으면 그 묶음 전체가 `error`입니다. 런타임 검사가 잡지 못하는 반대 방향, 다른 회사의 일, 없는 인과, 오래된 자료, 잘못된 fact·direct·concept 표시, 바뀐 전제를 봅니다.
 
 | 항목 | 기준 |
 | --- | --- |
@@ -735,7 +754,7 @@ $env:HF_HOME = Join-Path $PWD 'data/huggingface'
 
 ## 8. 알려진 한계
 
-- **할루시네이션 검증 전**: 채팅 답변이 자료에 없는 내용을 말하는 빈도를 아직 재지 않았습니다. 런타임 검사는 주장의 내용을 자료와 대조하지 않으므로 [오프라인 검증기](#74-채팅-답변-할루시네이션-검증기)를 통과하기 전에는 완료로 보지 않습니다.
+- **할루시네이션 검증 미통과**: Judge 보정은 통과했지만 답변 검증은 `qwen3.7-flash`로 돌린 축약 1회 실행에서 `contradicted`·`unsupported` 4건, `mislabeled` 39건, 입력에 없는 숫자 1건이 남았고, 운영 답변 모델 `qwen4-35b-a3b`로는 아직 돌리지 않았습니다. 런타임 검사는 주장의 내용을 자료와 대조하지 않으므로 [오프라인 검증기](#74-채팅-답변-할루시네이션-검증기)를 통과하기 전에는 완료로 보지 않습니다.
 - **실측 지표 미기록**: RAGAS와 지연시간은 dry-run 결과만 있습니다. 실측 값은 위 표의 플레이스홀더에 기록해야 합니다.
 - **종목 마스터 갱신 주기**: 종목 마스터는 서버를 재시작할 때만 갱신됩니다. 운영 환경이라면 스케줄러로 매일 정해진 시각에 갱신하는 편이 맞습니다.
 - **토스증권 예수금**: 토스증권 연결에서는 전체 예수금을 알 수 없어 현금 비중과 시뮬레이션 예상 비중을 표시하지 않습니다.
