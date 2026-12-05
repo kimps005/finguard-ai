@@ -15,8 +15,8 @@ from pydantic import BaseModel, PrivateAttr, StringConstraints, ValidationError,
 
 from backend import dart_rag, llm
 from backend.citations import (
-    CITATION_MARK, CODE, COUNTS, PERIOD, RECEIPT, TAG, TAG_MARK, Number, definitive_order, grounded_order, listed,
-    mask_receipts, numbers, with_rounded,
+    CITATION_MARK, CODE, COUNTS, FOREIGN_SCRIPT, PERIOD, RECEIPT, TAG, TAG_MARK, Number, definitive_order, foreign_fragment,
+    grounded_order, listed, mask_receipts, numbers, with_rounded,
 )
 from backend.market_time import KST
 from backend.serialization import dump
@@ -101,12 +101,12 @@ def fact_text(name, fact):
 
 
 def cited_sentences(text):
-    # Kiwi can attach a leading [DOC-N] to the preceding sentence like a footnote.
-    # Mask markers at equal width, then slice the original at Kiwi's end offsets.
+    # Kiwi can attach a leading [DOC-N] or a Han word ("当日") to the preceding sentence like a footnote.
+    # Mask them at equal width, then slice the original at Kiwi's end offsets.
     if not text.strip():
         return
     masked = text
-    for mark in (CITATION_MARK, TAG_MARK, TAG):
+    for mark in (CITATION_MARK, TAG_MARK, TAG, FOREIGN_SCRIPT):
         masked = mark.sub(lambda m: " " * len(m[0]), masked)
     sentences = dart_rag._kiwi().split_into_sents(masked)
     start = 0
@@ -301,8 +301,8 @@ def _unlisted(claim, text, pool, codes, near):
     return False
 
 
-def _listed_sentences(claim, text, pool, codes, near):
-    """`text` without its sentences that write an unlisted number, and how many those were.
+def _kept_sentences(text, bad):
+    """`text` without its sentences that are `bad` (an unlisted number, another language), and how many went.
 
     None when nothing is left, or when a sentence that stays leaned on one that went (or was limited by it).
     """
@@ -310,7 +310,7 @@ def _listed_sentences(claim, text, pool, codes, near):
     previous_lost = False
     for sentence in cited_sentences(text):
         opening = TAG_MARK.sub("", sentence).lstrip(" ,·\"'“‘")
-        if _unlisted(claim, sentence, pool, codes, near):
+        if bad(sentence):
             if CONTRAST.match(opening):
                 return None, 0
             lost, previous_lost = lost + 1, True
@@ -356,12 +356,14 @@ def _confidence(answer, bundle):
     return "보통" if direct else "낮음"
 
 
-def check_answer(raw: GroundedAnswer, bundle: "EvidenceBundle", allowed: set[Decimal], near=()) -> CheckedAnswer:
+def check_answer(raw: GroundedAnswer, bundle: "EvidenceBundle", allowed: set[Decimal], near=(),
+                 question="") -> CheckedAnswer:
     """Drop each claim that breaks a rule and say how many, without any LLM.
 
     A number must be in the evidence its own claim cites or in `allowed` (question, account, simulation):
     articles are full of other companies' figures. `near` holds current prices that make a small plain
-    number around them price-like.
+    number around them price-like. A sentence in another language (Han, kana, an English word) goes unless
+    `question` or the evidence the claim cites writes the same piece.
     """
     items = {item.id: item for item in bundle.items}
     codes = {item.stock_code for item in bundle.items if item.stock_code}
@@ -378,11 +380,24 @@ def check_answer(raw: GroundedAnswer, bundle: "EvidenceBundle", allowed: set[Dec
         text = plain_text(claim.text)
         tags = list(dict.fromkeys([*claim.basis, *TAG.findall(text)]))
         missing = [tag for tag in tags if tag not in items]
-        if RECEIPT.search(original) or RECEIPT.search(text):
+        # Another language may only repeat what the question or the cited evidence writes.
+        source = "\n".join([question, *bundle.names, *(f"{items[t].title}\n{items[t].text}" for t in tags if t in items)])
+        foreign = 0
+        if not RECEIPT.search(original) and not missing and foreign_fragment(text, source):
+            text, foreign = _kept_sentences(text, lambda sentence: bool(foreign_fragment(sentence, source)))
+            if not text:
+                foreign = None  # no sentence was left in Korean
+            else:
+                # What is left cites only its own tags, and may no longer state the cause the claim stated.
+                tags = list(dict.fromkeys([*claim.basis, *TAG.findall(text)]))
+                claim = claim.model_copy(update={"direct": False})
+        if RECEIPT.search(original) or text and RECEIPT.search(text):
             reason = "receipt"
         elif missing:
             unknown.update(missing)
             reason = "unknown"
+        elif foreign is None:
+            reason = "language"
         elif not TAG_MARK.sub("", text).strip(" .,·-"):
             reason = "malformed"
         elif ungrounded_order(text, tags):
@@ -392,7 +407,7 @@ def check_answer(raw: GroundedAnswer, bundle: "EvidenceBundle", allowed: set[Dec
         elif not tags:
             reason = "basis"
         elif _unlisted(claim, text, pool := [*common, *(n for tag in tags for n in pools[tag])], codes, near):
-            text, lost = _listed_sentences(claim, text, pool, codes, near)
+            text, lost = _kept_sentences(text, lambda sentence: _unlisted(claim, sentence, pool, codes, near))
             reason = None if text and lost else "number"
             if reason is None:
                 # What is left cites only its own tags, and may no longer state the cause the claim stated.
@@ -404,6 +419,7 @@ def check_answer(raw: GroundedAnswer, bundle: "EvidenceBundle", allowed: set[Dec
         if reason:
             dropped[reason] += 1
             return None
+        dropped["foreign"] += foreign
         return claim.model_copy(update={"text": text, "basis": tags})
 
     sections, partial = {}, raw._malformed_conclusion > 0
@@ -418,11 +434,14 @@ def check_answer(raw: GroundedAnswer, bundle: "EvidenceBundle", allowed: set[Dec
     # Counts only: repeating an unverified figure in a warning would show it to the user anyway.
     for reason, label in (("receipt", "공시번호를 그대로 쓴"), ("number", "인용한 근거에 없는 수치가 있는"),
                           ("order", "근거가 없거나 단정적인 매수·매도 지시"), ("basis", "근거 번호가 없는"),
-                          ("concept", "개념 설명에 종목·계좌·시장·금액이 든"), ("malformed", "형식이 잘못된")):
+                          ("concept", "개념 설명에 종목·계좌·시장·금액이 든"), ("language", "다른 언어 조각이 섞인"),
+                          ("malformed", "형식이 잘못된")):
         if dropped[reason]:
             warnings.append(f"{label} 주장 {dropped[reason]}개를 제외했습니다.")
     if dropped["sentence"]:
         warnings.append(f"인용한 근거에 없는 수치가 있는 문장 {dropped['sentence']}개를 제외했습니다.")
+    if dropped["foreign"]:
+        warnings.append(f"다른 언어 조각이 섞인 문장 {dropped['foreign']}개를 제외했습니다.")
     return CheckedAnswer(answer, _confidence(answer, bundle), warnings)
 
 
@@ -464,4 +483,5 @@ async def grounded_answer(state, account_numbers=()) -> CheckedAnswer:
     asked = numbers(ascii_forms(question + " " + ((simulation or {}).get("message") or "")))
     allowed |= {-n.value if n.sign == "-" else n.value for n in asked if n.unit != CODE}
     # Off the event loop: splitting sentences may load Kiwi.
-    return await asyncio.to_thread(check_answer, raw, bundle, allowed, [h["current_price"] for h in state["holdings"]])
+    return await asyncio.to_thread(check_answer, raw, bundle, allowed, [h["current_price"] for h in state["holdings"]],
+                                   question)
