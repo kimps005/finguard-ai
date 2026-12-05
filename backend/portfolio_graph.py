@@ -27,14 +27,29 @@ from backend.timing import timed
 
 logger = logging.getLogger(__name__)
 MAX_TARGETS = 3
+# Earlier turns a request may carry, and the stock codes each may list.
+MAX_HISTORY, MAX_TURN_CODES = 3, 5
+# A question that opens with a connective or points back ("그 종목", "아까 그거") continues the last turn.
+FOLLOW_UP = re.compile(
+    r"^\s*(?:그럼|그러면|그렇다면|그래서|그리고|근데|그런데)(?![가-힣])|"
+    r"그\s*(?:종목|회사|주식)|해당\s*(?:종목|회사)|위\s*종목|그것|그거(?!래)|그건|걔|거기|아까|방금|앞서|"
+    r"앞에서\s*(?:말|얘기|물어)")
+PORTFOLIO = re.compile(r"내계좌|포트폴리오|보유종목")
 # A slow stock_master lookup falls back to the held names instead of delaying the answer.
 MENTION_TIMEOUT = 3
+
+
+class Turn(TypedDict):
+    question: str
+    stock_codes: list[str]
 
 
 class Query(TypedDict):
     user_query: str
     # The stock whose price card is on screen; it is answered about even when not held.
     selected_stock_code: NotRequired[str | None]
+    # The last turns, oldest first: their questions and the stocks each covered, never their answers.
+    history: NotRequired[list[Turn]]
 
 
 class PortfolioState(Query, total=False):
@@ -81,18 +96,31 @@ async def router_node(state):
             "quant_scorecards": {}, "macro_context": None, "simulation_result": None}
 
 
-def target_codes(state) -> list[str]:
-    """The stocks the question names; else the selected one; else the heaviest STOCK holdings, at most three.
+def carried_codes(state) -> list[str]:
+    """The stocks of the latest earlier turn that had any, when the question continues the conversation."""
+    if not FOLLOW_UP.search(state["user_query"]):
+        return []
+    return next((turn["stock_codes"] for turn in reversed(state.get("history") or []) if turn["stock_codes"]), [])
 
-    A question about the whole account uses the heaviest holdings even when a stock is selected.
-    Score inputs are not required: a stock the account does not hold has none, and price_card
-    decides held or not on its own.
+
+def target_codes(state) -> list[str]:
+    """The stocks the question names; else a follow-up's earlier stocks; else the selected one; else the
+    heaviest STOCK holdings, at most three.
+
+    A follow-up ("그럼 손절가는?", "그 종목은?") takes the stocks of the latest turn that had any, over the
+    selected one: it points back at the conversation, not at the card on screen. Only that one turn counts,
+    so an older topic never mixes in. A question about the whole account uses the heaviest holdings even
+    when a stock is selected or carried. Score inputs are not required: a stock the account does not hold
+    has none, and price_card decides held or not on its own.
     """
     query = re.sub(r"\s+", "", state["user_query"])
     selected = state.get("selected_stock_code")
+    portfolio = PORTFOLIO.search(query)
     if mentioned := state.get("mentioned_codes", []):
         codes = mentioned
-    elif selected and not re.search(r"내계좌|포트폴리오|보유종목", query):
+    elif not portfolio and (carried := carried_codes(state)):
+        codes = carried
+    elif selected and not portfolio:
         codes = [selected]
     else:
         stocks = [h for h in state["holdings"] if h["asset_type"] == "STOCK"]
@@ -258,7 +286,7 @@ def build_graph(market: MarketData):
             write({"text": part})
         return {"final_report": "".join(parts), "guardrail_warnings": warnings, **collected}
 
-    # Only the query and the selected code cross the request boundary. No checkpointer retains reducer channels.
+    # Only the query, the selected code and the earlier questions cross the request boundary. No checkpointer retains reducer channels.
     graph = StateGraph(PortfolioState, input_schema=Query)
     for node in (router_node, fast_quote_node, market_data_node, quant_scorecard_node,
                  fan_out_node, stock_worker, guardrail_node, synthesizer_node):

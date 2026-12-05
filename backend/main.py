@@ -8,7 +8,7 @@ from weakref import WeakValueDictionary
 
 from fastapi import FastAPI, Path, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from redis.exceptions import RedisError
 
 from backend import dart_rag, db, price_card
@@ -16,7 +16,7 @@ from backend.broker import BrokerConfigurationError, BrokerConnector, BrokerErro
 from backend.connectors import ExternalConnectors
 from backend.dart_etl import DartETL
 from backend.market_time import candle_poll_delay
-from backend.portfolio_graph import build_graph, target_codes
+from backend.portfolio_graph import MAX_HISTORY, MAX_TURN_CODES, build_graph, target_codes
 from backend.portfolio_market import MarketData
 from backend.price_bands import StockPriceUnavailable, price_band_updates, stock_price_band_updates
 from backend.report import account_view
@@ -165,11 +165,24 @@ async def stock_candles(request: Request, stock_code: Annotated[str, Path(patter
     return Response(content, media_type="application/json", headers=headers)
 
 
+Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+StockCode = Annotated[str, StringConstraints(pattern=r"^[0-9A-Za-z]{6}$")]
+
+
+class ChatTurn(BaseModel):
+    """An earlier question and the stocks its answer covered; the answer text itself is never sent."""
+    model_config = ConfigDict(extra="forbid")
+    question: Question
+    stock_codes: Annotated[list[StockCode], Field(max_length=MAX_TURN_CODES)] = []
+
+
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    user_query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+    user_query: Question
     # The stock whose price card is on screen; the answer covers it even when it is not held.
-    selected_stock_code: Annotated[str, StringConstraints(pattern=r"^[0-9A-Za-z]{6}$")] | None = None
+    selected_stock_code: StockCode | None = None
+    # The last turns, oldest first. A longer list is refused (422) rather than cut, so the client trims it.
+    history: Annotated[list[ChatTurn], Field(max_length=MAX_HISTORY)] = []
 
 
 class PriceBandRequest(BaseModel):
@@ -183,11 +196,13 @@ def sse(event, data):
     return f"event: {event}\ndata: {dump(data)}\n\n"
 
 
-async def chat_events(graph, query, selected_stock_code=None):
+async def chat_events(graph, query, selected_stock_code=None, history=()):
     yield sse("status", {"node": "router_node", "phase": "started"})
     final = {}
     request = {"user_query": query,
-               "selected_stock_code": selected_stock_code.upper() if selected_stock_code else None}
+               "selected_stock_code": selected_stock_code.upper() if selected_stock_code else None,
+               "history": [{"question": turn.question, "stock_codes": [code.upper() for code in turn.stock_codes]}
+                           for turn in history]}
     try:
         with timed("chat.total"):
             async for mode, data in graph.astream(
@@ -243,6 +258,6 @@ async def price_band_events(market, target_stock_code=None):
 @app.post("/api/v1/chat/stream", response_class=StreamingResponse)
 async def chat_stream(body: ChatRequest | PriceBandRequest, request: Request):
     events = (price_band_events(request.app.state.market, body.target_stock_code) if isinstance(body, PriceBandRequest)
-              else chat_events(request.app.state.graph, body.user_query, body.selected_stock_code))
+              else chat_events(request.app.state.graph, body.user_query, body.selected_stock_code, body.history))
     return StreamingResponse(events, media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

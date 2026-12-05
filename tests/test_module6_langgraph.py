@@ -478,7 +478,7 @@ def test_done_event_exposes_every_public_state_field_and_no_internal_one():
     from backend.main import PUBLIC_FIELDS
     from backend.portfolio_graph import PortfolioState
 
-    internal = {"user_query", "selected_stock_code", "stock_analysis_results", "balance", "as_of",
+    internal = {"user_query", "selected_stock_code", "history", "stock_analysis_results", "balance", "as_of",
                 "score_inputs", "mentioned_codes", "collect_deadline", "stock_evidence", "evidence"}
     assert set(PUBLIC_FIELDS) == set(PortfolioState.__annotations__) - internal
 
