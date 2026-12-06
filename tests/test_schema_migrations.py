@@ -1,6 +1,7 @@
 """schema_migrations runner: discovery and checksum without a DB, apply/baseline/rollback against real PostgreSQL."""
 
 from pathlib import Path
+import re
 import shutil
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -42,6 +43,19 @@ def test_transaction_control_in_file_is_rejected(tmp_path, line):
 
 def test_repository_migrations_are_discoverable():
     assert [m.version for m in sm.discover()][:6] == ALL
+
+
+def test_every_caller_uses_the_shared_runner():
+    root = Path(__file__).resolve().parents[1]
+    for rel in ["backend/dart_etl.py", "scripts/build_retrieval_eval.py", "tests/conftest.py"]:
+        text = (root / rel).read_text(encoding="utf-8")
+        assert "apply_migrations" in text, rel
+        assert not re.search(r"\d{3}_\w+\.sql", text), rel  # no hardcoded file names
+
+
+def test_compose_has_no_initdb_mounts():
+    text = (Path(__file__).resolve().parents[1] / "docker-compose.yml").read_text(encoding="utf-8")
+    assert "docker-entrypoint-initdb.d" not in text
 
 
 def test_non_autocommit_connection_is_rejected():

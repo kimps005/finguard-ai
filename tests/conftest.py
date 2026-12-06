@@ -2,16 +2,13 @@
 
 from contextlib import ExitStack
 import os
-from pathlib import Path
 from uuid import uuid4
 
 import psycopg
 import pytest
 
+from backend.schema_migrations import apply_migrations
 import db_guard
-
-
-MIGRATIONS = Path(__file__).resolve().parents[1] / "backend" / "migrations"
 
 
 def pytest_configure(config):
@@ -56,10 +53,8 @@ def open_database(tmp_path_factory):
             conn.execute(f"CREATE SCHEMA {schema}")
             try:
                 conn.execute(f"SET search_path TO {schema}, public")
-                # 004 runs twice to prove the migration is idempotent.
-                for migration in ["001_module1.sql", "004_module4.sql", "004_module4.sql", "005_stock_market.sql",
-                              "006_price_card_log.sql", "007_overhang_refixing.sql", "008_price_card_two_levels.sql"]:
-                    conn.execute((MIGRATIONS / migration).read_text(encoding="utf-8"))
+                # Rerun idempotency is checked in tests/test_schema_migrations.py.
+                apply_migrations(conn)
                 yield dsn, schema
             finally:
                 conn.rollback()
