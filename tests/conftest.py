@@ -85,6 +85,12 @@ def db(database, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def metrics_dir(tmp_path, monkeypatch):
+    """No test writes request metrics into the repository's data/metrics."""
+    monkeypatch.setenv("METRICS_DIR", str(tmp_path / "metrics"))
+
+
+@pytest.fixture(autouse=True)
 def no_card_log(monkeypatch):
     """Price-card tests never write the log; test_card_log.py replaces this with its own spy."""
     from unittest.mock import AsyncMock
