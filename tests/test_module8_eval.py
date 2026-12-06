@@ -325,6 +325,27 @@ def test_latency_rejects_failed_or_incomplete_streams(frames, message):
         asyncio.run(run())
 
 
+def _done_with_rows(rows):
+    return {"holdings": [{"asset_type": "STOCK", "corp_code": "00000001", "weight": "0.4",
+                          "stock_code": "000001"}],
+            "verified_stock_results": rows}
+
+
+def test_check_holdings_accepts_row_with_price_card():
+    latency.check_holdings(_done_with_rows([{"stock_code": "000001", "card": {"name": "카드"}}]),
+                           {"00000001"})
+
+
+@pytest.mark.parametrize("row", [
+    {"stock_code": "000001", "card": None, "warnings": ["카드 생성 실패"]},
+    {"stock_code": "000001", "card": {}},
+    {"stock_code": "000001"},
+])
+def test_check_holdings_rejects_top_stock_without_price_card(row):
+    with pytest.raises(latency.BenchmarkError, match="price card"):
+        latency.check_holdings(_done_with_rows([row]), {"00000001"})
+
+
 def test_live_latency_measures_one_verified_cold_run_before_warm_runs(monkeypatch):
     codes = {"00000001"}
     snapshots = iter([set(), codes])
@@ -339,7 +360,7 @@ def test_live_latency_measures_one_verified_cold_run_before_warm_runs(monkeypatc
         done = {"ok": True, "intent_type": intent, "final_report": report,
                 "holdings": [{"asset_type": "STOCK", "corp_code": "00000001", "weight": "0.4",
                               "stock_code": "000001"}],
-                "verified_stock_results": [{"stock_code": "000001", "analysis_text": "분석"}]}
+                "verified_stock_results": [{"stock_code": "000001", "card": {"name": "가격 카드"}}]}
         content = (latency.sse("status", {"node": "router_node", "phase": "started"})
                    + latency.sse("token", {"text": report}) + latency.sse("done", done))
         return httpx.Response(200, headers={"Content-Type": "text/event-stream"}, content=content)
