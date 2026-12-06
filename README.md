@@ -204,6 +204,7 @@ finguard-ai/
 │   ├── card_validation.py    # 분석가 출력 검증: 순서·ATR 범위·근거 번호·인용·숫자 대조
 │   ├── chart_levels.py       # 이동평균·스윙 고저점·매물대·ATR14 (Decimal)
 │   ├── card_log.py           # 가격 카드 기록(price_card_log)과 10거래일 적중 판정
+│   ├── card_scoring.py       # 가격 카드 10거래일 자동 채점(평일 15:45)과 AI·로컬 적중률 집계
 │   ├── dart_etl.py           # DART 공시·CB/BW/EB 인제스트, Redis 분산 락, 오버행 Upsert
 │   ├── dart_chunks.py        # DART HTML/XML → Markdown 표 청킹(rowspan·colspan, 헤더 복제)
 │   ├── dart_rag.py           # 하이브리드 SQL, Kiwi 토큰화, FP16 임베딩·리랭킹, gpu_semaphore
@@ -639,7 +640,9 @@ TTFE, Fast Path TTFT, Warm Cache는 표본의 최댓값을 사용하고 Cold Cac
 
 ### 7.3 2주 가격 카드 적중률
 
-선택 종목의 카드는 기준일마다 [`price_card_log`](backend/migrations/006_price_card_log.sql)(종목·기준일당 한 행)에 AI 값과 같은 날 로컬 값을 함께 기록합니다. 10거래일이 지나면 확정된 일봉으로 채점합니다. 매수가 유지(기간 최저가 ≥ low × 0.99)와 매도가 도달(기간 최고가 ≥ high)을 AI 카드와 로컬 카드로 나눠 비교해, AI가 로컬 계산보다 나은지 수치로 확인합니다. 미완성 봉은 채점하지 않습니다.
+선택 종목의 카드는 기준일마다 [`price_card_log`](backend/migrations/006_price_card_log.sql)(종목·기준일당 한 행)에 AI 값과 같은 날 로컬 값을 함께 기록합니다. 10거래일이 지나면 확정된 일봉으로 채점합니다. 매수가 유지(기간 최저가 ≥ low × 0.99)와 매도가 도달(기간 최고가 ≥ high)을 AI 카드와 로컬 카드로 나눠 비교해, AI가 로컬 계산보다 나은지 수치로 확인합니다.
+
+백엔드가 기동 직후와 평일 15:45 KST에 자동으로 채점합니다. 이미 채점한 행은 건너뛰고, 미완성 봉은 채점하지 않으며, 놓친 날은 다음 실행에서 따라잡습니다. 집계는 `GET /api/v1/price-cards/hit-rate`로 읽습니다. `days=30|90|all`(기본 90)과 선택 항목 `stock_code`를 받고, 응답에는 `scored`, `pending`, `min_sample`, `last_scored_at`, `metrics[].ai`·`local_same`·`local_all`(각 `{hits, total, rate}`), `stocks[]`(종목별 같은 집계)가 들어 있습니다. AI 적중률은 레벨이 분석가에게서 나온 행만 세고, `rate`는 소수 첫째 자리까지 반올림(half-up)한 Decimal 문자열입니다. 채점된 카드가 20건 미만이면 표본이 적다는 안내를 보여 줍니다. 대시보드의 "카드 적중률" 패널이 이 값을 AI와 로컬 막대로 보여 줍니다. 아래 수동 스크립트도 그대로 쓸 수 있습니다.
 
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 scripts/score_price_cards.py
