@@ -9,7 +9,7 @@ from langchain_core.messages import AIMessage
 from pydantic import BaseModel
 import pytest
 
-from backend import llm, metrics, timing
+from backend import llm, metrics, stock_analysis, timing
 from tests.test_llm import clear_models, status_error
 
 
@@ -166,3 +166,61 @@ def test_fallback_kind():
     assert llm.fallback_kind(status_error(429)) == "quota"
     assert llm.fallback_kind(APITimeoutError(Request("POST", llm.BASE_URL))) == "timeout"
     assert llm.fallback_kind(status_error(503)) == "server_error"
+
+
+# --- Task 3: drops and the local report ---------------------------------------------------------
+
+def test_check_answer_reports_dropped_counts():
+    from test_grounded_answer import judgement
+    from test_grounded_answer import check
+
+    checked = check(judgement(), judgement("무조건 매도하세요."))
+    assert checked.dropped == {"order": 1}
+    assert check(judgement()).dropped == {}
+
+
+def run_graph(market, query="왜 올라?", selected="000001"):
+    from backend.portfolio_graph import build_graph
+
+    return asyncio.run(build_graph(market).ainvoke({"user_query": query, "selected_stock_code": selected}))
+
+
+def test_synthesizer_records_drops_and_local_report(monkeypatch):
+    from test_module6_langgraph import grounded, position, setup_market
+
+    market = setup_market(monkeypatch, [position()])
+
+    async def unavailable(role, instruction, context, schema, **kwargs):
+        raise llm.LLMUnavailable("x", reason="429 한도초과")
+
+    monkeypatch.setattr(llm, "invoke", unavailable)
+    run = metrics.begin()
+    run_graph(market)
+    record = run.record("ok")
+    assert record["local_report"] is True and record["local_report_reason"] == "429 한도초과"
+
+    async def answered(role, instruction, context, schema, **kwargs):
+        return stock_analysis.GroundedAnswer(conclusion=[
+            stock_analysis.Claim(kind="judgement", text="지지선을 지키는지가 관건입니다.", basis=["P-1"]),
+            stock_analysis.Claim(kind="judgement", text="무조건 매도하세요.", basis=["P-1"])])
+
+    monkeypatch.setattr(llm, "invoke", answered)
+    run = metrics.begin()
+    run_graph(market)
+    record = run.record("ok")
+    assert record["local_report"] is False and record["local_report_reason"] is None
+    assert record["kept_claims"] == 1 and record["dropped_claims"] == 1 and record["dropped_by_reason"] == {"order": 1}
+
+
+def test_synthesizer_records_unexpected_answer_error(monkeypatch):
+    from test_module6_langgraph import position, setup_market
+
+    market = setup_market(monkeypatch, [position()])
+
+    async def broken(state, account_numbers=()):
+        raise KeyError("private-detail")
+
+    monkeypatch.setattr(stock_analysis, "grounded_answer", broken)
+    run = metrics.begin()
+    run_graph(market)
+    assert run.record("ok")["local_report_reason"] == "응답 처리 오류"

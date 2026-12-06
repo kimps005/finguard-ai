@@ -2,7 +2,7 @@
 
 import asyncio
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 import html
@@ -244,6 +244,7 @@ class CheckedAnswer:
     answer: GroundedAnswer
     confidence: Literal["높음", "보통", "낮음"] | None  # None unless the conclusion infers a cause or a forecast
     warnings: list[str]
+    dropped: dict[str, int] = field(default_factory=dict)  # per check_answer reason, zero counts left out
 
 
 def ascii_forms(text):
@@ -443,7 +444,8 @@ def check_answer(raw: GroundedAnswer, bundle: "EvidenceBundle", allowed: set[Dec
         warnings.append(f"인용한 근거에 없는 수치가 있는 문장 {dropped['sentence']}개를 제외했습니다.")
     if dropped["foreign"]:
         warnings.append(f"다른 언어 조각이 섞인 문장 {dropped['foreign']}개를 제외했습니다.")
-    return CheckedAnswer(answer, _confidence(answer, bundle), warnings)
+    return CheckedAnswer(answer, _confidence(answer, bundle), warnings,
+                         {reason: count for reason, count in dropped.items() if count})
 
 
 def _decimals(value):
