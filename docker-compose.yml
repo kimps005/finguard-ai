@@ -6,6 +6,7 @@ services:
     environment:
       BACKEND_INTERNAL_URL: ${COMPOSE_BACKEND_INTERNAL_URL:-http://backend:8000}
       APP_ACCESS_PIN: ${APP_ACCESS_PIN:-}
+      BACKEND_INTERNAL_TOKEN: ${BACKEND_INTERNAL_TOKEN:?Set BACKEND_INTERNAL_TOKEN in .env}
     depends_on:
       backend:
         condition: service_healthy
@@ -31,6 +32,7 @@ services:
       PGDATABASE: ${POSTGRES_DB:-finguard}
       PGUSER: ${POSTGRES_USER:-finguard}
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      BACKEND_INTERNAL_TOKEN: ${BACKEND_INTERNAL_TOKEN:?Set BACKEND_INTERNAL_TOKEN in .env}
       PGCONNECT_TIMEOUT: "5"
       REDIS_URL: ${COMPOSE_REDIS_URL:-redis://redis:6379/0}
       DART_API_KEY: ${DART_API_KEY:-}

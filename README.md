@@ -386,6 +386,7 @@ finguard-ai/
 **결정.** 회원 체계 대신, 브라우저는 Next.js 서버에만 접근하고 FastAPI는 Compose 내부(`expose: 8000`)에만 노출합니다. 프론트엔드 포트는 `127.0.0.1:3000`에만 바인딩합니다.
 
 - [`hasValidPin()`](frontend/lib/backend-proxy.ts)은 입력 PIN과 `APP_ACCESS_PIN`을 각각 SHA-256으로 해시한 뒤 `timingSafeEqual`로 비교합니다. 해시로 길이를 맞추므로 길이 차이로 인한 타이밍 정보도 새지 않습니다.
+- 내부 토큰: Next.js 프록시는 백엔드로 보내는 모든 요청에 `X-Internal-Token` 헤더를 붙이고, FastAPI 미들웨어는 `/health`(정확히 일치)를 뺀 모든 요청에서 이 값을 `BACKEND_INTERNAL_TOKEN`과 SHA-256 해시 후 상수 시간으로 비교해 틀리면 401을 냅니다. PIN을 거치지 않은 로컬 프로세스가 백엔드를 직접 불러 계좌 잔고를 읽는 것을 막습니다. 토큰이 없거나 32자 미만이면 백엔드는 시작하지 않으며, `scripts/dev.py`는 비어 있으면 실행마다 새로 만들어 두 서버에 넘깁니다.
 - `forwardJson()`과 채팅 프록시는 백엔드의 에러 본문을 브라우저로 전달하지 않고 고정된 한국어 메시지로 바꿉니다. 모든 응답은 `Cache-Control: no-store`이고, `redirect: "error"`로 리다이렉트를 따라가지 않습니다.
 - 계좌 공급자는 상속 대신 조합으로 구성했습니다. `BrokerConnector`의 `account`에 KIS 또는 토스 공급자를 넣고, 시세·일봉·수급은 두 경우 모두 KIS 실전 도메인을 쓰며 실패하면 PyKRX로 대체합니다.
 
@@ -510,6 +511,7 @@ Copy-Item .env.example .env
 | --- | --- |
 | `POSTGRES_PASSWORD` | 필수. 비어 있으면 Compose가 기동을 거부합니다. |
 | `APP_ACCESS_PIN` | 대시보드 접속 PIN |
+| `BACKEND_INTERNAL_TOKEN` | 프록시와 백엔드 사이 내부 토큰(32자 이상). dev.py는 비면 자동 생성, Docker는 필수 |
 | `DART_API_KEY`, `FSC_SERVICE_KEY` | 종목 마스터 동기화에 둘 다 필요합니다. `FSC_SERVICE_KEY`는 공공데이터포털 일반 인증키(Decoding)이며, KRX상장종목정보·주식시세정보·증권상품시세정보·주식발행정보 각각에 활용신청이 필요합니다. |
 | `TOSS_CLIENT_ID`, `TOSS_CLIENT_SECRET` | 기본 계좌 공급자(`BROKER_PROVIDER=toss`) |
 | `DASHSCOPE_API_KEY`, `GEMINI_API_KEY` | LLM. 비어 있어도 진단은 로컬 결과와 경고로 완료됩니다. |
