@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { pinLimiter } from "./pin-limiter.ts";
 
 export const PIN_HEADER = "X-App-Pin";
 
@@ -13,6 +14,36 @@ export function hasValidPin(request: Request): boolean {
 
 export function privateResponse(message: string, status: number): Response {
   return Response.json({ message }, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+const MIN_PIN_LENGTH = 6;
+let warnedShortPin = false;
+
+export function lockedResponse(retryAfterSeconds: number): Response {
+  const seconds = Math.max(1, Math.ceil(retryAfterSeconds));
+  const minutes = Math.ceil(seconds / 60);
+  const response = privateResponse(`PIN을 여러 번 틀려 접근이 잠겼습니다. ${minutes}분 후 다시 시도해 주세요.`, 429);
+  response.headers.set("Retry-After", String(seconds));
+  return response;
+}
+
+// PIN 보호 라우트의 공통 관문이다. 통과하면 null, 아니면 401 또는 429 응답을 돌려준다.
+export function checkPin(request: Request): Response | null {
+  const expected = process.env.APP_ACCESS_PIN;
+  if (expected && expected.length < MIN_PIN_LENGTH && !warnedShortPin) {
+    warnedShortPin = true;
+    console.warn("[보안] APP_ACCESS_PIN이 6자리보다 짧습니다. 더 긴 PIN을 쓰세요.");
+  }
+  const locked = pinLimiter.retryAfter();
+  if (locked !== null) return lockedResponse(locked);
+  if (hasValidPin(request)) {
+    pinLimiter.reset();
+    return null;
+  }
+  // 헤더가 없거나 서버 PIN이 없으면 추측이 아니므로 세지 않는다.
+  if (!request.headers.get(PIN_HEADER) || !expected) return privateResponse("Unauthorized", 401);
+  const lockSeconds = pinLimiter.recordFailure();
+  return lockSeconds !== null ? lockedResponse(lockSeconds) : privateResponse("Unauthorized", 401);
 }
 
 export function fetchBackend(request: Request, path: string, init?: RequestInit) {

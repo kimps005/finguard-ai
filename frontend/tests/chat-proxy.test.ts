@@ -7,6 +7,7 @@ import remarkGfm from "remark-gfm";
 import { POST } from "../app/api/chat/route.ts";
 import { GET } from "../app/api/account/route.ts";
 import { readChatEvents } from "../lib/chat-stream.ts";
+import { pinLimiter } from "../lib/pin-limiter.ts";
 
 const chatBody = JSON.stringify({ user_query: "내 잔고를 알려 줘" });
 const encoder = new TextEncoder();
@@ -22,7 +23,9 @@ function configureProxy(t: TestContext) {
   const config = { APP_ACCESS_PIN: "test-pin", BACKEND_INTERNAL_URL: "http://backend:8000/" };
   const configuredKeys = Object.keys(config);
   const previous = configuredKeys.map((key) => [key, process.env[key]] as const);
+  pinLimiter.reset();
   t.after(() => {
+    pinLimiter.reset();
     for (const [key, value] of previous) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
