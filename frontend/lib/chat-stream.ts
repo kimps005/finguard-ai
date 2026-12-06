@@ -1,3 +1,5 @@
+import type { Turn } from "./conversation.ts";
+
 export type DecimalString = `${number}`;
 
 export interface Holding {
@@ -40,6 +42,8 @@ export type Scorecards = Record<string, {
 export interface Diagnosis extends Portfolio {
   ok: true;
   intent_type: "fast_lookup" | "deep_diagnosis" | "simulation";
+  /** The server read this question as a continuation of the previous turns. */
+  followup: boolean;
   quant_scorecards: Scorecards;
   macro_context: Record<string, unknown> | null;
   simulation_result: Record<string, unknown> | null;
@@ -143,10 +147,16 @@ export interface ChatRequest {
   user_query: string;
   /** The stock whose price card is on screen; the answer covers it even when it is not held. */
   selected_stock_code?: string;
+  /** The last few turns of this conversation, oldest first; absent for a fresh question. */
+  history?: Turn[];
 }
 
-export function chatRequest(user_query: string, selected_stock_code?: string): ChatRequest {
-  return selected_stock_code ? { user_query, selected_stock_code } : { user_query };
+export function chatRequest(user_query: string, selected_stock_code?: string, history: Turn[] = []): ChatRequest {
+  return {
+    user_query,
+    ...(selected_stock_code ? { selected_stock_code } : {}),
+    ...(history.length ? { history } : {}),
+  };
 }
 
 /** The access PIN was rejected or has expired; the caller should lock the dashboard. */

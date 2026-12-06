@@ -11,6 +11,7 @@ import { describeTask, displayField, stageNames } from "../lib/progress-labels";
 import {
   SessionExpired, chatRequest, streamChat, type AccountSnapshot, type DecimalString, type Scorecards, type Status, type StockSearchResult,
 } from "../lib/chat-stream";
+import { nextHistory, type Turn } from "../lib/conversation";
 import PriceOutlook, { WATCHLIST } from "./price-outlook";
 
 const PIN_KEY = "finguard-app-pin";
@@ -124,6 +125,7 @@ export default function Dashboard() {
   const [simulationCode, setSimulationCode] = useState("");
   const [stock, setStock] = useState<StockSearchResult>(WATCHLIST[0]);
   const [query, setQuery] = useState("");
+  const [history, setHistory] = useState<Turn[]>([]);
   const [analysis, dispatch] = useReducer(analysisReducer, idleRun);
   const { topic, running, elapsed, statuses, report, warnings, error: analysisError } = analysis;
   const requestRef = useRef<AbortController | null>(null);
@@ -151,6 +153,7 @@ export default function Dashboard() {
     setSimulationCode("");
     setStock(WATCHLIST[0]);
     setQuery("");
+    setHistory([]);
     dispatch({ type: "reset" });
     setAccessError(message);
     setChecking(false);
@@ -227,7 +230,7 @@ export default function Dashboard() {
 
     try {
       // The chat answers about the card on screen as well as the holdings the question names.
-      const events = streamChat(chatRequest(question, stock.stock_code), { pin, pinHeader: PIN_HEADER, signal: controller.signal },
+      const events = streamChat(chatRequest(question, stock.stock_code, history), { pin, pinHeader: PIN_HEADER, signal: controller.signal },
                                 "진단을 시작할 수 없습니다. 다시 시도해 주세요.");
       for await (const item of events) {
         if (item.event === "status") {
@@ -242,6 +245,7 @@ export default function Dashboard() {
           dispatch({ type: "done", report: result.final_report, warnings: result.guardrail_warnings,
                      elapsed: performance.now() - startedAt });
           setAccountError("");
+          setHistory((previous) => nextHistory(previous, question, result));
           setAccount((current) => ({
             holdings: result.holdings,
             account_summary: {
@@ -439,6 +443,10 @@ export default function Dashboard() {
                   {running ? <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
                   {running ? "분석 중" : "질문하기"}
                 </button>
+                {history.length > 0 && (
+                  <button type="button" className="ghost-button" aria-label="이전 질문 맥락 지우기" disabled={questionDisabled}
+                    onClick={() => setHistory([])}>새 대화</button>
+                )}
               </form>
 
               <div className="quick-actions" role="group" aria-label="자주 쓰는 진단">

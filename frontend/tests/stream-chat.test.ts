@@ -40,3 +40,18 @@ test("a rejected PIN raises SessionExpired and other failures raise the caller's
   await assert.rejects(collect(streamChat({}, options, "시작 실패")),
     (error: Error) => !(error instanceof SessionExpired) && error.message === "시작 실패");
 });
+
+test("a chat question carries the recent turns only when there are any", async (t) => {
+  const bodies: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)));
+    return new Response('event: done\ndata: {"ok":false}\n\n', { headers: { "Content-Type": "text/event-stream" } });
+  });
+  const turn = { user_query: "한온시스템 20%?", intent_type: "simulation" as const, target_codes: ["018880"] };
+  await collect(streamChat(chatRequest("그거 30%로 하면?", "005930", [turn]), options, "시작 실패"));
+  await collect(streamChat(chatRequest("그거 30%로 하면?", "005930", []), options, "시작 실패"));
+  assert.deepEqual(bodies, [
+    { user_query: "그거 30%로 하면?", selected_stock_code: "005930", history: [turn] },
+    { user_query: "그거 30%로 하면?", selected_stock_code: "005930" },
+  ]);
+});
