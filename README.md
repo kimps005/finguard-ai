@@ -579,6 +579,21 @@ Ctrl+C를 누르면 두 서버가 함께 종료되고 DB와 Redis는 계속 실�
 
 백엔드만 따로 실행할 때는 `python -m backend.server [--reload]`를 사용합니다. Linux·macOS에서는 `./.venv/bin/python scripts/dev.py`로 실행합니다.
 
+### 6.4 요청 지표
+
+채팅 요청마다 `request_id`(12자리 16진수)를 발급해 응답 헤더 `X-Request-ID`와 SSE `done`·`error`에 싣고, 요청 하나당 지표 한 줄을 `data/metrics/requests-YYYY-MM-DD.jsonl`(KST 날짜)에 덧붙입니다. 화면의 오류 문구 끝에 `(요청 ID: …)`가 붙으므로 그 ID로 해당 줄을 찾을 수 있습니다.
+
+- **기록 항목**: 의도, 대상 종목 수, 성공·실패·중단 상태, 단계별·전체 소요 시간, 모델별 LLM 호출 수·실패 수·입력/출력 토큰, Gemini 전환 여부와 사유 종류(`quota`·`timeout`·`server_error`·`no_dashscope_key`), 남은·Drop된 주장 수와 Drop된 문장 수, 경고 수, 로컬 리포트 대체 여부.
+- **기록하지 않는 것**: 질문 원문, 계좌번호, 금액, API 키·토큰, 경고 문구, 예외 메시지, 종목명·코드.
+- **보존**: 무기한이며 자동 삭제는 없습니다. 지표를 쓰다 실패해도 채팅 답변은 정상적으로 나갑니다.
+- **위치 변경**: `METRICS_DIR` 환경 변수. Compose는 `./data/metrics`를 백엔드 컨테이너의 `/app/data/metrics`에 연결합니다.
+
+기간별 집계(성공·대체·로컬 리포트·Drop 비율, p50/p95 지연, 모델별 토큰 합계)는 다음 명령으로 봅니다. `--by`는 `day`(기본)·`week`·`month`·`all`, `--since`·`--until`은 `YYYY-MM-DD`입니다.
+
+```powershell
+.\.venv\Scripts\python.exe scripts\report_metrics.py --by day
+```
+
 ---
 
 ## 7. 평가와 테스트
