@@ -136,8 +136,13 @@ type ChatEvent =
   | { event: "status"; data: Status }
   | { event: "token"; data: { text: string } }
   | { event: "price_bands"; data: BandSnapshot }
-  | { event: "error"; data: { message: string } }
-  | { event: "done"; data: Diagnosis | (BandSnapshot & { ok: true; mode: "price_bands" }) | { ok: false } };
+  | { event: "error"; data: { message: string; request_id?: string } }
+  | { event: "done"; data: Diagnosis | (BandSnapshot & { ok: true; mode: "price_bands" }) | { ok: false; request_id?: string } };
+
+/** Appends the server-side request id so an error message can be matched to its metrics line. */
+export function withRequestId(message: string, requestId?: string): string {
+  return requestId ? `${message} (요청 ID: ${requestId})` : message;
+}
 
 export interface ChatRequest {
   user_query: string;
