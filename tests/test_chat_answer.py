@@ -103,7 +103,7 @@ def test_answer_context_has_question_and_account_but_no_account_number(monkeypat
     event, done = stream(market, query)[-1]
     assert event == "done" and done["ok"]
     role, _, context = calls[0]
-    assert set(context) == {"now", "question", "account", "evidence", "simulation", "missing"}
+    assert set(context) == {"now", "question", "history", "account", "evidence", "simulation", "missing"}
     # The question goes verbatim except account numbers: configured ones and account-like digit runs.
     masked = "(계좌번호 생략)"
     assert context["question"] == f"{stock.name} 계좌 {masked}과 모의 {masked}, {masked}번으로 추가매수할까? 홀드할까?"

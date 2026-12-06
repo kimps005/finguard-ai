@@ -438,7 +438,7 @@ def test_answer_prompt_carries_the_evidence_by_tag_and_never_a_receipt(monkeypat
     assert stock_analysis.ANSWER_HEADING in state["final_report"]
     synthesis = llm.ChatGoogleGenerativeAI.return_value.with_structured_output.return_value.ainvoke
     context = json.loads(synthesis.await_args.args[0][-1][1])
-    assert set(context) == {"now", "question", "account", "evidence", "simulation", "missing"}
+    assert set(context) == {"now", "question", "history", "account", "evidence", "simulation", "missing"}
     assert context["question"] == query
     filing, = [row for row in context["evidence"] if row["kind"] == "filing"]
     assert (filing["id"], filing["title"], filing["text"]) == ("DOC-1", "발행결정", "희석률은 3.5%다.")
