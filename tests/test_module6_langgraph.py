@@ -355,6 +355,53 @@ def test_simulation_uses_orderable_cash_and_module3(monkeypatch):
     assert result["weight"] == D("0.3") and "예상 비중은 30.00%입니다." in state["final_report"]
 
 
+def sim_turn(h, ratio=40):
+    return {"user_query": f"{h.name} 주문 가능 현금의 {ratio}%로 추매하면?", "intent_type": "simulation",
+            "target_codes": [h.stock_code]}
+
+
+def test_followup_ratio_change_simulates_previous_stock(monkeypatch):
+    h = position(asset="ETF")
+    market = setup_market(monkeypatch, [h])
+    market.orderable_cash = AsyncMock(return_value=D(500))
+    state = asyncio.run(build_graph(market).ainvoke(
+        {"user_query": "그거 20%로 하면?", "history": [sim_turn(h)]}))
+    assert state["followup"] is True and state["intent_type"] == "simulation"
+    result = state["simulation_result"]
+    assert result["stock_code"] == h.stock_code
+    # 20% of 500 is 100 won: one share at 100, not the 200 a 40% budget would buy.
+    assert result["buy_quantity"] == D(1) and result["remaining_cash"] == D(400)
+
+
+def test_followup_stock_change_keeps_previous_budget(monkeypatch):
+    first, second = position("000001", asset="ETF", weight="0.3"), position("000002", asset="ETF", weight="0.4")
+    market = setup_market(monkeypatch, [first, second])
+    market.orderable_cash = AsyncMock(return_value=D(500))
+    state = asyncio.run(build_graph(market).ainvoke(
+        {"user_query": f"그럼 {second.name}은?", "history": [sim_turn(first)]}))
+    result = state["simulation_result"]
+    assert state["followup"] is True and result["stock_code"] == second.stock_code
+    assert result["buy_quantity"] == D(2) and result["remaining_cash"] == D(300)
+
+
+def test_followup_simulation_without_carried_stock_asks_again(monkeypatch):
+    h = position(asset="ETF")
+    market = setup_market(monkeypatch, [h])
+    market.orderable_cash = AsyncMock(return_value=D(500))
+    turn = sim_turn(h) | {"target_codes": []}
+    state = asyncio.run(build_graph(market).ainvoke({"user_query": "그거 30%로 하면?", "history": [turn]}))
+    assert state["simulation_result"] == {"message": "시뮬레이션할 보유 종목명 또는 종목코드 한 개를 지정해 주세요."}
+
+
+def test_topic_change_resets_context(monkeypatch):
+    h = position(asset="ETF")
+    market = setup_market(monkeypatch, [h])
+    state = asyncio.run(build_graph(market).ainvoke(
+        {"user_query": "그건 그렇고 환율 영향은?", "history": [sim_turn(h)]}))
+    assert state["intent_type"] == "deep_diagnosis" and state["followup"] is False
+    assert state["simulation_result"] is None
+
+
 def test_provider_error_terminates_stream(monkeypatch):
     market = setup_market(monkeypatch, [])
     market.broker.get_balance.side_effect = RuntimeError("private-provider-detail")
@@ -366,13 +413,19 @@ def test_provider_error_terminates_stream(monkeypatch):
     assert frames[-1][1] == {"ok": False} and "private-provider-detail" not in str(frames)
 
 
+GOOD_TURN = {"user_query": "한온시스템 20% 추매하면?", "intent_type": "simulation", "target_codes": ["018880"]}
+HISTORY_ERRORS = [[GOOD_TURN] * 4, [GOOD_TURN | {"target_codes": ["00593"]}],
+                  [GOOD_TURN | {"intent_type": "chat"}], [GOOD_TURN | {"user_query": "가" * 4001}]]
+
+
 def test_health_and_request_boundary():
     async def check():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
             assert (await client.get("/health")).json() == {"status": "ok"}
             for payload in ({"user_query": "  "}, {"user_query": "잔고", "stock_analysis_results": [{}]},
                             {"user_query": "잔고", "selected_stock_code": "00593"},
-                            {"user_query": "잔고", "selected_stock_code": "005930;"}):
+                            {"user_query": "잔고", "selected_stock_code": "005930;"},
+                            *({"user_query": "잔고", "history": history} for history in HISTORY_ERRORS)):
                 response = await client.post("/api/v1/chat/stream", json=payload)
                 assert response.status_code == 422
     asyncio.run(check())
@@ -479,7 +532,8 @@ def test_done_event_exposes_every_public_state_field_and_no_internal_one():
     from backend.portfolio_graph import PortfolioState
 
     internal = {"user_query", "selected_stock_code", "stock_analysis_results", "balance", "as_of",
-                "score_inputs", "mentioned_codes", "collect_deadline", "stock_evidence", "evidence"}
+                "score_inputs", "mentioned_codes", "collect_deadline", "stock_evidence", "evidence", "history",
+                "carried_codes", "carried_budget", "history_questions"}
     assert set(PUBLIC_FIELDS) == set(PortfolioState.__annotations__) - internal
 
 
