@@ -19,6 +19,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from backend.broker import KST
+from backend.internal_auth import TOKEN_ENV, TOKEN_HEADER
 from backend.main import sse
 
 
@@ -200,8 +201,8 @@ def markdown(report):
     return "\n".join(lines)
 
 
-async def run_live(args):
-    async with httpx.AsyncClient(timeout=args.timeout) as client:
+async def run_live(args, token):
+    async with httpx.AsyncClient(timeout=args.timeout, headers={TOKEN_HEADER: token}) as client:
         async with asyncio.timeout(args.timeout * (args.samples * 2 + 1)):
             return await live(client, args.base_url.rstrip("/") + PATH, args.cache_dsn,
                               set(args.corp_code), args.samples)
@@ -222,8 +223,11 @@ def main():
     if not args.dry_run and (not args.cache_dsn or not args.corp_code
                              or any(not re.fullmatch(r"[0-9]{8}", code) for code in args.corp_code)):
         parser.error("Live measurement requires LATENCY_TEST_DSN or --cache-dsn and one or more 8-digit --corp-code values")
+    token = os.getenv(TOKEN_ENV)
+    if not args.dry_run and not token:
+        parser.error(f"Live measurement requires {TOKEN_ENV} in the environment (the same value the backend runs with)")
     try:
-        report = asyncio.run(dry_run(args.samples) if args.dry_run else run_live(args))
+        report = asyncio.run(dry_run(args.samples) if args.dry_run else run_live(args, token))
     except BenchmarkError as exc:
         parser.exit(2, f"{exc}\n")
     except (httpx.HTTPError, psycopg.Error, TimeoutError) as exc:
