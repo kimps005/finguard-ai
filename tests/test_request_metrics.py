@@ -1,11 +1,16 @@
+import asyncio
 from datetime import datetime
 import json
 import logging
 from zoneinfo import ZoneInfo
 
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage
+from pydantic import BaseModel
 import pytest
 
-from backend import metrics, timing
+from backend import llm, metrics, timing
+from tests.test_llm import clear_models, status_error
 
 
 SCHEMA_KEYS = {
@@ -96,3 +101,68 @@ def test_write_failure_is_logged_not_raised(tmp_path, monkeypatch, caplog):
     assert record["status"] == "ok"
     [warning] = [r.getMessage() for r in caplog.records]
     assert warning.startswith("Request metrics write failed (") and str(blocker) not in warning
+
+
+class Reply(BaseModel):
+    text: str
+
+
+def fake_dashscope(monkeypatch, *, usage=None, error=None):
+    async def invoke_dashscope(role, model, key, messages, schema, *, timeout):
+        if error:
+            raise error
+        chat = GenericFakeChatModel(messages=iter([AIMessage(content="ok", usage_metadata=usage,
+                                                         response_metadata={"model_name": "provider-model"})]))
+        await chat.ainvoke("x")
+        return Reply(text="ok")
+
+    clear_models(monkeypatch)
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "dash")
+    monkeypatch.setattr(llm, "invoke_dashscope", invoke_dashscope)
+
+
+def test_invoke_records_tokens_from_usage_callback(monkeypatch):
+    fake_dashscope(monkeypatch, usage={"input_tokens": 120, "output_tokens": 30, "total_tokens": 150})
+    run = metrics.begin()
+    asyncio.run(llm.invoke("answer", "지시", "문맥", Reply))
+    entry = run.record("ok")["llm"][llm.model_name("answer")]
+    assert (entry["calls"], entry["input_tokens"], entry["output_tokens"]) == (1, 120, 30)
+
+
+def test_invoke_records_fallback_kind(monkeypatch):
+    fake_dashscope(monkeypatch, error=TimeoutError())
+    monkeypatch.setenv("GEMINI_API_KEY", "gem")
+
+    async def invoke_gemini(role, model, messages, schema, *, timeout=30):
+        return Reply(text="g")
+
+    monkeypatch.setattr(llm, "invoke_gemini", invoke_gemini)
+    run = metrics.begin()
+    assert asyncio.run(llm.invoke("answer", "지시", "문맥", Reply)).text == "g"
+    record = run.record("ok")
+    assert record["fallback"] is True and record["fallback_reasons"] == ["timeout"]
+    assert record["llm"][llm.model_name("answer")]["calls"] == 1
+    assert record["llm"][llm.model_name("answer")]["failures"] == 1
+    assert record["llm"][llm.model_name("fallback")]["calls"] == 1
+
+
+def test_invoke_without_dashscope_key_records_no_key(monkeypatch):
+    clear_models(monkeypatch)
+    monkeypatch.delenv("DASHSCOPE_API_KEY", raising=False)
+
+    async def invoke_gemini(role, model, messages, schema, *, timeout=30):
+        return Reply(text="g")
+
+    monkeypatch.setattr(llm, "invoke_gemini", invoke_gemini)
+    run = metrics.begin()
+    asyncio.run(llm.invoke("answer", "지시", "문맥", Reply))
+    assert run.record("ok")["fallback_reasons"] == ["no_dashscope_key"]
+
+
+def test_fallback_kind():
+    from httpx import Request
+    from openai import APITimeoutError
+
+    assert llm.fallback_kind(status_error(429)) == "quota"
+    assert llm.fallback_kind(APITimeoutError(Request("POST", llm.BASE_URL))) == "timeout"
+    assert llm.fallback_kind(status_error(503)) == "server_error"
