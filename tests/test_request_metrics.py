@@ -2,6 +2,7 @@ import asyncio
 from datetime import datetime
 import json
 import logging
+import re
 from zoneinfo import ZoneInfo
 
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
@@ -224,3 +225,118 @@ def test_synthesizer_records_unexpected_answer_error(monkeypatch):
     run = metrics.begin()
     run_graph(market)
     assert run.record("ok")["local_report_reason"] == "응답 처리 오류"
+
+
+# --- Task 4: request_id and the record written by chat_events ---------------------------------------
+
+def chat_frames(market, query, selected=None):
+    from backend.main import chat_events
+    from backend.portfolio_graph import build_graph
+    from test_module6_langgraph import parse_frame
+
+    async def read():
+        return [parse_frame(frame) async for frame in chat_events(build_graph(market), query, selected)]
+    return asyncio.run(read())
+
+
+def answer_with(monkeypatch, text="지지선을 지키는지가 관건입니다."):
+    async def invoke(role, instruction, context, schema, **kwargs):
+        return stock_analysis.GroundedAnswer(conclusion=[
+            stock_analysis.Claim(kind="judgement", text=text, basis=["P-1"])])
+
+    monkeypatch.setattr(llm, "invoke", invoke)
+
+
+def test_chat_writes_one_record_without_sensitive_text(monkeypatch, tmp_path):
+    from test_module6_langgraph import position, setup_market
+
+    market = setup_market(monkeypatch, [position()])
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test-secret-123")
+    answer_with(monkeypatch)
+    frames = chat_frames(market, "계좌 12345678-01로 삼성전자 5,000,000원 추매하면?", "000001")
+    event, done = frames[-1]
+    assert event == "done" and done["ok"] is True
+    [line] = lines(tmp_path)
+    record = json.loads(line)
+    assert set(record) == set(metrics.SCHEMA_KEYS) == SCHEMA_KEYS
+    for secret in ("12345678", "5,000,000", "5000000", "sk-test-secret", "삼성전자", "추매", "종목000001", "000001"):
+        assert secret not in line
+    assert record["request_id"] == done["request_id"] and len(record["request_id"]) == 12
+    assert record["status"] == "ok" and record["kind"] == "chat"
+    assert record["intent_type"] == done["intent_type"] and record["target_count"] == len(done["verified_stock_results"])
+    assert record["warnings"] == len(done["guardrail_warnings"])
+    assert "chat.answer" in record["stages"] and "chat.total" not in record["stages"]
+
+
+def test_failed_chat_record_and_error_event_carry_request_id(monkeypatch, tmp_path):
+    from test_module6_langgraph import setup_market
+
+    market = setup_market(monkeypatch, [])
+    market.broker.get_balance.side_effect = RuntimeError("private-provider-detail")
+    frames = chat_frames(market, "잔고 조회")
+    (error_event, error), (done_event, done) = frames[-2:]
+    assert (error_event, done_event) == ("error", "done") and done["ok"] is False
+    [line] = lines(tmp_path)
+    record = json.loads(line)
+    assert error["request_id"] == done["request_id"] == record["request_id"] and record["status"] == "failed"
+    assert "private-provider-detail" not in line
+
+
+def test_cancelled_stream_writes_cancelled_record(monkeypatch, tmp_path):
+    from backend.main import chat_events
+    from backend.portfolio_graph import build_graph
+    from test_module6_langgraph import position, setup_market
+
+    market = setup_market(monkeypatch, [position()])
+    answer_with(monkeypatch)
+
+    async def read_one():
+        events = chat_events(build_graph(market), "왜 올라?", "000001")
+        await events.__anext__()
+        await events.aclose()
+
+    asyncio.run(read_one())
+    [line] = lines(tmp_path)
+    assert json.loads(line)["status"] == "cancelled"
+
+
+def test_cancelled_after_midstream_frame_writes_one_cancelled_record(monkeypatch, tmp_path):
+    from backend.main import chat_events
+    from backend.portfolio_graph import build_graph
+    from test_module6_langgraph import position, setup_market
+
+    market = setup_market(monkeypatch, [position()])
+    answer_with(monkeypatch)
+
+    async def read_some():
+        events = chat_events(build_graph(market), "왜 올라?", "000001")
+        for _ in range(4):
+            await events.__anext__()
+        await events.aclose()
+
+    asyncio.run(read_some())
+    [line] = lines(tmp_path)
+    assert json.loads(line)["status"] == "cancelled"
+
+
+def test_chat_stream_sets_request_id_header(monkeypatch, tmp_path):
+    import httpx
+    from backend.main import app
+    from backend.portfolio_graph import build_graph
+    from test_module6_langgraph import parse_frame, position, setup_market
+
+    market = setup_market(monkeypatch, [position()])
+    monkeypatch.setattr(app.state, "graph", build_graph(market), raising=False)
+    answer_with(monkeypatch)
+
+    async def post(payload):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            return await client.post("/api/v1/chat/stream", json=payload)
+
+    response = asyncio.run(post({"user_query": "왜 올라?", "selected_stock_code": "000001"}))
+    header = response.headers["X-Request-ID"]
+    assert re.fullmatch(r"[0-9a-f]{12}", header)
+    frames = [parse_frame(frame) for frame in response.text.split("\n\n") if frame.strip()]
+    assert frames[-1][0] == "done" and frames[-1][1]["request_id"] == header
+    [line] = lines(tmp_path)
+    assert json.loads(line)["request_id"] == header

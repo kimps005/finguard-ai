@@ -363,7 +363,7 @@ def test_provider_error_terminates_stream(monkeypatch):
         return [parse_frame(frame) async for frame in chat_events(build_graph(market), "잔고 조회")]
     frames = asyncio.run(read())
     assert [ev for ev, _ in frames[-2:]] == ["error", "done"]
-    assert frames[-1][1] == {"ok": False} and "private-provider-detail" not in str(frames)
+    assert frames[-1][1]["ok"] is False and len(frames[-1][1]["request_id"]) == 12 and "private-provider-detail" not in str(frames)
 
 
 def test_health_and_request_boundary():
