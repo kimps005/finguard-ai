@@ -57,8 +57,13 @@ def test_health_needs_no_token():
     assert request("/health").status_code == 200
 
 
-@pytest.mark.parametrize("path", ["/health/", "/HEALTH", "//api/v1/account", "/docs", "/openapi.json"])
-def test_only_exact_health_is_public(path):
+def test_readiness_needs_no_token():
+    # The compose healthcheck calls /health/ready without the token; 503 is fine, 401 is not.
+    assert request("/health/ready").status_code != 401
+
+
+@pytest.mark.parametrize("path", ["/health/", "/HEALTH", "/health/ready/", "//api/v1/account", "/docs", "/openapi.json"])
+def test_only_exact_health_paths_are_public(path):
     assert request(path).status_code == 401
 
 
