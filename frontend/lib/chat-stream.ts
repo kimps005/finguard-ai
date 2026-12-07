@@ -1,3 +1,5 @@
+import { LOCKED_MESSAGE, retryAfterSeconds } from "./pin-lockout.ts";
+
 export type DecimalString = `${number}`;
 
 export interface Holding {
@@ -150,7 +152,15 @@ export function chatRequest(user_query: string, selected_stock_code?: string): C
 }
 
 /** The access PIN was rejected or has expired; the caller should lock the dashboard. */
-export class SessionExpired extends Error {}
+export class SessionExpired extends Error {
+  /** 잠금(429)일 때 다시 시도할 수 있을 때까지 남은 초. */
+  readonly retryAfter?: number;
+
+  constructor(message: string, retryAfter?: number) {
+    super(message);
+    this.retryAfter = retryAfter;
+  }
+}
 
 /** POST to the PIN-protected chat proxy and yield its SSE events. */
 export async function* streamChat(payload: object, { pin, pinHeader, signal }: {
@@ -162,6 +172,7 @@ export async function* streamChat(payload: object, { pin, pinHeader, signal }: {
     body: JSON.stringify(payload),
     signal,
   });
+  if (response.status === 429) throw new SessionExpired(LOCKED_MESSAGE, retryAfterSeconds(response)!);
   if (response.status === 401) throw new SessionExpired("접근이 만료되었습니다. PIN을 다시 입력해 주세요.");
   if (!response.ok || !response.body) throw new Error(startError);
   yield* readChatEvents(response.body);

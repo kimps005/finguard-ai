@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { GET as searchStocks } from "../app/api/stocks/search/route.ts";
 import { GET as candles } from "../app/api/v1/stocks/[stock_code]/candles/route.ts";
+import { pinLimiter } from "../lib/pin-limiter.ts";
 
 function configureProxy(t: TestContext) {
   const previous = { pin: process.env.APP_ACCESS_PIN, url: process.env.BACKEND_INTERNAL_URL,
                      token: process.env.BACKEND_INTERNAL_TOKEN };
+  pinLimiter.reset();
   t.after(() => {
+    pinLimiter.reset();
     for (const [key, value] of [["APP_ACCESS_PIN", previous.pin], ["BACKEND_INTERNAL_URL", previous.url],
                                 ["BACKEND_INTERNAL_TOKEN", previous.token]]) {
       if (value === undefined) delete process.env[key as string];
