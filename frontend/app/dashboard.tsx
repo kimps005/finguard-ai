@@ -14,6 +14,7 @@ import {
 import { nextHistory, type Turn } from "../lib/conversation";
 import { LOCKED_MESSAGE, formatRemaining, retryAfterSeconds } from "../lib/pin-lockout";
 import PriceOutlook, { WATCHLIST } from "./price-outlook";
+import CardHitRate from "./card-hit-rate";
 
 const PIN_KEY = "finguard-app-pin";
 const PIN_HEADER = "X-App-Pin";
@@ -458,6 +459,7 @@ export default function Dashboard() {
           <div className="main-column">
             {summary && accountError && <p className="inline-note" role="status">{accountError}</p>}
             <PriceOutlook pin={pin} pinHeader={PIN_HEADER} stock={stock} onStockChange={setStock} onUnauthorized={lock} />
+            <CardHitRate pin={pin} pinHeader={PIN_HEADER} stock={stock} onUnauthorized={lock} />
 
             <section className="sheet diagnosis" aria-labelledby="diagnosis-title" aria-busy={running}>
               <div className="block-head">
