@@ -14,6 +14,7 @@ from backend.broker import (
     KST, LIVE, VIRTUAL, BrokerConfigurationError, BrokerConnector, BrokerError, BrokerSettings, KisAccount,
 )
 from backend.main import app
+from internal_headers import INTERNAL_HEADERS
 from backend.portfolio_market import MarketData
 from backend.sync_stock_master import Stock
 from backend.toss_broker import TossAccount, TossSettings, toss_account
@@ -118,7 +119,7 @@ def test_toss_snapshot_and_cash_use_documented_read_only_api(settings, monkeypat
                                         stock_master=master)
             monkeypatch.setattr(app.state, "market", MarketData(connector, None, None), raising=False)
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
-                                         base_url="http://local") as client:
+                                         base_url="http://local", headers=INTERNAL_HEADERS) as client:
                 return await client.get("/api/v1/account")
 
     response = asyncio.run(read())

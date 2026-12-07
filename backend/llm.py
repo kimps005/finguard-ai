@@ -12,12 +12,14 @@ from weakref import WeakKeyDictionary
 
 from google.genai.types import HarmBlockThreshold, HarmCategory
 from httpx import TimeoutException
+from langchain_core.callbacks import get_usage_metadata_callback
 from langchain_core.exceptions import OutputParserException
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_openai import ChatOpenAI
 from openai import APITimeoutError
 from pydantic import ValidationError
 
+from backend import metrics
 from backend.timing import timed
 
 
@@ -184,6 +186,13 @@ def fallback_error(exc):
     return quota_error(exc) or timed_out(exc) or (status is not None and status >= 500)
 
 
+def fallback_kind(exc) -> Literal["quota", "timeout", "server_error"]:
+    """Fixed-vocabulary reason a DashScope failure switched to Gemini, for the request metrics."""
+    if quota_error(exc):
+        return "quota"
+    return "timeout" if timed_out(exc) else "server_error"
+
+
 async def invoke(role: Role, instruction: str, context: str, schema, *, timeout: float = 30):
     """Use the same structured schema and sanitized messages on both providers.
 
@@ -199,25 +208,33 @@ async def invoke(role: Role, instruction: str, context: str, schema, *, timeout:
     try:
         if not model.startswith("gemini") and key:
             try:
-                with timed("llm", role=role, model=model):
-                    async with asyncio.timeout(cap):
-                        result = await invoke_dashscope(role, model, key, messages, schema, timeout=timeout)
+                with timed("llm", role=role, model=model), get_usage_metadata_callback() as usage:
+                    try:
+                        async with asyncio.timeout(cap):
+                            result = await invoke_dashscope(role, model, key, messages, schema, timeout=timeout)
+                    finally:
+                        metrics.tokens(model, usage.usage_metadata)
                 last_model.set(model)
                 return result
             except Exception as exc:
                 if not fallback_error(exc):
                     raise
                 log_failure(role, model, exc)
+                metrics.fallback(fallback_kind(exc))
             model = model_name("fallback")
             if role == "answer":
                 timeout = cap = ANSWER_FALLBACK_TIMEOUT
             else:
                 timeout = min(timeout, FALLBACK_TIMEOUT)
         elif not model.startswith("gemini"):
+            metrics.fallback("no_dashscope_key")
             model = model_name("fallback")
-        with timed("llm", role=role, model=model):
-            async with asyncio.timeout(cap):
-                result = await invoke_gemini(role, model, messages, schema, timeout=timeout)
+        with timed("llm", role=role, model=model), get_usage_metadata_callback() as usage:
+            try:
+                async with asyncio.timeout(cap):
+                    result = await invoke_gemini(role, model, messages, schema, timeout=timeout)
+            finally:
+                metrics.tokens(model, usage.usage_metadata)
         last_model.set(model)
         return result
     except Exception as exc:

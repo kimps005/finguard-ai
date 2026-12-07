@@ -13,6 +13,7 @@ import pytest
 from backend import llm, price_card, stock_analysis
 from backend.broker import BrokerSettings, Credentials
 from backend.main import app, chat_events
+from internal_headers import INTERNAL_HEADERS
 from backend.portfolio_graph import build_graph, route_to_stock_workers, target_codes
 from backend.stock_analysis import GroundedAnswer
 from test_module6_langgraph import RECEIPT, card_fixture, grounded, parse_frame, position, setup_market
@@ -44,7 +45,8 @@ def test_selected_non_held_stock_gets_a_card_and_answer(monkeypatch):
     calls = capture_answer(monkeypatch, grounded("95원을 지키면 추가매수를 검토할 수 있는 조건입니다.", "P-1"))
 
     async def post(payload):
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test",
+                                     headers=INTERNAL_HEADERS) as client:
             return await client.post("/api/v1/chat/stream", json=payload)
 
     response = asyncio.run(post({"user_query": "추가매수할까? 홀드할까?", "selected_stock_code": "005930"}))
@@ -103,7 +105,7 @@ def test_answer_context_has_question_and_account_but_no_account_number(monkeypat
     event, done = stream(market, query)[-1]
     assert event == "done" and done["ok"]
     role, _, context = calls[0]
-    assert set(context) == {"now", "question", "account", "evidence", "simulation", "missing"}
+    assert set(context) == {"now", "question", "history", "account", "evidence", "simulation", "missing"}
     # The question goes verbatim except account numbers: configured ones and account-like digit runs.
     masked = "(계좌번호 생략)"
     assert context["question"] == f"{stock.name} 계좌 {masked}과 모의 {masked}, {masked}번으로 추가매수할까? 홀드할까?"

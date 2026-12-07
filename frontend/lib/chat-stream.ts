@@ -1,3 +1,6 @@
+import type { Turn } from "./conversation.ts";
+import { LOCKED_MESSAGE, retryAfterSeconds } from "./pin-lockout.ts";
+
 export type DecimalString = `${number}`;
 
 export interface Holding {
@@ -40,6 +43,8 @@ export type Scorecards = Record<string, {
 export interface Diagnosis extends Portfolio {
   ok: true;
   intent_type: "fast_lookup" | "deep_diagnosis" | "simulation";
+  /** The server read this question as a continuation of the previous turns. */
+  followup: boolean;
   quant_scorecards: Scorecards;
   macro_context: Record<string, unknown> | null;
   simulation_result: Record<string, unknown> | null;
@@ -136,21 +141,40 @@ type ChatEvent =
   | { event: "status"; data: Status }
   | { event: "token"; data: { text: string } }
   | { event: "price_bands"; data: BandSnapshot }
-  | { event: "error"; data: { message: string } }
-  | { event: "done"; data: Diagnosis | (BandSnapshot & { ok: true; mode: "price_bands" }) | { ok: false } };
+  | { event: "error"; data: { message: string; request_id?: string } }
+  | { event: "done"; data: Diagnosis | (BandSnapshot & { ok: true; mode: "price_bands" }) | { ok: false; request_id?: string } };
+
+/** Appends the server-side request id so an error message can be matched to its metrics line. */
+export function withRequestId(message: string, requestId?: string): string {
+  return requestId ? `${message} (요청 ID: ${requestId})` : message;
+}
 
 export interface ChatRequest {
   user_query: string;
   /** The stock whose price card is on screen; the answer covers it even when it is not held. */
   selected_stock_code?: string;
+  /** The last few turns of this conversation, oldest first; absent for a fresh question. */
+  history?: Turn[];
 }
 
-export function chatRequest(user_query: string, selected_stock_code?: string): ChatRequest {
-  return selected_stock_code ? { user_query, selected_stock_code } : { user_query };
+export function chatRequest(user_query: string, selected_stock_code?: string, history: Turn[] = []): ChatRequest {
+  return {
+    user_query,
+    ...(selected_stock_code ? { selected_stock_code } : {}),
+    ...(history.length ? { history } : {}),
+  };
 }
 
 /** The access PIN was rejected or has expired; the caller should lock the dashboard. */
-export class SessionExpired extends Error {}
+export class SessionExpired extends Error {
+  /** 잠금(429)일 때 다시 시도할 수 있을 때까지 남은 초. */
+  readonly retryAfter?: number;
+
+  constructor(message: string, retryAfter?: number) {
+    super(message);
+    this.retryAfter = retryAfter;
+  }
+}
 
 /** POST to the PIN-protected chat proxy and yield its SSE events. */
 export async function* streamChat(payload: object, { pin, pinHeader, signal }: {
@@ -162,6 +186,7 @@ export async function* streamChat(payload: object, { pin, pinHeader, signal }: {
     body: JSON.stringify(payload),
     signal,
   });
+  if (response.status === 429) throw new SessionExpired(LOCKED_MESSAGE, retryAfterSeconds(response)!);
   if (response.status === 401) throw new SessionExpired("접근이 만료되었습니다. PIN을 다시 입력해 주세요.");
   if (!response.ok || !response.body) throw new Error(startError);
   yield* readChatEvents(response.body);

@@ -54,3 +54,30 @@ def test_source_snapshot_sees_edits_additions_and_deletions_but_not_bytecode(tmp
     assert added in dev.source_snapshot(package)
     added.unlink()
     assert added not in dev.source_snapshot(package)
+
+
+def test_internal_token_is_generated_when_missing():
+    env = {}
+    assert dev.ensure_internal_token(env) is None
+    first = env["BACKEND_INTERNAL_TOKEN"]
+    assert len(first) >= 32
+    other = {}
+    assert dev.ensure_internal_token(other) is None
+    assert other["BACKEND_INTERNAL_TOKEN"] != first
+    blank = {"BACKEND_INTERNAL_TOKEN": "   "}
+    assert dev.ensure_internal_token(blank) is None
+    assert len(blank["BACKEND_INTERNAL_TOKEN"]) >= 32
+
+
+def test_internal_token_from_env_is_kept():
+    token = "k" * 40
+    env = {"BACKEND_INTERNAL_TOKEN": token}
+    assert dev.ensure_internal_token(env) is None
+    assert env["BACKEND_INTERNAL_TOKEN"] == token
+
+
+def test_short_internal_token_is_rejected():
+    env = {"BACKEND_INTERNAL_TOKEN": "short-token"}
+    error = dev.ensure_internal_token(env)
+    assert error is not None and "BACKEND_INTERNAL_TOKEN" in error
+    assert env["BACKEND_INTERNAL_TOKEN"] == "short-token"
