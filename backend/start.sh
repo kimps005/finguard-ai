@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-# Apply the additive migration to both fresh and existing Module 1 volumes.
+# Apply only the migrations not yet recorded in schema_migrations.
 .venv/bin/python -m backend.dart_etl --migrate
 
 # The sync downloads full KRX/DART snapshots. Block startup only when the table is empty;

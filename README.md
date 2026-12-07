@@ -217,7 +217,8 @@ finguard-ai/
 │   ├── db.py                 # 프로세스 공유 AsyncConnectionPool (min 1, max 8)
 │   ├── market_time.py        # KRX 캘린더, 15:40 KST 확정 시각, 캔들 폴링 간격
 │   ├── serialization.py      # Decimal을 문자열로 유지하는 단일 JSON 인코더
-│   ├── migrations/           # 001(stock_master·overhang_events), 004(dart_chunks), 005(market 컬럼), 006(price_card_log)
+│   ├── schema_migrations.py  # 미적용 마이그레이션만 파일별 트랜잭션으로 적용하고 schema_migrations 이력을 남김
+│   ├── migrations/           # 001(stock_master·overhang_events), 004(dart_chunks), 005(market 컬럼), 006(price_card_log), 007(오버행 리픽싱), 008(가격 카드 2단계)
 │   └── start.sh              # 컨테이너 기동: 마이그레이션 → 조건부 종목 동기화 → 서버
 ├── frontend/
 │   ├── app/api/              # PIN 검증 Route Handler (account, chat, stocks/search, candles)
@@ -569,6 +570,8 @@ uv venv --python 3.11 --seed .venv
 4. FastAPI(자동 리로드, http://127.0.0.1:8000)와 Next.js(http://127.0.0.1:3000)를 함께 실행합니다.
 
 Ctrl+C를 누르면 두 서버가 함께 종료되고 DB와 Redis는 계속 실행됩니다.
+
+스키마 변경은 `backend/migrations/`에 다음 번호 파일(`009_이름.sql`)로 추가하고, 이미 적용한 파일은 고치지 않습니다. [`schema_migrations.py`](backend/schema_migrations.py)가 `schema_migrations` 이력 테이블에 없는 파일만 번호순으로 적용하고, 고친 파일은 checksum이 달라 오류로 멈춥니다. 이력이 없던 기존 DB는 첫 실행 때 이미 있는 스키마를 감지해 이력만 채우고(baseline) 다시 실행하지 않습니다.
 
 | 옵션 | 동작 |
 | --- | --- |
