@@ -322,11 +322,14 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
 .lock-card .primary-button { width: 100%; margin-top: 14px; }
 
 /* ---------- Responsive ---------- */
-/* Full-screen desktop: the diagnosis moves into its own column so price and AI answers sit side by side. */
+/* Full-screen desktop: the diagnosis takes the right column; price and card hit rate stack on the left. */
 @media (min-width: 1600px) {
   .workspace { grid-template-columns: 280px minmax(0, 1fr); gap: 32px; }
   .main-column { grid-template-columns: minmax(0, 1fr) minmax(400px, 0.62fr); align-items: start; gap: 24px; }
   .main-column > .inline-note { grid-column: 1 / -1; }
+  .main-column > .outlook, .main-column > .hit-rate { grid-column: 1; }
+  .main-column > .diagnosis { grid-column: 2; grid-row: 1 / span 2; }
+  .main-column:has(> .inline-note) > .diagnosis { grid-row: 2 / span 2; }
   .diagnosis { position: sticky; top: 84px; max-height: calc(100svh - 100px); overflow-y: auto; scrollbar-width: thin; }
   .chart-canvas { height: clamp(320px, 28vw, 440px); }
 }
