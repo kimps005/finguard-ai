@@ -182,7 +182,8 @@ DashScope의 기본 주소는 `DASHSCOPE_BASE_URL=https://dashscope-intl.aliyunc
 | `POST /api/chat` | PIN 검증 후 `{ "user_query": "…" }` 또는 `{ "mode": "price_bands" }` 전송, SSE 중계 | `POST /api/v1/chat/stream` |
 | `GET /api/stocks/search` | PIN 검증 후 종목 코드·이름 검색 (최대 8건) | `GET /api/v1/stocks/search` |
 | `GET /api/v1/stocks/{code}/candles` | PIN 검증 후 10분·일·주·연봉 캔들 조회, `X-Candle-Poll-After` 전달 | `GET /api/v1/stocks/{code}/candles` |
-| — | 헬스체크 | `GET /health` |
+| — | 생존 확인 | `GET /health` |
+| — | 준비 확인: DB·Redis·증권사 자격증명·모델 warm-up 상태를 `checks`로 반환. DB·Redis·증권사 중 하나라도 정상이 아니거나 모델이 `loading`이면 503 | `GET /health/ready` |
 
 ### 디렉터리 구조
 
@@ -216,7 +217,8 @@ finguard-ai/
 │   ├── db.py                 # 프로세스 공유 AsyncConnectionPool (min 1, max 8)
 │   ├── market_time.py        # KRX 캘린더, 15:40 KST 확정 시각, 캔들 폴링 간격
 │   ├── serialization.py      # Decimal을 문자열로 유지하는 단일 JSON 인코더
-│   ├── migrations/           # 001(stock_master·overhang_events), 004(dart_chunks), 005(market 컬럼), 006(price_card_log)
+│   ├── schema_migrations.py  # 미적용 마이그레이션만 파일별 트랜잭션으로 적용하고 schema_migrations 이력을 남김
+│   ├── migrations/           # 001(stock_master·overhang_events), 004(dart_chunks), 005(market 컬럼), 006(price_card_log), 007(오버행 리픽싱), 008(가격 카드 2단계)
 │   └── start.sh              # 컨테이너 기동: 마이그레이션 → 조건부 종목 동기화 → 서버
 ├── frontend/
 │   ├── app/api/              # PIN 검증 Route Handler (account, chat, stocks/search, candles)
@@ -467,7 +469,7 @@ finguard-ai/
 | Windows에서 비동기 psycopg 실패 | Uvicorn은 Windows에서 기본으로 `ProactorEventLoop`를 쓰는데 비동기 psycopg가 이를 지원하지 않습니다. | `server.py`가 `loop="asyncio:SelectorEventLoop"`과 `workers=1`을 고정합니다. Docker `start.sh`도 같은 진입점을 씁니다. | `3a9f8f8`, `test_backend_server.py` |
 | 컨테이너를 재시작할 때마다 기동이 외부 API 속도에 묶임 | `start.sh`가 매번 KRX·DART 전체 스냅샷을 내려받은 뒤에야 서버를 띄웠습니다. | `--check-populated`로 DB만 확인해, 테이블이 비었을 때만 동기화를 기다리고 데이터가 있으면 백그라운드로 갱신합니다. | `ca9321b`, `backend/start.sh` |
 | `requirements.txt`가 한 줄만 바뀌어도 수 GB짜리 torch 휠을 다시 받음 | 설치 레이어가 무효화되고 `--no-cache-dir`로 pip 캐시도 없었습니다. | BuildKit `RUN --mount=type=cache,target=/root/.cache/pip`을 씁니다. 이미지 크기는 그대로이고 휠은 재사용됩니다. | `8ceb7b3`, `Dockerfile` |
-| 백엔드가 준비되기 전에 프론트엔드가 먼저 붙음 | `depends_on`이 컨테이너 시작만 기다렸습니다. | 백엔드 `/health` 헬스체크(`start_period: 120s`)가 통과한 뒤에 프론트엔드를 시작합니다. | `f325859`, `docker-compose.yml` |
+| 백엔드가 준비되기 전에 프론트엔드가 먼저 붙음 | `depends_on`이 컨테이너 시작만 기다렸습니다. | 백엔드 `/health/ready` 헬스체크(`start_period: 120s`)가 통과한 뒤에 프론트엔드를 시작합니다. | `f325859`, `docker-compose.yml` |
 | 증권사 API 호출 제한 | 병렬 수집이 KIS에 동시 호출을 몰아 보내면 제한 응답(`EGW00201`, `EGW00133`)이나 429·5xx가 돌아옵니다. | 프로세스 공유 `Semaphore(2)`로 동시 호출을 2개로 묶고, 408·429·5xx와 위 응답 코드는 0.25초 → 0.5초 → 1초 간격으로 재시도합니다. | `broker/kis.py` |
 | Fast Path 첫 토큰 지연 | (당시) 라우터 LLM 응답 시간이 단순 조회의 첫 토큰을 늦췄습니다. | 처음에는 정규식 분류가 `fast_lookup`이면 LLM 대기를 250ms로 제한했고, 이후 라우터 LLM 자체를 없애 분류를 정규식만으로 합니다. Fast Path는 DART·ECOS·RAG·ETL을 거치지 않습니다. | `portfolio_graph.router_node`, `test_fast_path_stream_and_latency` |
 
@@ -527,7 +529,7 @@ docker compose ps
 1. 새 PostgreSQL 볼륨에 `001_module1.sql`, `004_module4.sql`이 적용됩니다.
 2. 백엔드 `start.sh`가 `004`, `005` 마이그레이션을 다시 적용합니다(멱등).
 3. `DART_API_KEY`와 `FSC_SERVICE_KEY`가 모두 있으면, `stock_master`가 비어 있을 때만 동기화를 마친 뒤 서버를 띄웁니다. 데이터가 있으면 백그라운드에서 갱신합니다. 동기화가 실패해도 서버는 뜹니다.
-4. 프론트엔드는 백엔드 `/health`가 통과한 뒤 시작합니다.
+4. 프론트엔드는 백엔드 `/health/ready`가 통과한 뒤 시작합니다.
 
 GPU 모델 파일은 `data/huggingface`, DB와 Redis 데이터는 `data/postgres`, `data/redis`에 저장됩니다. Compose 내부 기본 주소는 PostgreSQL `db:5432`, Redis `redis:6379`, FastAPI `http://backend:8000`입니다. 바꾸려면 `COMPOSE_PGHOST`, `COMPOSE_PGPORT`, `COMPOSE_REDIS_URL`, `COMPOSE_BACKEND_INTERNAL_URL`을 설정합니다.
 
@@ -570,6 +572,8 @@ uv venv --python 3.11 --seed .venv
 4. FastAPI(자동 리로드, http://127.0.0.1:8000)와 Next.js(http://127.0.0.1:3000)를 함께 실행합니다.
 
 Ctrl+C를 누르면 두 서버가 함께 종료되고 DB와 Redis는 계속 실행됩니다.
+
+스키마 변경은 `backend/migrations/`에 다음 번호 파일(`009_이름.sql`)로 추가하고, 이미 적용한 파일은 고치지 않습니다. [`schema_migrations.py`](backend/schema_migrations.py)가 `schema_migrations` 이력 테이블에 없는 파일만 번호순으로 적용하고, 고친 파일은 checksum이 달라 오류로 멈춥니다. 이력이 없던 기존 DB는 첫 실행 때 이미 있는 스키마를 감지해 이력만 채우고(baseline) 다시 실행하지 않습니다.
 
 | 옵션 | 동작 |
 | --- | --- |
