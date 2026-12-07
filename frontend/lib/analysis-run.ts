@@ -2,7 +2,6 @@ import type { Status } from "./chat-stream";
 
 /** Everything the diagnosis panel shows for one question, from submission to the done event. */
 export interface AnalysisRun {
-  topic: string;
   running: boolean;
   elapsed: number | null;
   statuses: Record<string, Status>;
@@ -12,7 +11,7 @@ export interface AnalysisRun {
 }
 
 export type AnalysisAction =
-  | { type: "start"; topic: string }
+  | { type: "start" }
   | { type: "status"; status: Status }
   | { type: "token"; text: string }
   | { type: "done"; report: string; warnings: string[]; elapsed: number }
@@ -21,13 +20,13 @@ export type AnalysisAction =
   | { type: "reset" };
 
 export const idleRun: AnalysisRun = {
-  topic: "", running: false, elapsed: null, statuses: {}, report: "", warnings: [], error: "",
+  running: false, elapsed: null, statuses: {}, report: "", warnings: [], error: "",
 };
 
 export function analysisReducer(state: AnalysisRun, action: AnalysisAction): AnalysisRun {
   switch (action.type) {
     case "start":
-      return { ...idleRun, topic: action.topic, running: true };
+      return { ...idleRun, running: true };
     case "status": {
       const { status } = action;
       // The router has one task; workers are keyed per task so parallel stocks stay separate.
@@ -46,5 +45,34 @@ export function analysisReducer(state: AnalysisRun, action: AnalysisAction): Ana
       return { ...state, running: false };
     case "reset":
       return idleRun;
+  }
+}
+
+/**
+ * One question and its answer in the diagnosis conversation.
+ * The question is kept verbatim so a later version can send recent turns as history.
+ */
+export interface Turn extends AnalysisRun {
+  id: number;
+  question: string;
+}
+
+export type ConversationAction =
+  | { type: "ask"; id: number; question: string }
+  | { type: "turn"; id: number; action: Exclude<AnalysisAction, { type: "start" | "reset" }> }
+  | { type: "clear" };
+
+export function conversationReducer(turns: Turn[], action: ConversationAction): Turn[] {
+  switch (action.type) {
+    case "ask":
+      return [...turns, { ...analysisReducer(idleRun, { type: "start" }), id: action.id, question: action.question }];
+    case "turn": {
+      // Stream events only reach the latest turn, and only while it is still running.
+      const last = turns.at(-1);
+      if (!last || last.id !== action.id || !last.running) return turns;
+      return [...turns.slice(0, -1), { ...last, ...analysisReducer(last, action.action) }];
+    }
+    case "clear":
+      return turns.length === 0 ? turns : [];
   }
 }

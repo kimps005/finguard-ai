@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
-  ArrowRight, Check, CircleAlert, LoaderCircle, LockKeyhole, ShieldCheck, X,
+  ArrowRight, Check, CircleAlert, LoaderCircle, LockKeyhole, MessageSquarePlus, ShieldCheck, X,
 } from "lucide-react";
-import { analysisReducer, idleRun } from "../lib/analysis-run";
+import { conversationReducer, type ConversationAction } from "../lib/analysis-run";
 import { describeTask, displayField, stageNames } from "../lib/progress-labels";
 import {
   SessionExpired, chatRequest, streamChat, type AccountSnapshot, type DecimalString, type Scorecards, type Status, type StockSearchResult,
@@ -28,21 +28,6 @@ function holdingReturn(value: DecimalString) {
     direction: nonzero ? (negative ? "loss" : "gain") : "flat",
     text: nonzero ? `${negative ? "" : "+"}${won.format(value)}%` : "0%",
   };
-}
-
-function questionTopic(question: string, holdings: AccountSnapshot["holdings"]) {
-  const subject = holdings.find((holding) => question.includes(holding.name) || question.includes(holding.stock_code))?.name;
-  const topics = [
-    [/잔고|수익률|평가액|손익|계좌 조회/u, "잔고·수익률"],
-    [/공시|오버행|재무|희석/u, "공시·재무 리스크"],
-    [/수급|시세|20일선/u, "시세·수급"],
-    [/환율|금리|매크로/u, "환율·금리"],
-    [/물타기|시뮬레이션|추가\s*매수/u, "추가매수 시뮬레이션"],
-    [/비중|리밸런싱/u, "포트폴리오 비중"],
-    [/전략|대응|매도/u, "대응 전략"],
-  ] as const;
-  const keywords = topics.filter(([pattern]) => pattern.test(question)).slice(0, 2).map(([, label]) => label);
-  return [subject, ...keywords].filter(Boolean).join(", ") || "포트폴리오 진단";
 }
 
 function AnalysisProgress({ statuses, holdings, elapsed }: {
@@ -105,10 +90,15 @@ export default function Dashboard() {
   const [scores, setScores] = useState<Scorecards>({});
   const [stock, setStock] = useState<StockSearchResult>(WATCHLIST[0]);
   const [query, setQuery] = useState("");
-  const [history, setHistory] = useState<Turn[]>([]);
-  const [analysis, dispatch] = useReducer(analysisReducer, idleRun);
-  const { topic, running, elapsed, statuses, report, warnings, error: analysisError } = analysis;
+  const [turns, dispatch] = useReducer(conversationReducer, []);
+  const running = turns.at(-1)?.running ?? false;
   const requestRef = useRef<AbortController | null>(null);
+  const turnIdRef = useRef(0);
+  const queryRef = useRef<HTMLTextAreaElement>(null);
+  const composerRef = useRef<HTMLFormElement>(null);
+  // Follow new output only while the reader is at the end of the conversation.
+  const followRef = useRef(true);
+  const [history, setHistory] = useState<Turn[]>([]);
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
@@ -153,7 +143,7 @@ export default function Dashboard() {
     setStock(WATCHLIST[0]);
     setQuery("");
     setHistory([]);
-    dispatch({ type: "reset" });
+    dispatch({ type: "clear" });
     setAccessError(message);
     setChecking(false);
   }, []);
@@ -227,13 +217,16 @@ export default function Dashboard() {
     });
   }
 
-  async function analyze(value: string, label = questionTopic(value, account?.holdings ?? [])) {
+  async function analyze(value: string) {
     const question = value.trim();
     if (!pin || !question || requestRef.current) return;
     const controller = new AbortController();
     const startedAt = performance.now();
+    const id = ++turnIdRef.current;
+    const update = (action: Extract<ConversationAction, { type: "turn" }>["action"]) => dispatch({ type: "turn", id, action });
     requestRef.current = controller;
-    dispatch({ type: "start", topic: label });
+    // The request carries the recent turns so the backend can resolve follow-up questions.
+    dispatch({ type: "ask", id, question });
 
     try {
       // The chat answers about the card on screen as well as the holdings the question names.
@@ -241,9 +234,9 @@ export default function Dashboard() {
                                 "진단을 시작할 수 없습니다. 다시 시도해 주세요.");
       for await (const item of events) {
         if (item.event === "status") {
-          dispatch({ type: "status", status: item.data });
+          update({ type: "status", status: item.data });
         } else if (item.event === "token") {
-          dispatch({ type: "token", text: item.data.text });
+          update({ type: "token", text: item.data.text });
         } else if (item.event === "error") {
           throw new Error(withRequestId(item.data.message, item.data.request_id));
         } else if (item.event === "done") {
@@ -251,7 +244,7 @@ export default function Dashboard() {
           if (!result.ok || !("final_report" in result)) {
             throw new Error(withRequestId("계좌 분석을 완료할 수 없습니다.", result.ok ? undefined : result.request_id));
           }
-          dispatch({ type: "done", report: result.final_report, warnings: result.guardrail_warnings,
+          update({ type: "done", report: result.final_report, warnings: result.guardrail_warnings,
                      elapsed: performance.now() - startedAt });
           setAccountError("");
           setHistory((previous) => nextHistory(previous, question, result));
@@ -271,15 +264,68 @@ export default function Dashboard() {
       if (error instanceof SessionExpired) {
         lock(error.message, error.retryAfter);
       } else if (!controller.signal.aborted) {
-        dispatch({ type: "fail", message: error instanceof Error ? error.message : "계좌 분석을 완료할 수 없습니다." });
+        update({ type: "fail", message: error instanceof Error ? error.message : "계좌 분석을 완료할 수 없습니다." });
       }
     } finally {
       if (requestRef.current === controller) {
         requestRef.current = null;
-        dispatch({ type: "finish" });
+        update({ type: "finish" });
       }
     }
   }
+
+  function newConversation() {
+    requestRef.current?.abort();
+    requestRef.current = null;
+    setHistory([]);
+    dispatch({ type: "clear" });
+    followRef.current = true;
+    queryRef.current?.focus();
+  }
+
+  function submitQuestion(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (running || !query.trim()) return;
+    void analyze(query);
+    setQuery("");
+    queryRef.current?.focus();
+  }
+
+  function sendOnEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
+    // Shift+Enter adds a line; Enter while a Korean IME is still composing only commits the syllable.
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
+  }
+
+  useEffect(() => {
+    function trackEnd() {
+      const composer = composerRef.current;
+      if (!composer) return;
+      const section = composer.closest<HTMLElement>(".diagnosis");
+      let visibleBottom = window.innerHeight;
+      if (section && section.scrollHeight > section.clientHeight + 1) {
+        visibleBottom = Math.min(visibleBottom, section.getBoundingClientRect().bottom);
+      }
+      followRef.current = composer.getBoundingClientRect().bottom <= visibleBottom + 48;
+    }
+    document.addEventListener("scroll", trackEnd, { capture: true, passive: true });
+    window.addEventListener("resize", trackEnd);
+    return () => {
+      document.removeEventListener("scroll", trackEnd, { capture: true });
+      window.removeEventListener("resize", trackEnd);
+    };
+  }, [pin]);
+
+  const lastTurn = turns.at(-1);
+  // Layout effects run before scroll anchoring can report the grown answer as the reader scrolling away.
+  useLayoutEffect(() => {
+    // A question just sent always brings the conversation end into view.
+    if (lastTurn) followRef.current = true;
+  }, [lastTurn?.id]);
+  useLayoutEffect(() => {
+    if (lastTurn && followRef.current) composerRef.current?.scrollIntoView({ block: "nearest" });
+  }, [lastTurn]);
 
   const summary = account?.account_summary;
   const accountReturn = summary && displayField(summary, ["profit_loss_pct", "total_profit_loss_pct", "return_pct"]);
@@ -287,7 +333,6 @@ export default function Dashboard() {
     ? holdingReturn(accountReturn as DecimalString)
     : null;
   const holdingOptions = account?.holdings ?? [];
-  const questionDisabled = running;
   const ownedCodes = new Set(holdingOptions.map(({ stock_code }) => stock_code));
   const watchlist = WATCHLIST.filter(({ stock_code }) => !ownedCodes.has(stock_code));
 
@@ -423,48 +468,50 @@ export default function Dashboard() {
               <div className="block-head">
                 <h2 id="diagnosis-title">AI 계좌 진단</h2>
                 <p>보유 종목의 공시·재무·수급을 근거와 함께 분석합니다.</p>
+                {turns.length > 0 && (
+                  <button type="button" className="ghost-button new-conversation" onClick={newConversation}>
+                    <MessageSquarePlus size={14} aria-hidden="true" /> 새 대화
+                  </button>
+                )}
               </div>
-              <form className="ask" onSubmit={(event) => {
-                event.preventDefault();
-                if (questionDisabled || !query.trim()) return;
-                void analyze(query);
-                setQuery("");
-              }}>
+
+              {turns.length > 0 && (
+                <ol className="conversation" aria-label="진단 대화">
+                  {turns.map((turn) => (
+                    <li key={turn.id} className="turn" aria-busy={turn.running}>
+                      <div className="turn-question">
+                        <span className="sr-only">질문: </span>
+                        <p>{turn.question}</p>
+                      </div>
+                      <div className="turn-answer">
+                        {(turn.running || turn.elapsed !== null) && (
+                          <AnalysisProgress statuses={Object.values(turn.statuses)} holdings={holdingOptions} elapsed={turn.elapsed} />
+                        )}
+                        {turn.error && <p className="inline-error" role="alert">{turn.error}</p>}
+                        {turn.report && <ReportBody report={turn.report} />}
+                        {turn.warnings.length > 0 && (
+                          <div className="callout" role="note">
+                            <CircleAlert size={17} aria-hidden="true" />
+                            <div><strong>검증 참고사항</strong>
+                              <ul>{turn.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+
+              <form ref={composerRef} className="ask" onSubmit={submitQuestion}>
                 <label className="sr-only" htmlFor="query">계좌 진단 질문</label>
-                <input id="query" maxLength={4000} placeholder="예: 손실 중인 종목을 계속 들고 가도 될까?" value={query}
-                  onChange={(event) => setQuery(event.target.value)} />
-                <button className="primary-button" disabled={questionDisabled || !query.trim()}>
+                <textarea id="query" ref={queryRef} rows={1} maxLength={4000} value={query}
+                  onChange={(event) => setQuery(event.target.value)} onKeyDown={sendOnEnter} />
+                <button className="primary-button" disabled={running || !query.trim()}>
                   {running ? <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
                   {running ? "분석 중" : "질문하기"}
                 </button>
-                {history.length > 0 && (
-                  <button type="button" className="ghost-button" aria-label="이전 질문 맥락 지우기" disabled={questionDisabled}
-                    onClick={() => setHistory([])}>새 대화</button>
-                )}
               </form>
-
-              {topic ? (
-                <div className="report" aria-labelledby="report-title">
-                  <div className="report-head">
-                    <h2 id="report-title">{topic}</h2>
-                  </div>
-                  {(running || elapsed !== null) && (
-                    <AnalysisProgress statuses={Object.values(statuses)} holdings={holdingOptions} elapsed={elapsed} />
-                  )}
-                  {analysisError && <p className="inline-error" role="alert">{analysisError}</p>}
-                  {report && <ReportBody report={report} />}
-                  {warnings.length > 0 && (
-                    <div className="callout" role="note">
-                      <CircleAlert size={17} aria-hidden="true" />
-                      <div><strong>검증 참고사항</strong>
-                        <ul>{warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <p className="diagnosis-empty">질문을 입력하면 진행 단계와 리포트가 여기에 표시됩니다.</p>
-              )}
             </section>
           </div>
         </main>
