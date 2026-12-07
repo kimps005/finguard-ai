@@ -6,6 +6,7 @@ import {
   type AutoscaleInfo, type CandlestickData, type IChartApi, type ISeriesApi, type Time, type UTCTimestamp,
 } from "lightweight-charts";
 import type { StockPriceBand } from "../lib/chat-stream";
+import { LOCKED_MESSAGE, retryAfterSeconds } from "../lib/pin-lockout";
 
 // Mirrors the --up / --down / --muted tokens in globals.css (Korean convention: red rises, blue falls).
 const red = "#D92D3A";
@@ -44,7 +45,7 @@ export default function TossTenMinuteChart({ stockCode, band, pin, pinHeader, on
   band?: StockPriceBand;
   pin: string;
   pinHeader: string;
-  onUnauthorized: (message: string) => void;
+  onUnauthorized: (message: string, retryAfter?: number) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
@@ -186,6 +187,11 @@ export default function TossTenMinuteChart({ stockCode, band, pin, pinHeader, on
           headers: { [pinHeader]: pin }, signal: controller.signal, cache: "no-store",
         });
         if (controller.signal.aborted) return;
+        if (response.status === 429) {
+          controller.abort();
+          onUnauthorized(LOCKED_MESSAGE, retryAfterSeconds(response)!);
+          return;
+        }
         if (response.status === 401) {
           controller.abort();
           onUnauthorized("접근이 만료되었습니다. PIN을 다시 입력해 주세요.");

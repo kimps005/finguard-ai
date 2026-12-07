@@ -13,9 +13,11 @@ import psycopg
 from redis.exceptions import RedisError
 
 from backend import card_scoring, dart_rag, db, price_card
+from backend import health as health_checks
 from backend.broker import BrokerConfigurationError, BrokerConnector, BrokerError
 from backend.connectors import ExternalConnectors
 from backend.dart_etl import DartETL
+from backend.internal_auth import InternalTokenMiddleware, configured_token
 from backend.market_time import KST, candle_poll_delay
 from backend.portfolio_graph import build_graph, target_codes
 from backend.portfolio_market import MarketData
@@ -43,17 +45,22 @@ async def keep_krx_session(market_data, interval=300, margin=900):
         await asyncio.sleep(interval)
 
 
-async def warm_models():
+async def warm_models(state):
     """Background model load; a failure (no GPU, missing weights) leaves loading to the first request."""
+    state.models_warmup = "loading"
     try:
         with timed("startup.warm_models"):
             await dart_rag.warm_up()
     except Exception as exc:
+        state.models_warmup = "failed"
         logger.warning("Model warm-up failed (%s)", type(exc).__name__)
+    else:
+        state.models_warmup = "ready"
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    configured_token()
     provider = os.getenv("BROKER_PROVIDER", "toss").strip().lower()
     if provider == "toss":
         connector = BrokerConnector.from_env(account=toss_account(TossSettings.from_env()))
@@ -73,7 +80,7 @@ async def lifespan(app: FastAPI):
         app.state.graph = build_graph(app.state.market)
         keep_session = getattr(broker.market_data, "keep_session", None)
         krx_task = asyncio.create_task(keep_krx_session(broker.market_data)) if keep_session else None
-        warm_task = asyncio.create_task(warm_models())
+        warm_task = asyncio.create_task(warm_models(app.state))
         scoring_task = asyncio.create_task(card_scoring.score_daily(broker))
         try:
             yield
@@ -88,11 +95,18 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="FinGuard AI", lifespan=lifespan)
+app.add_middleware(InternalTokenMiddleware)
 
 
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/health/ready")
+async def health_ready(request: Request):
+    code, body = await health_checks.readiness(request.app.state)
+    return JSONResponse(body, status_code=code, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/v1/account")
