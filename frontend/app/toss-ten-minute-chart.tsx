@@ -8,7 +8,7 @@ import {
 import type { StockPriceBand } from "../lib/chat-stream";
 import { LOCKED_MESSAGE, retryAfterSeconds } from "../lib/pin-lockout";
 
-// Mirrors the --up / --down / --muted tokens in globals.css (Korean convention: red rises, blue falls).
+// Mirrors the --up / --down / --muted tokens in globals.css (Korean convention: red rises and buys, blue falls and sells).
 const red = "#D92D3A";
 const blue = "#2F64D8";
 const neutral = "#7D8592";
@@ -107,8 +107,8 @@ export default function TossTenMinuteChart({ stockCode, band, pin, pinHeader, on
     const candleSeries = series.current;
     if (!candleSeries) return;
     const levels = [
-      { title: "매수", price: Number(buy), color: blue, lineStyle: LineStyle.Dashed },
-      { title: "매도", price: Number(sell), color: red, lineStyle: LineStyle.Dashed },
+      { title: "매수", price: Number(buy), color: red, lineStyle: LineStyle.Dashed },
+      { title: "매도", price: Number(sell), color: blue, lineStyle: LineStyle.Dashed },
       // The card's analysis-time price, dotted so it never reads as a third target.
       { title: "현재가", price: Number(current), color: neutral, lineStyle: LineStyle.Dotted },
     ].filter(({ price }) => Number.isFinite(price) && price > 0);
