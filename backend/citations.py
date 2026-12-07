@@ -233,6 +233,43 @@ def _rounds_to(number: Number, other: Number) -> bool:
             and any(places.to_integral_value(mode) * number.step == number.value for mode in modes))
 
 
+# --- other languages in a chat claim -------------------------------------------------------------
+
+# Han ideographs (with compatibility forms and extensions) and kana: "当日 시세", "Said明的 자료".
+FOREIGN_SCRIPT = re.compile(r"[぀-ヿㇰ-ㇿ㐀-䶿一-鿿豈-﫿ｦ-ﾟ"
+                             r"\U00020000-\U0003134f]+")
+_LATIN = re.compile(r"[A-Za-z]+")
+# Units and symbols an amount may carry: "%p", "3x", "10bp", "2nm", "100GWh".
+_UNITS = frozenset("""p x bp pt pp kg km mm cm nm um ml kw mw gw kwh mwh gwh twh mb gb tb pb hz ghz mhz
+                      fps vs usd krw jpy eur cny""".split())
+
+
+def _latin_ok(word: str, at: int, text: str, known) -> bool:
+    if word.isupper() or word.lower() in known or word.lower() in _UNITS:
+        return True  # an acronym (CB, HBM, ETF), a word from the question or the sources, or a unit
+    if len(word) == 1 or at and text[at - 1].isdigit():
+        return True  # a symbol or a unit glued to a number ("3x", "5nm")
+    return any(c.isupper() for c in word[1:])  # a brand written in camel case (iPhone, eSIM)
+
+
+def foreign_fragment(text: str, source: str) -> str | None:
+    """The first piece of another language in a Korean claim, as written; None when there is none.
+
+    Han and kana pass only when `source` (the question and the cited evidence) has the same run.
+    A Latin word passes when it is an acronym, a unit or symbol, a camel-case brand or a word `source`
+    has; an ordinary English word the model slipped in ("fear", "Said") does not. Tags are not words.
+    """
+    text = TAG.sub(lambda m: " " * len(m[0]), text)
+    for match in FOREIGN_SCRIPT.finditer(text):
+        if match[0] not in source:
+            return match[0]
+    known = {word.lower() for word in _LATIN.findall(source)}
+    for match in _LATIN.finditer(text):
+        if not _latin_ok(match[0], match.start(), text, known):
+            return match[0]
+    return None
+
+
 def listed(number: Number, pool) -> bool:
     """True when `pool` has the value, as it is or as the claim's digits round it, and no opposite sign.
 

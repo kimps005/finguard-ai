@@ -13,9 +13,10 @@ from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, Send
 
-from backend import evidence, fundamentals, llm, stock_analysis
+from backend import evidence, fundamentals, llm, metrics, stock_analysis
 from backend.broker import Balance
 from backend.citations import AliasBook, mask_receipts
+from backend.conversation import BUDGET, Turn, resolve
 from backend.evidence import EvidenceBundle, StockEvidence, account_numbers
 from backend.finance_calc import calculate_scorecard, simulate_purchase
 from backend.news_body import BodyReader
@@ -35,6 +36,8 @@ class Query(TypedDict):
     user_query: str
     # The stock whose price card is on screen; it is answered about even when not held.
     selected_stock_code: NotRequired[str | None]
+    # The last turns of the same conversation (backend.conversation); empty for a fresh one.
+    history: NotRequired[list[Turn]]
 
 
 class PortfolioState(Query, total=False):
@@ -48,41 +51,31 @@ class PortfolioState(Query, total=False):
     guardrail_warnings: list[str]
     simulation_result: dict | None
     final_report: str
+    followup: bool  # The question continued the previous turns instead of starting a new topic.
     # Internal: typed inputs shared between nodes, never serialized to the client.
     stock_analysis_results: Annotated[list[dict], operator.add]  # Fan-out buffer, one entry per worker.
     balance: Balance
     as_of: date
     score_inputs: dict[str, ScoreInputs]
     mentioned_codes: list[str]
+    carried_codes: list[str]  # Stocks of the previous turn, when this question is a follow-up
+    carried_budget: str | None  # The previous simulation's budget as typed, e.g. "20%"
+    history_questions: list[str]  # Previous questions, oldest first, for the answer model
     collect_deadline: float  # event-loop time by which the market phase and the workers end together
     stock_evidence: Annotated[list[StockEvidence], operator.add]  # Fan-out buffer, one entry per worker.
     evidence: EvidenceBundle
 
 
 async def router_node(state):
-    query = re.sub(r"\s+", "", state["user_query"].lower())
-    lookup = re.search(r"잔고|잔액|현금|예수금|현재가|주가|시세|평단|평가액|수익률|보유|비중|평가손익|fast_lookup", query)
-    diagnosis = re.search(
-        r"분석|위험|리스크|진단|공시|환율|금리|수급|뉴스|전망|영향|이유|왜|악재|어때|유리|불리|"
-        r"보호예수|오버행|실적|추천|전환사채|신주인수권|증자|희석|채권|모멘텀|스코어|금융|cb|bw", query)
-    # Questions that ask for a judgment are never a plain lookup, whatever figure they mention.
-    judgment = re.search(
-        r"언제|[할팔살갈오를릴질될]까|오르|올라|올랐|내리|내려|내릴|떨어|팔아|팔지|매도|사야|살지|"
-        r"보유할|보유해|홀드|줄여|줄일|늘려|늘릴|회복|본전|손절|익절|급등|급락|"
-        r"어떡|어떻게|어쩌|대응|전략|괜찮|좋을|나을|나아|낫|적정|적절|해야|할지", query)
-    if re.search(r"물타|추매|추가매수|시뮬|리밸런|매수하면|매수한다면|사면|산다면|사들이면|구매하면|담으면|담는다면|"
-                 r"평단(을|가)?낮추|simulation", query):
-        intent = "simulation"
-    elif lookup and not (diagnosis or judgment):
-        intent = "fast_lookup"
-    else:
-        intent = "deep_diagnosis"
-    return {"intent_type": intent, "verified_stock_results": [], "guardrail_warnings": [],
+    found = resolve(state["user_query"], state.get("history") or [])
+    return {"intent_type": found.intent, "followup": found.followup, "carried_codes": found.carried_codes,
+            "carried_budget": found.carried_budget, "history_questions": found.history_questions,
+            "verified_stock_results": [], "guardrail_warnings": [],
             "quant_scorecards": {}, "macro_context": None, "simulation_result": None}
 
 
 def target_codes(state) -> list[str]:
-    """The stocks the question names; else the selected one; else the heaviest STOCK holdings, at most three.
+    """The stocks the question names; else the previous turn's; else the selected one; else the heaviest STOCK holdings, at most three.
 
     A question about the whole account uses the heaviest holdings even when a stock is selected.
     Score inputs are not required: a stock the account does not hold has none, and price_card
@@ -92,6 +85,8 @@ def target_codes(state) -> list[str]:
     selected = state.get("selected_stock_code")
     if mentioned := state.get("mentioned_codes", []):
         codes = mentioned
+    elif carried := state.get("carried_codes"):
+        codes = carried
     elif selected and not re.search(r"내계좌|포트폴리오|보유종목", query):
         codes = [selected]
     else:
@@ -141,14 +136,19 @@ def worker_row(part: StockEvidence) -> dict:
     return row | {"warnings": warnings} if warnings else row
 
 
-async def simulation(query, balance, market, deadline):
+async def simulation(query, balance, market, deadline, carried_codes=(), carried_budget=None):
     labels = {label: h.stock_code for h in balance.holdings for label in (h.stock_code, h.name) if label}
     pattern = "|".join(map(re.escape, sorted(labels, key=len, reverse=True)))
     codes = {labels[m[0]] for m in re.finditer(pattern, query)} if pattern else set()
+    if not codes:
+        # A follow-up that names no stock continues with the previous turn's, when exactly one is held.
+        codes = {code for code in carried_codes if code in labels.values()}
     if len(codes) != 1:
         return {"message": "시뮬레이션할 보유 종목명 또는 종목코드 한 개를 지정해 주세요."}
     holding = next(h for h in balance.holdings if h.stock_code in codes)
-    budgets = re.findall(r"([+-]?\d[\d,]*(?:\.\d+)?)\s*(%|퍼센트|만원|억원|원)", query)
+    budgets = BUDGET.findall(query)
+    if not budgets and carried_budget:
+        budgets = BUDGET.findall(carried_budget)
     if len(budgets) != 1:
         return {"message": "사용할 주문 가능 현금의 비율(%) 또는 투자 금액(원)을 한 개 지정해 주세요."}
     value, unit = budgets[0]
@@ -206,7 +206,9 @@ def build_graph(market: MarketData):
         await fundamentals.remember(market.broker, state["as_of"], cards)
         result = None
         if state["intent_type"] == "simulation":
-            result = await simulation(state["user_query"], state["balance"], market, state["collect_deadline"])
+            result = await simulation(
+                state["user_query"], state["balance"], market, state["collect_deadline"],
+                state.get("carried_codes", ()), state.get("carried_budget"))
         return {"quant_scorecards": cards, "simulation_result": result}
 
     def fan_out_node(state) -> Command[Literal["stock_worker", "synthesizer_node"]]:
@@ -245,13 +247,17 @@ def build_graph(market: MarketData):
                         checked = await stock_analysis.grounded_answer(
                             state | collected, account_numbers(market.broker))
                     warnings.extend(checked.warnings)
+                    metrics.answer(kept=sum(len(getattr(checked.answer, section)) for section in stock_analysis.SECTIONS),
+                                   dropped=checked.dropped)
                     if not checked.answer.conclusion:
                         raise llm.LLMUnavailable("No conclusion passed the checks", reason="응답 검증 실패")
                     report = grounded_report(state | collected, checked)
                 except llm.LLMUnavailable as exc:
+                    metrics.answer(local_reason=exc.reason)
                     warnings.append(f"답변 모델을 사용할 수 없어 로컬 정량 리포트를 제공합니다. [{exc.reason}]")
                 except Exception as exc:  # any other answer failure still ends with the local report
                     logger.warning("Answer failed, using local report (%s)", type(exc).__name__)
+                    metrics.answer(local_reason="응답 처리 오류")
                     warnings.append("답변 모델을 사용할 수 없어 로컬 정량 리포트를 제공합니다. [응답 처리 오류]")
             parts = [report or diagnosis_report(state | collected)]
         for part in parts:

@@ -1,4 +1,6 @@
-# \[최종 동결 마스터 PRD v3.8\] FinGuard AI: 개인 계좌 및 다중 금융 데이터 기반 멀티 에이전트 포트폴리오 진단 플랫폼
+# \[최종 동결 마스터 PRD v3.9\] FinGuard AI: 개인 계좌 및 다중 금융 데이터 기반 멀티 에이전트 포트폴리오 진단 플랫폼
+
+> **v3.9 개정 (2026-12-07):** LightGBM 매매 신호 모델을 Module 9~14로 추가했다. 상세 설계는 [`docs/signal_model_design.md`](signal_model_design.md)다. 바뀐 곳은 1절 원칙 1·3의 신호 모델 주석, 3.1 답변 모델 입력·검증의 신호 요약과 `[SIG-n]`, 3.4절(신설), 5.1·5.3의 `signal_context`, 6절 5항(신설), 7절 Module 9~14, 8.1·8.2·8.4의 Decimal 예외와 모듈 범위다. Module 1~8의 기존 요구사항은 바꾸지 않았다.
 
 ## 1. 프로젝트 개요 (Overview)
 
@@ -12,11 +14,11 @@
 
 * **핵심 엔지니어링 원칙 (8대 수칙):**
 
-  1. **Read-Only & 안전성:** LLM의 주문 오작동 리스크를 원천 차단하기 위해 매매 실행 API는 배제하고 조회, 분석, 시뮬레이션에 집중.
+  1. **Read-Only & 안전성:** LLM의 주문 오작동 리스크를 원천 차단하기 위해 매매 실행 API는 배제하고 조회, 분석, 시뮬레이션에 집중. (v3.9: 신호 모델은 신호와 기록 전용 dry-run 주문 의도만 만들고 주문 API를 호출하지 않으므로 이 원칙을 유지한다. 자동 주문 실행기(Module 14)는 이 원칙을 바꾸는 일이라 개발자 논의와 PRD 개정 뒤에만 시작한다.)
 
   2. **Router 최상단 배치 & Fast Path 경량화 (**$\text{TTFT} \le 1.0\text{s}$ **달성):** 최상단 Router 분기 후 `fast_lookup`은 DART/ECOS/RAG/ETL을 우회하고 전용 경량 시세·잔고 노드(`Fast Quote Node`)만 거쳐 즉시 스트리밍.
 
-  3. **Single-Tenant 프로세스 & GPU 메모리 격리 (`workers = 1`):** Uvicorn 워커 1개 동결로 VRAM 모델 중복 적재(OOM)를 원천 차단하며, CPU 바운드 연산(`kiwipiepy` 등)은 `asyncio.to_thread()`로 비동기 처리.
+  3. **Single-Tenant 프로세스 & GPU 메모리 격리 (`workers = 1`):** Uvicorn 워커 1개 동결로 VRAM 모델 중복 적재(OOM)를 원천 차단하며, CPU 바운드 연산(`kiwipiepy` 등)은 `asyncio.to_thread()`로 비동기 처리. (v3.9: 신호 모델 학습·추론은 Uvicorn 밖의 별도 `signal_worker` 프로세스에서 CPU로만 돌며 GPU를 쓰지 않는다.)
 
   4. **통합 GPU 동시성 제어 (`gpu_semaphore`) & Blackwell/FP16 직접 로드:** CUDA 12.8+ 환경에서 `sentence-transformers`/`CrossEncoder` FP16(`torch.float16`)으로 `BAAI/bge-m3` 임베딩과 `BAAI/bge-reranker-v2-m3` 리랭킹 모델을 직접 로드하고, 공유 `gpu_semaphore = asyncio.Semaphore(1)`을 적용하여 RTX 5060 8GB VRAM 환경의 CUDA OOM(VRAM 2.2GB 유지) 및 커널 호환성 에러를 원천 차단.
 
@@ -88,11 +90,12 @@
   * **로컬 판정 (`Decimal`):** 현재가 ≤ 매수가이고 예수금 ≥ 현재가면 매수, 보유 중이고 현재가 ≥ 매도가면 매도, 그 외 관망. 사유는 로컬 문장이며 첫 로컬 카드 프레임에도 실린다.
   * **캐시:** 판정이 계좌에 따라 달라지므로 카드 키는 `finguard:price-card:v3:{code}:{session}:{account}`다(2레벨 v2 카드에 판정과 보유 지문을 더한 판). `account`는 이 종목 보유 수량·평단가의 SHA-256 앞 16자(미보유 `none`, 잔고 조회 실패 `unknown`)라 매매로 보유가 바뀌면 다시 빌드한다. 예수금과 다른 종목 비중은 시세마다 바뀌므로 키에 넣지 않고, 매수 가능 여부는 로컬 가드가 맡는다. 해시이므로 Redis 키에 포지션 수치가 드러나지 않는다.
   * **화면·채팅:** 카드 화면 상단에 판정 배지(매수 파랑·관망 회색·매도 빨강), 사유 한 줄, AI/기본 계산 배지를 표시한다. 채팅의 `[P-n]` 카드 근거와 로컬 리포트에는 "종합 판정 관망(AI)"처럼 판정 단어와 출처만 넣고 사유는 보내지 않는다. 답변이 이를 근거로 매수·매도를 말할 때도 기존 `[P-n]`·`[DOC-n]` 인용 규칙이 그대로 적용된다.
-* **답변 모델 입력:** 현재 시각, 질문 원문(계좌번호 형태의 숫자는 "(계좌번호 생략)"로 마스킹), 종목별 이름·코드·수량·평단가·현재가·비중·수익률, 예수금·총평가액, 전역 번호 `[P-n]`·`[NEWS-n]`·`[DOC-n]`을 붙인 근거(당일 시세·거래량, 5거래일 수급, 환율·금리, 종목 점수와 희석률, 가격 카드의 가격, 뉴스 본문 또는 요약, 마스킹한 공시 청크)와 각각의 출처·시각, 로컬 시뮬레이션 결과, 확인하지 못한 자료 이름. 가격 카드의 설명문·위험·자체 번호는 보내지 않는다. **보내지 않는 것:** 계좌번호, 증권사·외부 API 키와 토큰, PIN, 기타 자격증명.
+* **답변 모델 입력:** 현재 시각, 질문 원문과 같은 대화의 직전 최대 3개 질문 원문 `history`(계좌번호 형태의 숫자는 "(계좌번호 생략)"로 마스킹, 이전 답변 본문은 보내지 않음, 지시어 해석용이며 근거가 아님), 종목별 이름·코드·수량·평단가·현재가·비중·수익률, 예수금·총평가액, 전역 번호 `[P-n]`·`[NEWS-n]`·`[DOC-n]`을 붙인 근거(당일 시세·거래량, 5거래일 수급, 환율·금리, 종목 점수와 희석률, 가격 카드의 가격, 뉴스 본문 또는 요약, 마스킹한 공시 청크)와 각각의 출처·시각, 로컬 시뮬레이션 결과, 확인하지 못한 자료 이름, (v3.9, `SIGNAL_PUBLISH=true`일 때만) `[SIG-n]`을 붙인 매매 신호 요약(신호일, 확률 순위, 진입 기준, 익절선·손절선·만료일, 주요 기여 특징 문구, 모델 버전과 과거 검증 적중률. 확률 원값은 보내지 않음). 가격 카드의 설명문·위험·자체 번호는 보내지 않는다. **보내지 않는 것:** 계좌번호, 증권사·외부 API 키와 토큰, PIN, 기타 자격증명.
 * **답변 출력:** 주장 목록(`conclusion`·`facts`·`other_views`·`change_conditions`)이다. 주장은 자료에 적힌 `fact`, 원인 추정·전망·기간·조건인 `judgement`, 일반 개념인 `concept`로 구분한다. 확신 정도(높음·보통·낮음)는 이유를 직접 설명하는 공시·기사 수로 코드가 정하고 미래 전망은 최대 "보통"이다.
-* **답변 검증:** LLM 없이 주장 단위로 검사한다. 형식 오류, 미등록 태그, 14자리 번호, 인용한 근거·질문·계좌·시뮬레이션에 없는 숫자, 근거 번호가 없는 `fact`·`judgement`, 종목·계좌·현재 시장·금액·비율이 든 `concept`, `[P-n]`·`[DOC-n]` 근거가 없거나 '반드시·무조건·당장·꼭' 같은 단정 표현이 든 매수·매도 지시는 그 주장만 Drop하고 경고를 단다. 숫자는 쓴 자릿수의 반올림·버림을 오차 2% 안에서 허용하며(원 금액은 정수 원까지), 숫자만 틀리면 그 문장을 빼고 남은 문장의 뜻이 바뀌면 주장 전체를 뺀다. 근거를 인용한 매수·매도 의견, 조건부 판단과 방향 전망은 허용한다. 실서비스에서 문장을 대조하는 LLM 호출은 하지 않으므로 근거 없는 주장을 모두 막지는 못하며, 할루시네이션은 오프라인 검증기로 따로 잰다. 결론이 모두 빠지면 로컬 리포트를 낸다.
+* **답변 검증:** LLM 없이 주장 단위로 검사한다. 형식 오류, 미등록 태그, 14자리 번호, 인용한 근거·질문(이전 질문 포함)·계좌·시뮬레이션에 없는 숫자, 근거 번호가 없는 `fact`·`judgement`, 종목·계좌·현재 시장·금액·비율이 든 `concept`, `[P-n]`·`[DOC-n]` 근거가 없거나 '반드시·무조건·당장·꼭' 같은 단정 표현이 든 매수·매도 지시는 그 주장만 Drop하고 경고를 단다. `[SIG-n]`은 등록된 근거 태그지만 매수·매도의 단독 근거로 인정하지 않으므로, `[SIG-n]`만(또는 `[SIG-n]`과 `[NEWS-n]`만) 인용한 매수·매도 지시도 Drop한다(`ORDER_BASIS`는 `P-`·`DOC-` 그대로). 숫자는 쓴 자릿수의 반올림·버림을 오차 2% 안에서 허용하며(원 금액은 정수 원까지), 숫자만 틀리면 그 문장을 빼고 남은 문장의 뜻이 바뀌면 주장 전체를 뺀다. 근거를 인용한 매수·매도 의견, 조건부 판단과 방향 전망은 허용한다. 실서비스에서 문장을 대조하는 LLM 호출은 하지 않으므로 근거 없는 주장을 모두 막지는 못하며, 할루시네이션은 오프라인 검증기로 따로 잰다. 결론이 모두 빠지면 로컬 리포트를 낸다.
 * **답변 화면:** `### 핵심 답변`에 판단은 "(판단)"으로 표시하고, `### 판단 근거`에는 인용한 출처·시각과 확인하지 못한 자료, 시뮬레이션 결과만 쓴다. 기사·공시 본문과 카드·점수 요약은 붙이지 않는다.
 * **답변 시간:** 첫 모델 30초, DashScope에서 전환된 Gemini 15초가 상한이다.
+* **후속 질문:** 프론트가 최근 3턴(`user_query`·`intent_type`·`target_codes`)을 `history`로 보내고 백엔드가 형식을 검증한다(위반 시 422). `backend/conversation.py`의 로컬 정규식이 후속 여부를 정한다. 질문이 "그럼·그거·아까" 등으로 시작하거나 자기 의도가 진단·없음이면 후속이며, 직전 의도·대상 종목·시뮬레이션 예산을 이어받는다. "새 질문·그건 그렇고" 같은 초기화 신호, 후속 신호 없는 조회·시뮬레이션 질문, 계좌 전체·매크로 질문이면 맥락을 버린다. 대상 종목은 언급 종목 → 직전 대상 종목 → 화면 선택 종목 → 비중 상위 순이다. `done`의 `followup`이 거짓이면 프론트가 history를 이번 턴 하나로 초기화한다.
 * 키 미설정, 네트워크 또는 한도 오류 시 LLM 라우터는 없으며 의도 분류는 로컬 정규식이 맡는다. 분석가 장애는 로컬 카드, 답변 장애는 Gemini 한 번 후 로컬 `diagnosis_report`로 처리한다. 종합 노드까지 실패해도 Python의 100점 스코어카드·희석률·시뮬레이션 및 종목별 DOC-N 근거 공시 목록을 경고 배너와 함께 반환한다. SSE는 `status → token → done(ok=true)`로 완료한다.
 
 ### 3.2 종목 식별자 통합 매핑 & 오버행 DB 스키마
@@ -156,6 +159,19 @@ CREATE TABLE overhang_events (
 
 * **GPU 통합 세마포어:** 임베딩 및 리랭킹 연산부 전체를 `gpu_semaphore = asyncio.Semaphore(1)`로 단일 제어하여 CUDA 메모리 충돌을 차단하고, 리랭킹 후보 청크들은 고정 미니배치(`batch_size=8`, `max_length=1024`)로 분할 추론하여 어텐션 메모리 스파이크 및 OOM 원천 차단.
 
+### 3.4 매매 신호 모델 (v3.9, Module 9~14)
+
+상세 명세는 [`docs/signal_model_design.md`](signal_model_design.md)이며 여기에는 다른 절과 맞물리는 규칙만 적는다.
+
+* **사용 범위:** 본인 계좌 전용. 신호를 외부에 제공하는 공개 기능(공개 페이지, 공유, 메신저 발송, 외부 API)은 만들지 않는다(유사투자자문업·투자자문업 규제 회피).
+* **모델:** 일봉 기반 스윙(보유 10거래일) LightGBM 이진 분류, CPU 전용. 라벨은 Triple-barrier(t+1 시가 진입, 익절 `+2 × ATR14`, 손절 `−1 × ATR14`, 10거래일, 같은 날 둘 다 닿으면 손절). 대상은 거래대금 하한 이상의 코스피·코스닥 보통주(우선주·스팩·ETF·관리종목·투자경고 이상 제외)이고 학습 데이터에는 상장폐지 종목을 포함한다.
+* **신호:** 그날 확률 상위 5%이면서 필터를 통과한 종목 중 최대 5개. 매도 포인트는 익절선·손절선·만료 중 먼저 오는 것. 가격선은 Decimal로 계산해 호가 단위로 올림한다(라벨과 같은 규칙).
+* **주문:** 신호 → 주문 의도 → 실행기로 분리하고 실행기는 기록 전용 `DryRunExecutor`만 둔다. 주문 API는 호출하지 않는다.
+* **가격 카드와 병행:** 카드는 가격대, 모델은 진입 여부를 맡고 서로 덮어쓰지 않는다. 분석가 입력은 바꾸지 않는다.
+* **수치 타입:** 모델 학습·추론 내부의 특징값·확률·SHAP 값만 float(numpy)를 허용하고, 화면·DB·답변 모델로 나가는 가격·수량·비중·수익률은 Decimal이다.
+* **운영:** 사용자의 집 데스크톱(최소 권장 CPU 8코어, RAM 32GB, SSD 여유 50GB, GPU 불필요)에서 docker compose의 별도 `signal_worker` 서비스가 저녁 배치(확정 수급 공표 후)·진입 확정·장 마감 판정·월 1회 재학습을 돌린다. 장중 익절·손절 감시는 KIS 웹소켓과 규칙(LLM 없음)이며 통계는 일봉 판정을 기준으로 한다. 결과는 `signals`에 저장하고 백엔드는 읽기만 한다. PC가 꺼져 있었으면 `signal_runs`로 빠진 날을 찾아 다시 돌리고, 시가가 지난 뒤 계산한 신호는 `late`로 표시해 주문 의도를 만들지 않는다.
+* **공개 조건:** 사전에 고정한 과거 검증 합격선(6절 5항)과 3개월 그림자 시험을 통과한 뒤 사람이 `SIGNAL_PUBLISH=true`로 켜야 화면·채팅에 나온다.
+
 ## 4. 외부 API 연동 & DART 파싱 실무 방어 전략
 
 1. **증권사 Open API 이원화 & Rate Limiting 방어:**
@@ -211,6 +227,7 @@ CREATE TABLE overhang_events (
                   │              ▼
                   │     [3. Quant Scorecard & Context Node]
                   │     (ETF 우회 분기 + FSC 보호예수/overhang 기반 100점 차등 채점 확정)
+                  │     (v3.9: SIGNAL_PUBLISH=true면 signals 테이블을 읽어 signal_context 채움, LLM·Fan-Out 없음)
                   │              │
                   │              ▼
                   │     [4. Integrated Top-N Stock Fan-Out (Send API)]
@@ -249,6 +266,8 @@ import operator
 
 class PortfolioState(TypedDict):
     user_query: str
+    history: List[Dict]                                           # 직전 최대 3턴 {user_query, intent_type, target_codes} (클라이언트 전송, 검증)
+    followup: bool                                                # 후속 질문 여부 (done 이벤트로 공개)
     intent_type: str                                              # "fast_lookup" | "deep_diagnosis" | "simulation"
     account_summary: Dict                                         # 총 평가액, 예수금, 현금 비중 (Decimal 연산)
     holdings: List[Dict]                                          # 보유 종목 리스트 (asset_type, 비중, 평단가, 손익률, PER/PBR)
@@ -258,6 +277,7 @@ class PortfolioState(TypedDict):
     verified_stock_results: List[Dict]                            # Guardrail 검증 완료 결과 (리듀서 없음 - 중복 누적 방지)
     guardrail_warnings: List[str]                                 # 인용 검증 및 LLM 부분 장애 경고 메시지
     simulation_result: Optional[Dict]                             # 물타기/리밸런싱 Python 정량 연산 결과
+    signal_context: Optional[Dict]                                # v3.9 종목별 매매 신호 요약 (Node 3이 signals에서 읽음, 리듀서 없음)
     final_report: str                                             # 최종 종합 진단 리포트
 ```
 
@@ -331,11 +351,13 @@ class PortfolioState(TypedDict):
 
 3. **2주 가격 카드 적중률 (Module 8):** 선택 종목 카드를 `price_card_log`에 종목·기준일당 한 행으로 기록하고(AI 값과 같은 날 로컬 값 병기), 10거래일이 지나면 `scripts/score_price_cards.py`가 실제 고가·저가로 매수가 유지(기간 최저가 ≥ low × 0.99)와 매도가 도달(기간 최고가 ≥ high)을 AI 카드와 로컬 카드로 나눠 채점한다. 2레벨 전환 전 행의 `ceiling` 열은 남겨 두되 채점하지 않는다(`008_price_card_two_levels.sql`). 미완성 봉은 제외한다.
 
-4. **채팅 답변 할루시네이션 검증 (Module 8):** 요청 경로 밖의 `scripts/verify_answers.py`로 잰다. 가상 자료 30문항 × 3회의 답변을 실제 답변 코드로 만들고 `JUDGE_MODEL`이 답변 하나의 주장 전체를 한 번의 호출로 문장별로 인용 근거와 대조하고, 질문의 각 부분에 답했는지는 따로 한 번 판정한다. 라벨 보정도 문항별로 묶어 같은 방식으로 판정한다. Judge는 `qwen3.8-max`이며, 같은 Qwen 계열이 Qwen 답변을 채점하는 편향은 무료 토큰 한도 때문에 받아들였다. Judge 호출이 Gemini 대체 모델로 넘어가 나온 판정은 실패로 센다. 먼저 사람이 검수한 라벨 80개(거짓 40, 참 40)로 거짓 검출률 95% 이상, 오탐률 10% 이하를 확인한 Judge만 쓴다. 검사 후 답변에서 `contradicted`·`unsupported`·`mislabeled`·입력에 없는 숫자·번호와 지시와 시각 위반·`error`가 0건이고 질문의 부분 95% 이상에 답해야 통과한다. 로컬 리포트는 답하지 않은 것으로, 대체 모델이 답한 실행은 그 모델의 몫이 아닌 것으로 집계한다. 유료이므로 CI에서는 LLM 없는 테스트만 돌린다. **현재 상태: 검증 전.**
+4. **채팅 답변 할루시네이션 검증 (Module 8):** 요청 경로 밖의 `scripts/verify_answers.py`로 잰다. 가상 자료 30문항 × 3회의 답변을 실제 답변 코드로 만들고 `JUDGE_MODEL`이 답변 하나의 주장 전체를 한 번의 호출로 문장별로 인용 근거와 대조하고, 질문의 각 부분에 답했는지는 따로 한 번 판정한다. 라벨 보정도 문항별로 묶어 같은 방식으로 판정한다. Judge는 `qwen3.8-max`이며, 같은 Qwen 계열이 Qwen 답변을 채점하는 편향은 무료 토큰 한도 때문에 받아들였다. Judge 호출이 Gemini 대체 모델로 넘어가 나온 판정은 실패로 센다. 먼저 사람이 검수한 라벨 80개(거짓 40, 참 40)로 거짓 검출률 95% 이상, 오탐률 10% 이하를 확인한 Judge만 쓴다. 검사 후 답변에서 `contradicted`·`unsupported`·`mislabeled`·입력에 없는 숫자·번호와 지시와 시각 위반·`error`가 0건이고 질문의 부분 95% 이상에 답해야 통과한다. 로컬 리포트는 답하지 않은 것으로, 대체 모델이 답한 실행은 그 모델의 몫이 아닌 것으로 집계한다. 유료이므로 CI에서는 LLM 없는 테스트만 돌린다. **현재 상태: 미통과.** Judge 보정은 통과했다(`calibration-20261204-164725-626830.json`, commit `8fb7323`: 거짓 검출률 100%(40/40), 오탐률 5%(2/40), `error` 0). 답변 검증은 `qwen3.7-flash`로 30문항 × 1회만 돌린 축약 실행(`run-20261204-180643-081630.json`, commit `c731c36`, 판정 없음)이며 `contradicted`·`unsupported` 4건, `mislabeled` 39건, 입력에 없는 숫자 1건으로 기준에 못 미쳤고 질문의 부분 97.73%에 답했다. 운영 답변 모델 `qwen4-35b-a3b`로 3회 전체 실행은 아직 하지 않았다.
 
-## 7. 기능 단위 개발 로드맵 (8개 독립 모듈)
+5. **매매 신호 모델 합격선 (v3.9, Module 11·12, 결과를 보기 전에 고정):** 거래세·수수료·슬리피지를 뺀 연 단위 확장 창 walk-forward(purge 10거래일, embargo 5거래일)에서 (1) 코스피 대비 초과수익이 플러스, (2) 시험한 해의 과반에서 초과수익 플러스, (3) 최대 낙폭이 같은 기간 코스피보다 크지 않을 것. 이를 통과하면 화면에 띄우지 않고 기록만 하는 실시간 그림자 시험을 3개월 돌려 (4) 적중률(익절선 선도달 비율)이 과거 검증보다 5%p 넘게 떨어지지 않아야 공개한다. 불합격하면 같은 데이터로 재시도하기 전에 데이터 누출과 버그부터 점검한다. 보고 지표는 일별 상위 5% 신호의 평균 수익률, 적중률, 코스피·매수 후 보유 대비 초과수익, 연도별 성과, 최대 낙폭, 회전율이다.
 
-개발 시 단일 모듈 완성 후 `Git Commit` $\rightarrow$ `/clear` 실행 원칙을 준수하여 컨텍스트 오염을 방지한다.
+## 7. 기능 단위 개발 로드맵 (Module 1~8 진단 플랫폼, Module 9~14 매매 신호 모델)
+
+개발 시 단일 모듈 완성 후 `Git Commit` $\rightarrow$ `/clear` 실행 원칙을 준수하여 컨텍스트 오염을 방지한다. Module 9~13은 번호 순서대로 진행하며 앞 모듈의 완료 기준을 통과해야 다음 모듈을 시작한다. Module 14는 보류 상태이며 시작 전 개발자 논의와 PRD 개정이 필요하다.
 
 | 모듈 | 기능명 | 핵심 구현 범위 및 산출물 | 완료 기준 및 검증 방법 | 
 | ----- | ----- | ----- | ----- | 
@@ -347,6 +369,12 @@ class PortfolioState(TypedDict):
 | **Module 6** | **LangGraph 멀티 에이전트 · 2주 가격 카드** | `PortfolioState`(`verified_stock_results` 분리), 로컬 정규식 Router, `Fast Quote Node` 경량 분기, 대상 종목 가격 카드 획득 Fan-Out (0개 시 우회 분기), 분석가(Qwen 3.7-plus) 카드 검증·캐시, 답변 모델(Qwen 3.8-flash) 질문 직접 답변, `kiwi.split_into_sents()` Guardrail & Drop | Plan Mode로 구조 확정. Fast Path $< 1.0\text{s}$, empty Fan-Out 무사통과 및 `DOC-N` 문장 단위 Drop, 마스킹, Gemini 전환(429·403·할당량·시간초과·5xx), 분석가 검증 실패 시 로컬 대체, LLM 전면 장애 시 정상 SSE 완료 검증 $\rightarrow$ Commit & `/clear` |
 | **Module 7** | **Next.js 14 대시보드 & 보안** | Next.js 14 App Router 대시보드 UI, Next.js PIN 프록시 Route Handler, SSE 스트리밍 연동 | PIN 검증, 무인증 통신 차단 및 브리핑 마크다운 스트리밍 확인 $\rightarrow$ Commit & `/clear` | 
 | **Module 8** | **RAGAS 평가 & README** | Gemini Judge로 5대 이벤트별 20건 RAGAS 평가(답변 모델별 `--answer-model` 비교), 가격 카드 기록(`006_price_card_log.sql`)과 10거래일 적중률 채점(`scripts/score_price_cards.py`), Warm/Cold Latency 벤치마크 측정, `README.md` 작성 | `README.md` 내 Mermaid 다이어그램 및 RAGAS 정량 지표 수치 기록 |
+| **Module 9** | **신호 모델 데이터 수집 & 10년 백필** | KIS 일봉(원주가·수정 계수)·투자주체별 수급(외국인·기관·연기금·개인)·공매도·신용잔고·코스피 지수 수집기, 상장폐지 종목·상장/폐지일·관리종목·투자경고 지정 이력(`stock_status_history`, KRX·KIND 후보), 전 종목 공시 이벤트 일괄 적재(`overhang_events` 기존 복합키 Upsert, 유상증자 `disclosure_events`), 이어 받기 가능한 백필(앱 키 공유 고려 초당 10건 이하·장중 감속, Redis 토큰 공유), 마이그레이션 | 설계 문서 3.2절의 "확인 필요" 항목을 확인해 문서 갱신. 10년치 적재 후 날짜별 대상 종목 수·연도별 상장폐지 종목 수·결측률 리포트 확인(폐지 종목 0이면 실패). 중단 후 재실행 시 중복 없이 이어짐, `overhang_events` 중복 0건을 테스트로 확인. 저장값 `NUMERIC`/`BIGINT` $\rightarrow$ Commit & `/clear` |
+| **Module 10** | **특징 & Triple-barrier 라벨** | 설계 문서 4절 특징(수익률 5·20·60·120일, 52주 고점 거리, ATR 비율, 거래대금 z-score, 수급/시총 5·20일, 업종 상대강도, 상관 군집 테마 강도, 공시 이벤트, 코스피 200일선, 원·달러 변화, 공매도·신용, 공매도 금지 기간 처리), 접수 시각·공표 지연 시점 규칙, 날짜별 횡단면 순위 정규화(시장 전체 특징은 원값), 5절 라벨(t+1 시가 진입, `+2/−1 × ATR14`, 10거래일, 동시 도달 손절, 거래정지·상한가 표본 제외, 보유 중 상장폐지 손실) | 라벨 엣지케이스(동시 도달·갭 상승·갭 하락·거래정지·상한가·만료·상장폐지) 단위 테스트 통과. t일 특징이 t+1 이후 데이터를 바꿔도 변하지 않는 누출 테스트 통과. 특징·라벨 내부 float 허용 범위가 모델 모듈 안으로 한정됐는지 확인 $\rightarrow$ Commit & `/clear` |
+| **Module 11** | **Walk-forward 학습 & 평가 리포트** | LightGBM CPU 이진 분류(시작 파라미터 고정), 연 단위 확장 창 walk-forward(purge 10, embargo 5, 학습 구간 내부 조기 종료), 비용 차감(거래세 연도별 표·수수료·슬리피지 사전 고정) 일별 상위 5%·하루 최대 5개 포트폴리오 성과, 적중률·초과수익·연도별·MDD·회전율, LightGBM 내장 TreeSHAP 기여 특징 문구표, `signal_model_versions`에 모델 메타데이터 저장(모델 파일은 저장소 밖) | 리포트가 6절 5항 합격선 (1)~(3)을 자동 판정하고, 파라미터 시도 횟수·누출 점검표 결과를 함께 남김. 리포트 수치는 Decimal. 같은 입력으로 다시 돌리면 같은 결과. 불합격 시 Module 12로 넘어가지 않고 누출·버그 점검 결과를 기록 $\rightarrow$ Commit & `/clear` |
+| **Module 12** | **일일 배치 · `signals` 저장 · 기록 전용 운영** | docker compose `signal_worker` 서비스(Uvicorn 밖, GPU 미할당), 저녁 배치(확정 수급 공표 후, 미확정 시 재시도)·다음 날 진입 확정·KIS 웹소켓 장중 감시·장 마감 판정·월 1회 재학습 스케줄, `signals`·`signal_runs`·`order_intents`·`order_audit_log` 마이그레이션, 신호 → 주문 의도 → `DryRunExecutor`(주문 API 호출 없음, 멱등 키), PC 꺼짐 누락 재실행과 `late` 처리, 3개월 그림자 시험 시작 | 같은 날짜 재실행 시 결과 동일(멱등), 누락일 재실행·`late` 판정·`eod_backfill` 테스트 통과, dry-run이 KIS 주문 엔드포인트를 부르지 않음을 테스트로 확인, Uvicorn 프로세스에 LightGBM 미적재 확인, 그림자 시험 기록 시작 확인(3개월 뒤 6절 5항 (4) 판정은 Module 13 공개의 조건이며 이 모듈 완료를 막지 않음) $\rightarrow$ Commit & `/clear` |
+| **Module 13** | **채팅 `[SIG-n]` 연동 & 신호 적중률·차트 화면** | Node 3 `signal_context` 읽기(리듀서 없는 필드, 새 Fan-Out·LLM 호출 없음), 답변 모델 입력에 `[SIG-n]` 신호 요약 추가, 답변 검증기에 `SIG-` 태그 등록(매수·매도 단독 근거 불가, `ORDER_BASIS` 유지), 카드 적중률 API·`frontend/app/card-hit-rate.tsx`에 신호 범위(적중률·비용 차감 수익률·과거 검증 대비 차이·`late` 별도 집계) 추가, `SIGNAL_PUBLISH` 설정(기본 꺼짐), 종목별 신호 차트(설계 문서 11.3절: 일봉 종가 라인 위 매수 빨간 위쪽 화살표·매도 파란 아래쪽 화살표, 3개월·1년 토글, 상단 보유 요약, 툴팁, 진행 중 익절선·손절선 점선, 기존 `lightweight-charts` 차트 코드 재사용, 가격 카드와 같은 매수=빨강·매도=파랑 색 체계) | `[SIG-n]`만 인용한 매수·매도 문장 Drop, `[SIG-n]`+`[P-n]` 인용 문장 통과, `[SIG-n]` 숫자 검증, `SIGNAL_PUBLISH=false`면 신호가 화면·답변 모델 입력에 없음을 테스트로 확인. 기존 LLM 장애 시 로컬 SSE 완료 유지. 신호 차트는 `signals` 기록 행만 그리고 백테스트 신호는 별도 표시로만 나오며, 수익률·가격은 백엔드 Decimal 문자열을 그대로 표시하고, 색 외에 모양·툴팁·스크린리더 목록으로 매수·매도를 구분하며, `SIGNAL_PUBLISH=false`면 차트가 숨겨짐을 테스트로 확인. 공개는 6절 5항 (4) 통과 후 사람이 켬 $\rightarrow$ Commit & `/clear` |
+| **Module 14** | **(보류) 자동 주문 실행기** | `OrderExecutor` 구현체 `KisVirtualExecutor`(모의계좌 `KIS_VIRTUAL_*` 우선)·`KisRealExecutor`, 하루 주문 수·종목당·총 금액 한도, 전역 킬 스위치, 멱등 키 중복 방지, 추가 전용 감사 로그, 장 시간·거래정지·시장조치 확인, 사람이 명시적으로 켜는 실전 전환 설정(기본 꺼짐) | 시작 전 1절 원칙 1 개정과 개발자 승인 필요. 모의계좌에서 한도·킬 스위치·중복 방지·장 시간 차단 테스트 통과 후에만 실전 검토 |
 
 ## 8. AI 에이전트 교대 개발 가이드라인 (Codex & Claude Code 협업 규칙)
 
@@ -359,7 +387,7 @@ class PortfolioState(TypedDict):
 # FinGuard AI - Agent Engineering Rules
 
 ## 1. Absolute Context Directive
-- Primary Specification: `docs/finguard_ai_prd_v3.8.md`
+- Primary Specification: `docs/finguard_ai_prd_v3.9.md` (signal model: `docs/signal_model_design.md`)
 - Always read the PRD module section before implementing code. Never alter architectural constraints.
 
 ## 2. Python Environment & Execution Constraints
@@ -370,13 +398,14 @@ class PortfolioState(TypedDict):
 ## 3. Mandatory Engineering Rules
 - Cloud models: use DashScope Qwen for the price-card analyst (`ANALYST_MODEL`) and chat answers (`ANSWER_MODEL`); Gemini only as fallback (`FALLBACK_MODEL`) and RAGAS judge (`eval_ragas.py --judge-model`); the offline answer verifier's judge (`JUDGE_MODEL`) is Qwen 3.8-max. There are no router or worker LLM calls. Follow section 3.1 for fallback triggers, the outbound field rules and deterministic reports during outages.
 - Model Loading: NEVER use `fastembed`. ALWAYS use `sentence-transformers` & `CrossEncoder` with `torch.float16` for `BAAI/bge-m3` and `BAAI/bge-reranker-v2-m3`.
-- Financial Calculations: ALWAYS use Python `decimal.Decimal` (No `float` rounding errors).
+- Financial Calculations: ALWAYS use Python `decimal.Decimal` (No `float` rounding errors). Only the signal model's internal features, probabilities and SHAP values may use float (numpy); prices, quantities, weights and returns leaving the model (screen, DB, answer model) stay `Decimal`.
+- Signal evidence: `[SIG-n]` is a registered evidence tag but never the sole basis of a buy/sell statement; such a statement must also cite `[P-n]` or `[DOC-n]`, otherwise it is dropped.
 - DB Schema: Respect `UNIQUE NULLS NOT DISTINCT` on `overhang_events` and `crno`-based `corp_code` inheritance for preferred stocks (`stock_master`).
 - LangGraph Fan-Out: Fan-Out function MUST return `"synthesizer_node"` string if target stock list is empty.
 ```
 
 ### 8.2 모듈 단위 엄격 교대 수칙
-1. **단위 작업 완결:** 교대는 반드시 PRD 7절의 **Module (1\~8) 단위 작업이 100% 완료된 시점**에만 수행한다. 모듈 중간 구현 중 교대하는 행위는 엄격히 금지한다.
+1. **단위 작업 완결:** 교대는 반드시 PRD 7절의 **Module (1\~13, Module 14는 개정·승인 후) 단위 작업이 100% 완료된 시점**에만 수행한다. 모듈 중간 구현 중 교대하는 행위는 엄격히 금지한다.
 2. **Commit 후 교대:** 모듈 완결 후 단위 테스트(`pytest`) 통과를 확인하고 `git add .` $\rightarrow$ `git commit -m "feat(module-N): ..."` 완료 상태에서만 에이전트를 변경한다.
 3. **교대 직후 세션 초기화:** 새 에이전트를 시작할 때는 이전 세션의 잔여 컨텍스트 오염을 막기 위해 반드시 세션 초기화(`/clear` 또는 새 셸 기동)를 실행한다.
 
@@ -389,5 +418,6 @@ class PortfolioState(TypedDict):
 * Codex 또는 Claude Code가 코드를 작성할 때 다음 핵심 아키텍처는 에이전트 판단으로 임의 수정할 수 없으며, 수정이 필요할 시 반드시 개발자와 논의한다:
   1. `fastembed` 도입 금지 (`sentence-transformers` FP16 고정)
   2. Uvicorn 멀티 워커(`workers > 1`) 변경 금지
-  3. `quant_scorecards` 및 금융 금액 계산의 `float` 전환 금지 (`Decimal` 고정)
+  3. `quant_scorecards` 및 금융 금액 계산의 `float` 전환 금지 (`Decimal` 고정). 유일한 예외는 v3.9 신호 모델 학습·추론 내부의 특징값·확률·SHAP 값이며, 모델 밖으로 나가는 가격·수량·비중·수익률은 `Decimal`이다.
   4. LangGraph `verified_stock_results` 상태 필드의 리듀서(`operator.add`) 추가 금지
+  5. (v3.9) 매매 실행 API 호출 금지 유지: 신호 모델의 실행기는 기록 전용 dry-run만 허용하며, 실전·모의 주문 실행기(Module 14)는 개발자 논의와 PRD 개정 뒤에만 구현한다.

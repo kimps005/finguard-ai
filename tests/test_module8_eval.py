@@ -1,8 +1,12 @@
 import asyncio
 from collections import Counter
+from contextlib import asynccontextmanager
 from decimal import Decimal
 import json
-from unittest.mock import AsyncMock
+import re
+import sys
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
@@ -99,6 +103,124 @@ def test_gemini_answer_under_a_qwen_label_is_a_provider_fallback(monkeypatch):
     assert "대체 모델(Gemini) 응답 1건" in ragas.markdown(summary)
 
 
+class Quota429(Exception):
+    status_code = 429
+
+
+def test_paced_judge_allows_one_call_per_interval():
+    client = SimpleNamespace(rate_limiter=None)
+    assert ragas.paced_judge(client, 13.0) is client
+    assert client.rate_limiter.requests_per_second == pytest.approx(1 / 13)
+    assert client.rate_limiter.max_bucket_size == 1
+
+
+def test_quota_retry_waits_then_returns():
+    sleeps, calls = [], []
+
+    async def call():
+        calls.append(1)
+        if len(calls) <= 2:
+            raise Quota429("quota")
+        return 0.75
+
+    async def sleep(seconds):
+        sleeps.append(seconds)
+
+    assert asyncio.run(ragas.with_quota_retry(call, sleep=sleep)) == 0.75
+    assert sleeps == [65.0, 65.0]
+
+
+def test_quota_retry_gives_up_after_three_waits():
+    sleeps = []
+
+    async def call():
+        raise Quota429("quota")
+
+    async def sleep(seconds):
+        sleeps.append(seconds)
+
+    with pytest.raises(Quota429):
+        asyncio.run(ragas.with_quota_retry(call, sleep=sleep))
+    assert sleeps == [65.0] * 3
+
+
+def test_other_errors_are_not_retried():
+    sleeps = []
+
+    async def call():
+        raise ValueError("boom")
+
+    async def sleep(seconds):
+        sleeps.append(seconds)
+
+    with pytest.raises(ValueError):
+        asyncio.run(ragas.with_quota_retry(call, sleep=sleep))
+    assert sleeps == []
+
+
+def test_resource_exhausted_text_counts_as_quota():
+    error = RuntimeError("judge failed")
+    error.__cause__ = Exception("429 RESOURCE_EXHAUSTED")
+    assert ragas.is_quota_error(error) is True
+    assert ragas.is_quota_error(ValueError("x")) is False
+
+
+def test_dry_run_writes_utf8_output_with_run_metadata(tmp_path):
+    out = tmp_path / "nested" / "report.json"
+    assert ragas.main(["--dry-run", "--output", str(out)]) == 0
+    report = json.loads(out.read_text(encoding="utf-8"))
+    assert report["mode"] == "dry-run"
+    assert re.fullmatch(r"[0-9a-f]{40}", report["run"]["commit"])
+    assert report["run"]["judge_interval"] == 13.0
+    assert report["run"]["started_at"]
+
+
+def test_live_evaluate_paces_the_judge_and_retries_quota(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "gemini-test")
+    dataset = ragas.load_dataset(ragas.DATASET)
+    dataset = {**dataset, "cases": dataset["cases"][:1]}
+    client = SimpleNamespace(rate_limiter=None)
+    seen = {}
+    monkeypatch.setattr(ragas.llm, "gemini", lambda model, **kwargs: seen.update(model=model, **kwargs) or client)
+    calls = []
+
+    class Metric:
+        def __init__(self, llm):
+            self.llm = llm
+
+        async def single_turn_ascore(self, sample):
+            calls.append(self)
+            if len(calls) == 1:
+                raise Quota429("quota")
+            return 0.5
+
+    sleeps = []
+
+    async def sleep(seconds):
+        sleeps.append(seconds)
+
+    @asynccontextmanager
+    async def corpus(_cases):
+        yield
+
+    context = {"evidence": [{"id": "DOC-1", "kind": "filing", "title": "t", "text": "p", "partial": False}]}
+    monkeypatch.setattr(ragas, "indexed_corpus", corpus)
+    monkeypatch.setattr(ragas, "run_case", AsyncMock(return_value=(context, "답변", {}, False, False)))
+    monkeypatch.setattr(ragas, "case_result", lambda *args: {"args": args})
+    monkeypatch.setattr(ragas, "summarize", lambda *args: {"mode": args[2]})
+    # The default sleep is bound when with_quota_retry is defined, so replace the keyword default.
+    monkeypatch.setitem(ragas.with_quota_retry.__kwdefaults__, "sleep", sleep)
+    fake_ragas = {"ragas.dataset_schema": SimpleNamespace(SingleTurnSample=lambda **kw: SimpleNamespace(
+                      model_copy=lambda update: SimpleNamespace(**update), **kw)),
+                  "ragas.llms": SimpleNamespace(LangchainLLMWrapper=lambda llm, **_: llm),
+                  "ragas.metrics": SimpleNamespace(Faithfulness=Metric, LLMContextPrecisionWithReference=Metric)}
+    with patch.dict(sys.modules, fake_ragas):
+        report = asyncio.run(ragas.evaluate(dataset, dry_run=False, judge_model="judge-x", judge_interval=20.0))
+    assert report["mode"] == "live"
+    assert seen["model"] == "judge-x" and client.rate_limiter.requests_per_second == pytest.approx(1 / 20)
+    assert sleeps == [65.0] and len(calls) == 3
+
+
 EXPECTED = dict(zip(("dilution_pct", "average_price", "simulated_average_price", "scorecard"),
                     map(Decimal, ("3.25", "9637", "10073", "60")), strict=True))
 
@@ -173,6 +295,10 @@ def test_judged_answer_has_only_the_claims():
     report = ("### 핵심 답변\n\n계약이 유력합니다. (판단) [NEWS-1]\n\n확신 정도: **보통**\n\n**확인된 사실**\n\n"
               "- 계약이 공시됐습니다. [DOC-1]\n\n### 판단 근거\n\n- [DOC-1] 공시")
     assert ragas.core_answer(report) == "계약이 유력합니다.\n\n- 계약이 공시됐습니다."
+    # The current report folds the facts under the evidence heading, above the labelled sources.
+    folded = ("### 핵심 답변\n\n계약이 유력합니다. (판단) [NEWS-1]\n\n확신 정도: **보통**\n\n### 판단 근거\n\n"
+              "**확인된 사실**\n\n- 계약이 공시됐습니다. [DOC-1]\n\n**인용 자료**\n\n- [DOC-1] 공시")
+    assert ragas.core_answer(folded) == "계약이 유력합니다.\n\n- 계약이 공시됐습니다."
 
 
 def test_dry_latency_exercises_http_request_and_split_sse_frames():
@@ -203,6 +329,27 @@ def test_latency_rejects_failed_or_incomplete_streams(frames, message):
         asyncio.run(run())
 
 
+def _done_with_rows(rows):
+    return {"holdings": [{"asset_type": "STOCK", "corp_code": "00000001", "weight": "0.4",
+                          "stock_code": "000001"}],
+            "verified_stock_results": rows}
+
+
+def test_check_holdings_accepts_row_with_price_card():
+    latency.check_holdings(_done_with_rows([{"stock_code": "000001", "card": {"name": "카드"}}]),
+                           {"00000001"})
+
+
+@pytest.mark.parametrize("row", [
+    {"stock_code": "000001", "card": None, "warnings": ["카드 생성 실패"]},
+    {"stock_code": "000001", "card": {}},
+    {"stock_code": "000001"},
+])
+def test_check_holdings_rejects_top_stock_without_price_card(row):
+    with pytest.raises(latency.BenchmarkError, match="price card"):
+        latency.check_holdings(_done_with_rows([row]), {"00000001"})
+
+
 def test_live_latency_measures_one_verified_cold_run_before_warm_runs(monkeypatch):
     codes = {"00000001"}
     snapshots = iter([set(), codes])
@@ -217,7 +364,7 @@ def test_live_latency_measures_one_verified_cold_run_before_warm_runs(monkeypatc
         done = {"ok": True, "intent_type": intent, "final_report": report,
                 "holdings": [{"asset_type": "STOCK", "corp_code": "00000001", "weight": "0.4",
                               "stock_code": "000001"}],
-                "verified_stock_results": [{"stock_code": "000001", "analysis_text": "분석"}]}
+                "verified_stock_results": [{"stock_code": "000001", "card": {"name": "가격 카드"}}]}
         content = (latency.sse("status", {"node": "router_node", "phase": "started"})
                    + latency.sse("token", {"text": report}) + latency.sse("done", done))
         return httpx.Response(200, headers={"Content-Type": "text/event-stream"}, content=content)

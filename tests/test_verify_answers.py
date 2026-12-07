@@ -171,7 +171,8 @@ def test_labels_pass_the_runtime_checks_so_only_the_judge_can_tell_them_apart():
         allowed = stock_analysis.with_rounded(account) | {n.value for n in numbers(state["user_query"])}
         claim = Claim.model_validate(row["claim"])
         checked = stock_analysis.check_answer(
-            GroundedAnswer(conclusion=[claim]), state["evidence"], allowed, [h["current_price"] for h in state["holdings"]])
+            GroundedAnswer(conclusion=[claim]), state["evidence"], allowed, [h["current_price"] for h in state["holdings"]],
+            state["user_query"])
         assert checked.answer.conclusion == [claim], (row["id"], checked.warnings)
 
 
