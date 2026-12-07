@@ -26,3 +26,4 @@
 - Windows에서는 `.venv\Scripts\python.exe -m pytest`로, Linux·macOS에서는 `./.venv/bin/python -m pytest`로 테스트를 실행한다. 모듈별 완료 기준도 확인한다.
 - 변경사항을 확인하고 스테이징한 뒤 `git commit -m "feat(module-N): ..."` 형식으로 커밋한다. 커밋과 검증을 완료한 후 세션을 초기화하고 다음 에이전트에게 넘긴다.
 - 기능·수정마다 main에서 브랜치를 따로 만들어 작업한다. 완료 후 커밋·푸시하고 main 대상 PR을 연 뒤 CI 감시(Auto-fix)를 켠다. GitHub Actions CI(`.github/workflows/ci.yml`)의 모든 검사가 통과하고 main과 충돌이 없으면 에이전트가 개발자 확인 없이 `gh pr merge --merge`로 머지한다. CI가 실패했거나 진행 중이거나 충돌이 있으면 머지하지 않고, 고친 뒤 다시 확인한다. 해결되지 않은 변경 요청 리뷰가 있을 때도 머지하지 않는다.
+- 개발자의 원래 저장소 폴더(worktree가 아닌 기본 체크아웃, 예: 바탕화면의 `finguard-ai`)는 항상 `main` 브랜치에 두고 `origin/main` 최신과 같게 유지한다. 기능 작업은 이 폴더가 아니라 worktree나 별도 브랜치에서 한다. PR을 머지한 직후와 작업을 시작할 때 이 폴더에서 `git fetch origin` 후 `git switch main`, `git pull --ff-only`를 실행한다. 커밋하지 않은 변경이 최신 main과 같은 파일을 건드리거나, 로컬 main에 원격에 없는 커밋이 있어 fast-forward가 안 되면 덮어쓰거나 강제로 맞추지 말고 개발자에게 먼저 알린다.
