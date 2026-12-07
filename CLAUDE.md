@@ -10,7 +10,7 @@
 
 ## 명세와 변경 규칙
 
-- 기본 명세는 `docs/finguard_ai_prd_v3.8.md`다. 구현 전에 해당 모듈의 요구사항과 완료 기준을 읽고 모듈 범위를 지킨다.
+- 기본 명세는 `docs/finguard_ai_prd_v3.9.md`다. 구현 전에 해당 모듈의 요구사항과 완료 기준을 읽고 모듈 범위를 지킨다.
 - `overhang_events`의 `UNIQUE NULLS NOT DISTINCT` 복합키와 `stock_master`의 `crno` 기반 우선주 `corp_code` 전파 규칙을 유지한다.
 - LangGraph Fan-Out 대상이 비어 있으면 문자열 `"synthesizer_node"`를 반환한다. `verified_stock_results`에는 `operator.add` 리듀서를 추가하지 않는다.
 - 가격 카드 분석가는 `ANALYST_MODEL=qwen3.7-plus`, 채팅 답변은 `ANSWER_MODEL=qwen4-35b-a3b`를 사용한다. 라우터·워커 LLM 호출은 없으며 의도 분류는 로컬 정규식이다.
