@@ -8,7 +8,7 @@ from weakref import WeakValueDictionary
 
 from fastapi import FastAPI, Path, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 import psycopg
 from redis.exceptions import RedisError
 
@@ -16,6 +16,7 @@ from backend import card_scoring, dart_rag, db, price_card
 from backend import health as health_checks
 from backend.broker import BrokerConfigurationError, BrokerConnector, BrokerError
 from backend.connectors import ExternalConnectors
+from backend.conversation import MAX_TURNS
 from backend.dart_etl import DartETL
 from backend.internal_auth import InternalTokenMiddleware, configured_token
 from backend.market_time import KST, candle_poll_delay
@@ -32,7 +33,7 @@ from backend.toss_broker import TossSettings, toss_account
 logger = logging.getLogger(__name__)
 candle_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 PUBLIC_FIELDS = ["intent_type", "account_summary", "holdings", "quant_scorecards", "macro_context",
-                 "simulation_result", "verified_stock_results", "guardrail_warnings", "final_report"]
+                 "simulation_result", "verified_stock_results", "guardrail_warnings", "final_report", "followup"]
 
 
 async def keep_krx_session(market_data, interval=300, margin=900):
@@ -196,11 +197,20 @@ async def card_hit_rate(request: Request, days: Literal["30", "90", "all"] = "90
     return Response(dump(report), media_type="application/json", headers={"Cache-Control": "no-store"})
 
 
+class TurnModel(BaseModel):
+    """One earlier turn the client sends back; the server validates it instead of trusting it."""
+    model_config = ConfigDict(extra="forbid")
+    user_query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+    intent_type: Literal["fast_lookup", "deep_diagnosis", "simulation"]
+    target_codes: list[Annotated[str, StringConstraints(pattern=r"^[0-9A-Za-z]{6}$")]] = Field(max_length=3)
+
+
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     user_query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
     # The stock whose price card is on screen; the answer covers it even when it is not held.
     selected_stock_code: Annotated[str, StringConstraints(pattern=r"^[0-9A-Za-z]{6}$")] | None = None
+    history: list[TurnModel] = Field(default=[], max_length=MAX_TURNS)
 
 
 class PriceBandRequest(BaseModel):
@@ -214,11 +224,12 @@ def sse(event, data):
     return f"event: {event}\ndata: {dump(data)}\n\n"
 
 
-async def chat_events(graph, query, selected_stock_code=None):
+async def chat_events(graph, query, selected_stock_code=None, history=()):
     yield sse("status", {"node": "router_node", "phase": "started"})
     final = {}
     request = {"user_query": query,
-               "selected_stock_code": selected_stock_code.upper() if selected_stock_code else None}
+               "selected_stock_code": selected_stock_code.upper() if selected_stock_code else None,
+               "history": [turn.model_dump() for turn in history]}
     try:
         with timed("chat.total"):
             async for mode, data in graph.astream(
@@ -274,6 +285,6 @@ async def price_band_events(market, target_stock_code=None):
 @app.post("/api/v1/chat/stream", response_class=StreamingResponse)
 async def chat_stream(body: ChatRequest | PriceBandRequest, request: Request):
     events = (price_band_events(request.app.state.market, body.target_stock_code) if isinstance(body, PriceBandRequest)
-              else chat_events(request.app.state.graph, body.user_query, body.selected_stock_code))
+              else chat_events(request.app.state.graph, body.user_query, body.selected_stock_code, body.history))
     return StreamingResponse(events, media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

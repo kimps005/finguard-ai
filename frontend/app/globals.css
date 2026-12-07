@@ -252,7 +252,7 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
 
 /* ---------- Diagnosis ---------- */
 .diagnosis { padding: 22px 24px 24px; }
-.ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 16px; }
+.ask { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; gap: 8px; margin-top: 16px; }
 .quick-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
 .quick-actions button {
   display: flex;
@@ -368,7 +368,7 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
   .outlook, .diagnosis { padding: 16px; }
   .outlook-head h1 { font-size: 22px; }
   .account-amount { font-size: 26px; }
-  .ask { grid-template-columns: minmax(0, 1fr); }
+  .ask { grid-auto-flow: row; }
   .segmented { width: 100%; }
   .segmented button { flex: 1; padding-inline: 6px; }
 }

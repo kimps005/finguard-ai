@@ -73,6 +73,20 @@ def test_mentioned_stocks_replace_the_selected_stock_and_are_capped():
     assert targets("내 계좌에서 한온시스템 어때?", ["018880"], "999999") == ["018880"]
 
 
+def test_followup_prefers_carried_codes_over_selected():
+    state = {"user_query": "그거 어때?", "holdings": HOLDINGS, "mentioned_codes": [],
+             "selected_stock_code": "999999", "carried_codes": ["000003"]}
+    assert target_codes(state) == ["000003"]
+    assert target_codes(state | {"mentioned_codes": ["000001"]}) == ["000001"]
+
+
+def test_router_carries_previous_intent():
+    sim = {"user_query": "한온시스템 주문 가능 현금의 20%로 추매하면?", "intent_type": "simulation",
+           "target_codes": ["018880"]}
+    state = asyncio.run(router_node({"user_query": "그거 30%로 하면?", "history": [sim]}))
+    assert (state["intent_type"], state["followup"], state["carried_codes"]) == ("simulation", True, ["018880"])
+
+
 def test_question_without_a_stock_uses_only_the_selected_stock():
     assert targets("언제 오를까?", selected="999999") == ["999999"]
 
