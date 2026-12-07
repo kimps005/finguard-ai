@@ -330,7 +330,9 @@ def test_chat_stream_sets_request_id_header(monkeypatch, tmp_path):
     answer_with(monkeypatch)
 
     async def post(payload):
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        from internal_headers import INTERNAL_HEADERS
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test",
+                                     headers=INTERNAL_HEADERS) as client:
             return await client.post("/api/v1/chat/stream", json=payload)
 
     response = asyncio.run(post({"user_query": "왜 올라?", "selected_stock_code": "000001"}))
