@@ -9,15 +9,16 @@ from weakref import WeakValueDictionary
 from fastapi import FastAPI, Path, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, StringConstraints
+import psycopg
 from redis.exceptions import RedisError
 
-from backend import dart_rag, db, price_card
+from backend import card_scoring, dart_rag, db, price_card
 from backend import health as health_checks
 from backend.broker import BrokerConfigurationError, BrokerConnector, BrokerError
 from backend.connectors import ExternalConnectors
 from backend.dart_etl import DartETL
 from backend.internal_auth import InternalTokenMiddleware, configured_token
-from backend.market_time import candle_poll_delay
+from backend.market_time import KST, candle_poll_delay
 from backend.portfolio_graph import build_graph, target_codes
 from backend.portfolio_market import MarketData
 from backend.price_bands import StockPriceUnavailable, price_band_updates, stock_price_band_updates
@@ -80,10 +81,12 @@ async def lifespan(app: FastAPI):
         keep_session = getattr(broker.market_data, "keep_session", None)
         krx_task = asyncio.create_task(keep_krx_session(broker.market_data)) if keep_session else None
         warm_task = asyncio.create_task(warm_models(app.state))
+        scoring_task = asyncio.create_task(card_scoring.score_daily(broker))
         try:
             yield
         finally:
             warm_task.cancel()
+            scoring_task.cancel()
             for task in list(price_card.card_warmups.values()):
                 task.cancel()
             if krx_task:
@@ -177,6 +180,20 @@ async def stock_candles(request: Request, stock_code: Annotated[str, Path(patter
     if content in ("[]", b"[]"):
         return JSONResponse({"message": "가격 차트를 불러올 수 없습니다."}, status_code=502, headers=headers)
     return Response(content, media_type="application/json", headers=headers)
+
+
+@app.get("/api/v1/price-cards/hit-rate")
+async def card_hit_rate(request: Request, days: Literal["30", "90", "all"] = "90",
+                        stock_code: Annotated[str, Query(pattern=r"^[0-9A-Za-z]{6}$")] | None = None):
+    today = request.app.state.broker.clock().astimezone(KST).date()
+    try:
+        report = await card_scoring.hit_rate_report(
+            None if days == "all" else int(days), stock_code.upper() if stock_code else None, today)
+    except psycopg.Error as exc:
+        logger.warning("Card hit rate lookup failed (%s)", type(exc).__name__)
+        return JSONResponse({"message": "카드 적중률을 불러올 수 없습니다."}, status_code=503,
+                            headers={"Cache-Control": "no-store"})
+    return Response(dump(report), media_type="application/json", headers={"Cache-Control": "no-store"})
 
 
 class ChatRequest(BaseModel):
