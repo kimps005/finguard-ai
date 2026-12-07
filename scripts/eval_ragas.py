@@ -17,6 +17,7 @@ import math
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -25,6 +26,7 @@ from uuid import uuid4
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from langchain_core.rate_limiters import InMemoryRateLimiter
 import psycopg
 from psycopg import sql
 
@@ -44,6 +46,10 @@ ROOT = Path(__file__).resolve().parents[1]
 DATASET = ROOT / "data/eval/ragas_benchmark_20.json"
 # RAGAS scores through the Gemini client (llm.gemini), so it keeps a Gemini judge apart from JUDGE_MODEL.
 RAGAS_JUDGE_MODEL = "gemini-3.5-flash-lite"
+# Gemini's free tier allows 5 requests a minute: pace the judge and wait out a 429 before retrying.
+JUDGE_INTERVAL = 13.0
+QUOTA_WAIT = 65.0
+QUOTA_RETRIES = 3
 AS_OF = date(2026, 4, 30)
 # After the 15:40 KRX confirmation, so the card's session is AS_OF and its DART window ends there.
 CARD_CLOCK = datetime(2026, 4, 30, 18, tzinfo=KST)
@@ -340,7 +346,49 @@ async def indexed_corpus(cases):
             conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
 
 
-async def evaluate(dataset, *, dry_run, judge_model):
+def paced_judge(client, interval):
+    """Make the LangChain client wait so it sends at most one request per interval seconds."""
+    client.rate_limiter = InMemoryRateLimiter(requests_per_second=1 / interval, check_every_n_seconds=0.1,
+                                              max_bucket_size=1)
+    return client
+
+
+def is_quota_error(exc):
+    """A 429 or a RESOURCE_EXHAUSTED message on the exception or anything it was raised from."""
+    if llm.http_status(exc) == 429:
+        return True
+    seen = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        if "RESOURCE_EXHAUSTED" in str(exc):
+            return True
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
+async def with_quota_retry(call, *, retries=QUOTA_RETRIES, wait=QUOTA_WAIT, sleep=asyncio.sleep):
+    """Await call(); on a quota error wait and try again, up to retries waits, then raise."""
+    for _ in range(retries):
+        try:
+            return await call()
+        except Exception as exc:
+            if not is_quota_error(exc):
+                raise
+        await sleep(wait)
+    return await call()
+
+
+def run_metadata(judge_interval):
+    try:
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True,
+                                check=True).stdout.strip() or None
+    except (OSError, subprocess.CalledProcessError):
+        commit = None
+    return {"commit": commit, "started_at": datetime.now(KST).isoformat(timespec="seconds"),
+            "judge_interval": judge_interval}
+
+
+async def evaluate(dataset, *, dry_run, judge_model, judge_interval=JUDGE_INTERVAL):
     results = []
     models = {"answer_model": llm.model_name("answer"), "judge_model": judge_model}
     if dry_run:
@@ -353,7 +401,8 @@ async def evaluate(dataset, *, dry_run, judge_model):
     from ragas.llms import LangchainLLMWrapper
     from ragas.metrics import Faithfulness, LLMContextPrecisionWithReference
 
-    judge = LangchainLLMWrapper(llm.gemini(judge_model), bypass_n=True)
+    # RAGAS prompts are long, so the judge gets a longer timeout than the 15 s default.
+    judge = LangchainLLMWrapper(paced_judge(llm.gemini(judge_model, timeout=60), judge_interval), bypass_n=True)
     faithful = Faithfulness(llm=judge)
     precision = LLMContextPrecisionWithReference(llm=judge)
     async with indexed_corpus(dataset["cases"]):
@@ -364,9 +413,9 @@ async def evaluate(dataset, *, dry_run, judge_model):
             indicators = {**context, "evidence": [row for row in context.get("evidence", []) if row["kind"] != "filing"]}
             sample = SingleTurnSample(user_input=case["question"], response=answer, reference=case["reference"],
                                       retrieved_contexts=disclosures)
-            f = await faithful.single_turn_ascore(sample.model_copy(update={
-                "retrieved_contexts": [*disclosures, dump(indicators)]})) if answer else 0.0
-            p = await precision.single_turn_ascore(sample) if disclosures else 0.0
+            grounded = sample.model_copy(update={"retrieved_contexts": [*disclosures, dump(indicators)]})
+            f = await with_quota_retry(lambda: faithful.single_turn_ascore(grounded)) if answer else 0.0
+            p = await with_quota_retry(lambda: precision.single_turn_ascore(sample)) if disclosures else 0.0
             results.append(case_result(case, f, p, checks, *fallbacks))
     return {**summarize(dataset, results, "live"), **models}
 
@@ -416,7 +465,12 @@ def main(argv=None):
     parser.add_argument("--answer-model", help="ANSWER_MODEL for this run only, e.g. qwen4-35b-a3b or gemini-3.8-flash")
     parser.add_argument("--judge-model", default=RAGAS_JUDGE_MODEL, help="RAGAS는 Gemini 클라이언트로 채점한다")
     parser.add_argument("--format", choices=("json", "markdown"), default="json")
+    parser.add_argument("--judge-interval", type=float, default=JUDGE_INTERVAL,
+                        help="Seconds between judge requests (Gemini free tier: 5 per minute)")
+    parser.add_argument("--output", type=Path, help="Also write the report JSON (UTF-8) to this path")
     args = parser.parse_args(argv)
+    if not args.judge_interval > 0:
+        parser.error("--judge-interval must be greater than 0")
     if not args.dry_run and not os.getenv("GEMINI_API_KEY", "").strip():
         parser.error("GEMINI_API_KEY is required for live evaluation")
     answer_model = args.answer_model or llm.model_name("answer")
@@ -426,14 +480,21 @@ def main(argv=None):
     policy = asyncio.SelectorEventLoop if sys.platform == "win32" else None
     # patch.dict restores ANSWER_MODEL (or its absence) when the run ends.
     override = patch.dict(os.environ, {"ANSWER_MODEL": args.answer_model}) if args.answer_model else nullcontext()
+    run = run_metadata(args.judge_interval)
     try:
         with override, asyncio.Runner(loop_factory=policy) as runner:
-            report = runner.run(evaluate(load_dataset(args.dataset), dry_run=args.dry_run, judge_model=args.judge_model))
+            report = runner.run(evaluate(load_dataset(args.dataset), dry_run=args.dry_run,
+                                         judge_model=args.judge_model, judge_interval=args.judge_interval))
     except ImportError as exc:
         parser.exit(2, f"Evaluation dependency is missing: {exc.name}. See scripts/requirements-eval.txt.\n")
     except Exception as exc:
         # Provider and DB exceptions can contain credential-bearing URLs.
-        parser.exit(2, f"Evaluation could not complete ({type(exc).__name__}). Check dataset and runtime configuration.\n")
+        kind = type(exc).__name__ + (" (quota)" if is_quota_error(exc) else "")
+        parser.exit(2, f"Evaluation could not complete ({kind}). Check dataset and runtime configuration.\n")
+    report["run"] = run
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(markdown(report) if args.format == "markdown" else json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["passed"] else 1
 

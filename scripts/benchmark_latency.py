@@ -108,9 +108,11 @@ def check_holdings(done, corp_codes):
     if found != corp_codes:
         raise BenchmarkError("Configured corp codes differ from the deep stream's mapped stock holdings")
     top = sorted(stocks, key=lambda row: (-Decimal(row["weight"]), row["stock_code"]))[:3]
-    verified = {row["stock_code"] for row in done["verified_stock_results"] if row["analysis_text"].strip()}
+    # A worker row is verified when guardrail_node kept a non-empty validated price card for it.
+    verified = {row.get("stock_code") for row in done["verified_stock_results"]
+                if isinstance(row.get("card"), dict) and row["card"]}
     if not {row["stock_code"] for row in top} <= verified:
-        raise BenchmarkError("A Top-3 stock worker did not produce verified analysis")
+        raise BenchmarkError("A Top-3 stock worker did not produce a verified price card")
 
 
 async def live(client, url, dsn, corp_codes, samples):

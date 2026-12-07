@@ -614,13 +614,20 @@ OpenDART 공개 공시에서 5개 유형(전환사채·신주인수권부사채 
 
 | 지표 | 목표 | 오프라인 dry-run | 실측 |
 | --- | ---: | ---: | --- |
-| Faithfulness | ≥ 0.90 | 1.0000 | `[측정 수치 기입 필요]` |
-| Context Precision | ≥ 0.85 | 1.0000 | `[측정 수치 기입 필요]` |
-| 정형 수치 오차율 | 0.0% | 0.0% (0/80) | `[측정 수치 기입 필요]` |
+| Faithfulness | ≥ 0.90 | 1.0000 | **0.7600 (미달)** |
+| Context Precision | ≥ 0.85 | 1.0000 | 0.9750 |
+| 정형 수치 오차율 | 0.0% | 0.0% (0/80) | 0.0% (0/80) |
+
+**실측 결과 (2026-12-06, 목표 미달).** 결과 파일은 `data/eval/results/ragas_live_2026-12-06.json`이며, git이 무시하는 경로라 저장소에는 없습니다.
+- 실행 조건: commit `3e4cdc6`, 20건, 답변 모델 `qwen4-35b-a3b`, Judge `gemini-3.5-flash-lite`(호출 간격 13초), CUDA GPU, 일회용 pgvector 컨테이너.
+- 답변 모델 실패(로컬 리포트 대체) 0건, Gemini 대체 응답 0건.
+- Faithfulness는 사례별 0.5652~1.0000이고, 0.90 이상은 20건 중 5건입니다.
+- Context Precision은 `control_change-4` 한 건만 0.5000이고 나머지 19건은 1.0000입니다.
+- 미달 원인은 아직 분석하지 않았습니다.
 
 - **dry-run**: 고정된 검색 순위와 발췌 답변으로 점수를 계산합니다. 실제 그래프, 가격 카드 빌더, 답변 검증, SSE 토큰 재구성, 최종 Markdown 채점은 두 모드 모두에서 실행됩니다. 분석가는 두 모드 모두 막아 카드를 로컬 카드로 고정하므로 비교 실행에서는 답변 모델만 달라집니다.
 - **수치 채점**: 오버행 희석률, 보유 평단가, 예상 평단가, 100점 스코어카드를 각각 `Decimal`로 대조합니다(20건 × 4항목 = 80). 예상 평단가는 화면의 시뮬레이션 줄에서, 나머지는 답변 모델에 보낸 계좌와 점수 근거에서 읽고, 누락·중복·불일치는 각각 오류로 집계합니다.
-- **실측**: 연결한 PostgreSQL의 임시 스키마에 발췌 코퍼스를 색인하고 운영 코드의 임베딩·하이브리드 검색·리랭킹·답변 생성을 실행합니다. public 스키마에 pgvector가 활성화된 DB, 스키마 생성 권한, CUDA GPU, `GEMINI_API_KEY`가 필요합니다. Judge 모델은 기본적으로 `JUDGE_MODEL`(gemini-3.8-flash)이며 `--judge-model`로 바꿀 수 있습니다. `--answer-model`은 실행 동안만 `ANSWER_MODEL`을 바꾸고, 결과 JSON에 `answer_model`·`judge_model`을 기록합니다. [RAGAS Faithfulness](https://docs.ragas.io/en/v0.3.9/concepts/metrics/available_metrics/faithfulness/) · [RAGAS Context Precision](https://docs.ragas.io/en/v0.3.9/concepts/metrics/available_metrics/context_precision/)
+- **실측**: 연결한 PostgreSQL의 임시 스키마에 발췌 코퍼스를 색인하고 운영 코드의 임베딩·하이브리드 검색·리랭킹·답변 생성을 실행합니다. public 스키마에 pgvector가 활성화된 DB, 스키마 생성 권한, CUDA GPU, `GEMINI_API_KEY`가 필요합니다. RAGAS는 Gemini 클라이언트로 채점하므로 Judge는 `JUDGE_MODEL`과 따로 `--judge-model`(기본 `gemini-3.5-flash-lite`)로 정합니다. 무료 티어(분당 5회)에 맞춰 Judge 호출 사이에 `--judge-interval`(기본 13초) 간격을 두고, 429·`RESOURCE_EXHAUSTED`를 받으면 65초 기다렸다가 최대 3번 다시 호출합니다. `--output`을 주면 보고서를 UTF-8 JSON으로 저장하고, 보고서의 `run`에 실행 commit·시작 시각·호출 간격을 남깁니다. `--answer-model`은 실행 동안만 `ANSWER_MODEL`을 바꾸고, 결과 JSON에 `answer_model`·`judge_model`을 기록합니다. [RAGAS Faithfulness](https://docs.ragas.io/en/v0.3.9/concepts/metrics/available_metrics/faithfulness/) · [RAGAS Context Precision](https://docs.ragas.io/en/v0.3.9/concepts/metrics/available_metrics/context_precision/)
 
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 scripts/eval_ragas.py --dry-run --format markdown
@@ -643,10 +650,17 @@ OpenDART 공개 공시에서 5개 유형(전환사채·신주인수권부사채 
 
 | 지표 | 목표 | 오프라인 시뮬레이션 | 실측 |
 | --- | ---: | ---: | --- |
-| TTFE (첫 `status`) | ≤ 0.5초 | 0.120초 | `[측정 수치 기입 필요]` |
-| Fast Path TTFT (첫 비어 있지 않은 `token`) | ≤ 1.0초 | 0.350초 | `[측정 수치 기입 필요]` |
-| Deep Analysis Warm Cache (`done`까지) | ≤ 12.0초 | 8.000초 | `[측정 수치 기입 필요]` |
-| Deep Analysis Cold Cache (`done`까지) | ≤ 25.0초 | 18.000초 | `[측정 수치 기입 필요]` |
+| TTFE (첫 `status`) | ≤ 0.5초 | 0.120초 | 0.039초 |
+| Fast Path TTFT (첫 비어 있지 않은 `token`) | ≤ 1.0초 | 0.350초 | 0.644초 |
+| Deep Analysis Warm Cache (`done`까지) | ≤ 12.0초 | 8.000초 | **24.894초 (미달)** |
+| Deep Analysis Cold Cache (`done`까지) | ≤ 25.0초 | 18.000초 | **25.536초 (미달)** |
+
+**실측 결과 (2026-12-06, 목표 미달).** 결과 파일은 `data/eval/results/latency_live_2026-12-06.json`이고, 실행 조건은 같은 이름의 `.meta.json`에 있습니다. 두 파일 모두 git이 무시합니다.
+- 실행 조건: commit `e3811ab`, 토스 실계좌(조회만 함, 매핑된 주식 1종목), 표본 Fast 3회·Warm 3회·Cold 1회, 답변 모델 `qwen4-35b-a3b`, CUDA GPU, 일회용 pgvector·Redis 컨테이너.
+- Cold는 공시 청크·카드 기록·Redis를 비운 상태에서 쟀습니다. 백엔드 로그의 모델 예열(`startup.warm_models`)이 끝난 뒤 시작했습니다.
+- Warm 3회는 18.154초, 22.577초, 24.894초입니다.
+- 백엔드 로그를 보면 심층 진단 시간 대부분은 답변 LLM 호출(12~15초)입니다. 공시 본문 근거 수집은 Warm에서도 약 4초 걸렸습니다.
+- 수치는 계좌 하나와 표본 몇 개로 잰 값이라, 보유 종목 수와 LLM 응답 시간에 따라 달라집니다.
 
 TTFE, Fast Path TTFT, Warm Cache는 표본의 최댓값을 사용하고 Cold Cache는 1회 측정합니다. dry-run은 가상 시계와 분할된 SSE 프레임으로 파서와 집계를 재현합니다.
 
