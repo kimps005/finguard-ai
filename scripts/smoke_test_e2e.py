@@ -23,6 +23,7 @@ if __package__ in (None, ""):
 
 from backend import dart_rag, llm, portfolio_graph, price_card, stock_analysis
 from backend.broker import Balance, FiveDayFlow, Holding, InvestorFlow, Quote
+from backend.internal_auth import TOKEN_ENV, TOKEN_HEADER
 from backend.main import app
 from backend.market_time import KST
 from backend.portfolio_graph import build_graph
@@ -149,7 +150,7 @@ async def run_backend(client, first_status_received):
 
 
 @asynccontextmanager
-async def run_frontend(client, backend_url, pin):
+async def run_frontend(client, backend_url, pin, token):
     server = ROOT / "frontend/.next/standalone/server.js"
     if not server.is_file():
         raise RuntimeError("Run npm run build in frontend before testing the Next.js proxy")
@@ -157,7 +158,7 @@ async def run_frontend(client, backend_url, pin):
         listener.bind((LOOPBACK, 0))
         port = listener.getsockname()[1]
     env = dict(os.environ, HOSTNAME=LOOPBACK, PORT=str(port), BACKEND_INTERNAL_URL=backend_url,
-               APP_ACCESS_PIN=pin, NEXT_TELEMETRY_DISABLED="1")
+               APP_ACCESS_PIN=pin, BACKEND_INTERNAL_TOKEN=token, NEXT_TELEMETRY_DISABLED="1")
     url = f"http://{LOOPBACK}:{port}"
     with subprocess.Popen(["node", str(server)], cwd=server.parent, env=env) as process:
         try:
@@ -210,24 +211,32 @@ async def verify_stream(client, url, intent, first_status_received, headers=None
 
 async def verify_http(*, backend_only):
     first_status_received = asyncio.Event()
-    async with httpx.AsyncClient(timeout=15, trust_env=False) as client:
-        async with run_backend(client, first_status_received) as backend_url:
-            for intent in QUERIES:
-                await verify_stream(client, backend_url + PATH, intent, first_status_received)
-                print(f"PASS FastAPI {intent} status -> token -> done", flush=True)
-            if backend_only:
-                return
-            pin = secrets.token_hex(16)
-            async with run_frontend(client, backend_url, pin) as frontend_url:
-                url = frontend_url + "/api/chat"
-                for headers in ({}, {"X-App-Pin": pin + "invalid"}):
-                    response = await client.post(url, headers=headers, json={"user_query": FAST_QUERY})
-                    if response.status_code != 401:
-                        raise RuntimeError(f"Missing or invalid PIN returned HTTP {response.status_code}, expected 401")
-                print("PASS Next.js missing and invalid PIN -> 401", flush=True)
+    token = secrets.token_urlsafe(32)
+    # The middleware reads the secret per request, so setting it for this run is enough.
+    with patch.dict(os.environ, {TOKEN_ENV: token}):
+        async with httpx.AsyncClient(timeout=15, trust_env=False) as client:
+            async with run_backend(client, first_status_received) as backend_url:
+                response = await client.post(backend_url + PATH, json={"user_query": FAST_QUERY})
+                if response.status_code != 401:
+                    raise RuntimeError(f"Missing internal token returned HTTP {response.status_code}, expected 401")
+                print("PASS FastAPI missing internal token -> 401", flush=True)
                 for intent in QUERIES:
-                    await verify_stream(client, url, intent, first_status_received, {"X-App-Pin": pin})
-                    print(f"PASS Next.js valid PIN + {intent} status -> token -> done", flush=True)
+                    await verify_stream(client, backend_url + PATH, intent, first_status_received,
+                                        {TOKEN_HEADER: token})
+                    print(f"PASS FastAPI {intent} status -> token -> done", flush=True)
+                if backend_only:
+                    return
+                pin = secrets.token_hex(16)
+                async with run_frontend(client, backend_url, pin, token) as frontend_url:
+                    url = frontend_url + "/api/chat"
+                    for headers in ({}, {"X-App-Pin": pin + "invalid"}):
+                        response = await client.post(url, headers=headers, json={"user_query": FAST_QUERY})
+                        if response.status_code != 401:
+                            raise RuntimeError(f"Missing or invalid PIN returned HTTP {response.status_code}, expected 401")
+                    print("PASS Next.js missing and invalid PIN -> 401", flush=True)
+                    for intent in QUERIES:
+                        await verify_stream(client, url, intent, first_status_received, {"X-App-Pin": pin})
+                        print(f"PASS Next.js valid PIN + {intent} status -> token -> done", flush=True)
 
 
 def main():

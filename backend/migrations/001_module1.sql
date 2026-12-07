@@ -1,5 +1,3 @@
-BEGIN;
-
 CREATE EXTENSION IF NOT EXISTS vector;
 
 CREATE TABLE stock_master (
@@ -36,5 +34,3 @@ CREATE TABLE overhang_events (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_overhang_event UNIQUE NULLS NOT DISTINCT (corp_code, bond_type_issue_no, board_resolution_date)
 );
-
-COMMIT;

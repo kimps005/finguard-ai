@@ -7,6 +7,8 @@ from contextlib import contextmanager
 import logging
 from time import perf_counter
 
+from backend import metrics
+
 
 logger = logging.getLogger("finguard.timing")
 logger.setLevel(logging.INFO)
@@ -20,6 +22,7 @@ if not logger.handlers:
 def log(stage: str, seconds: float, status: str = "ok", **fields) -> None:
     extra = "".join(f" {key}={value}" for key, value in fields.items() if value is not None)
     logger.info("%s %.2fs %s%s", stage, seconds, status, extra)
+    metrics.stage(stage, seconds, status, fields)
 
 
 @contextmanager

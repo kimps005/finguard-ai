@@ -9,7 +9,6 @@ from decimal import Decimal
 from io import BytesIO
 import json
 import logging
-from pathlib import Path
 import re
 from xml.etree import ElementTree
 from zipfile import ZipFile, is_zipfile
@@ -19,7 +18,7 @@ import psycopg
 from psycopg.rows import dict_row
 from redis.exceptions import LockNotOwnedError
 
-from backend import dart_rag, db
+from backend import dart_rag, db, schema_migrations
 from backend.dart_chunks import chunk_document
 
 
@@ -518,11 +517,8 @@ class DartETL:
 
 
 def migrate():
-    migrations = Path(__file__).with_name("migrations")
     with psycopg.connect(autocommit=True) as conn:
-        for name in ("004_module4.sql", "005_stock_market.sql", "006_price_card_log.sql",
-                     "007_overhang_refixing.sql", "008_price_card_two_levels.sql"):
-            conn.execute((migrations / name).read_text(encoding="utf-8"))
+        schema_migrations.apply_migrations(conn)
 
 
 if __name__ == "__main__":

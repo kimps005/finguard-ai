@@ -1,4 +1,4 @@
-import { fetchBackend, hasValidPin, isJson, privateResponse } from "../../../lib/backend-proxy.ts";
+import { checkPin, fetchBackend, isJson, privateResponse } from "../../../lib/backend-proxy.ts";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -15,14 +15,14 @@ const tossSettings = new Map([
 ]);
 
 export function HEAD(request: Request): Response {
-  return new Response(null, {
-    status: hasValidPin(request) ? 204 : 401,
-    headers: { "Cache-Control": "no-store" },
-  });
+  const denied = checkPin(request);
+  if (denied) return new Response(null, { status: denied.status, headers: denied.headers });
+  return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 }
 
 export async function GET(request: Request): Promise<Response> {
-  if (!hasValidPin(request)) return privateResponse("Unauthorized", 401);
+  const denied = checkPin(request);
+  if (denied) return denied;
 
   try {
     const upstream = await fetchBackend(request, "/api/v1/account");

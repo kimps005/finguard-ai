@@ -4,7 +4,7 @@
 
 **국내 주식 계좌 진단 도구. 공시·오버행·수급·거시 지표를 병렬로 수집하고, 수치는 `Decimal` 엔진이 계산하며, LLM은 번호를 붙인 자료를 근거로 사실과 판단을 구분해 답합니다.**
 
-> **채팅 답변은 아직 할루시네이션 검증 전입니다.** 숫자·인용 번호·매수·매도 의견의 근거는 코드가 검사하지만, 주장의 내용이 자료에 있는지는 확인하지 않습니다.
+> **채팅 답변의 할루시네이션 검증은 아직 통과하지 못했습니다.** Judge(`qwen3.8-max`) 보정은 통과했지만, 답변 검증은 축약 1회 실행(30문항 × 1회, 답변 모델 `qwen3.7-flash`)에서 `contradicted`·`unsupported` 4건, `mislabeled` 39건, 입력에 없는 숫자 1건이 남았습니다. 런타임에는 숫자·인용 번호·매수·매도 의견의 근거만 코드가 검사하고, 주장의 내용이 자료에 있는지는 확인하지 않습니다. [결과](#74-채팅-답변-할루시네이션-검증기)
 
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-SSE-009688?logo=fastapi&logoColor=white)
@@ -64,7 +64,7 @@
 4. **로컬 GPU 하나로 운영합니다.** RTX 5060 8GB VRAM에서 임베딩과 리랭킹 모델을 함께 상주시켜 OOM 없이 돌립니다.
 5. **조회만 합니다.** 매매 주문 API는 구현하지 않습니다. LLM 오작동으로 주문이 나갈 경로를 처음부터 없앴습니다.
 
-상세 요구사항: [PRD v3.8](docs/finguard_ai_prd_v3.8.md)
+상세 요구사항: [PRD v3.9](docs/finguard_ai_prd_v3.9.md)
 
 ---
 
@@ -182,7 +182,8 @@ DashScope의 기본 주소는 `DASHSCOPE_BASE_URL=https://dashscope-intl.aliyunc
 | `POST /api/chat` | PIN 검증 후 `{ "user_query": "…" }` 또는 `{ "mode": "price_bands" }` 전송, SSE 중계 | `POST /api/v1/chat/stream` |
 | `GET /api/stocks/search` | PIN 검증 후 종목 코드·이름 검색 (최대 8건) | `GET /api/v1/stocks/search` |
 | `GET /api/v1/stocks/{code}/candles` | PIN 검증 후 10분·일·주·연봉 캔들 조회, `X-Candle-Poll-After` 전달 | `GET /api/v1/stocks/{code}/candles` |
-| — | 헬스체크 | `GET /health` |
+| — | 생존 확인 | `GET /health` |
+| — | 준비 확인: DB·Redis·증권사 자격증명·모델 warm-up 상태를 `checks`로 반환. DB·Redis·증권사 중 하나라도 정상이 아니거나 모델이 `loading`이면 503 | `GET /health/ready` |
 
 ### 디렉터리 구조
 
@@ -204,6 +205,7 @@ finguard-ai/
 │   ├── card_validation.py    # 분석가 출력 검증: 순서·ATR 범위·근거 번호·인용·숫자 대조
 │   ├── chart_levels.py       # 이동평균·스윙 고저점·매물대·ATR14 (Decimal)
 │   ├── card_log.py           # 가격 카드 기록(price_card_log)과 10거래일 적중 판정
+│   ├── card_scoring.py       # 가격 카드 10거래일 자동 채점(평일 15:45)과 AI·로컬 적중률 집계
 │   ├── dart_etl.py           # DART 공시·CB/BW/EB 인제스트, Redis 분산 락, 오버행 Upsert
 │   ├── dart_chunks.py        # DART HTML/XML → Markdown 표 청킹(rowspan·colspan, 헤더 복제)
 │   ├── dart_rag.py           # 하이브리드 SQL, Kiwi 토큰화, FP16 임베딩·리랭킹, gpu_semaphore
@@ -216,7 +218,8 @@ finguard-ai/
 │   ├── db.py                 # 프로세스 공유 AsyncConnectionPool (min 1, max 8)
 │   ├── market_time.py        # KRX 캘린더, 15:40 KST 확정 시각, 캔들 폴링 간격
 │   ├── serialization.py      # Decimal을 문자열로 유지하는 단일 JSON 인코더
-│   ├── migrations/           # 001(stock_master·overhang_events), 004(dart_chunks), 005(market 컬럼), 006(price_card_log)
+│   ├── schema_migrations.py  # 미적용 마이그레이션만 파일별 트랜잭션으로 적용하고 schema_migrations 이력을 남김
+│   ├── migrations/           # 001(stock_master·overhang_events), 004(dart_chunks), 005(market 컬럼), 006(price_card_log), 007(오버행 리픽싱), 008(가격 카드 2단계)
 │   └── start.sh              # 컨테이너 기동: 마이그레이션 → 조건부 종목 동기화 → 서버
 ├── frontend/
 │   ├── app/api/              # PIN 검증 Route Handler (account, chat, stocks/search, candles)
@@ -236,7 +239,8 @@ finguard-ai/
 │   └── smoke_test_e2e.py     # FP16 VRAM 피크 + FastAPI·Next.js 실제 HTTP 스트림 검증
 ├── data/eval/ragas_benchmark_20.json  # 5대 공시 유형 × 4개 발행사 평가 데이터셋
 ├── tests/                    # pytest (354개, CI에서 전부 실행, DB 통합 테스트 16개 포함)
-├── docs/finguard_ai_prd_v3.8.md
+├── docs/finguard_ai_prd_v3.9.md  # PRD (Module 1~8 진단, Module 9~14 매매 신호 모델)
+├── docs/signal_model_design.md   # LightGBM 매매 신호 모델 설계 (미구현)
 ├── docker-compose.yml        # frontend · backend(GPU) · db(pgvector) · redis
 ├── docker-compose.dev.yml    # 로컬 개발용 DB·Redis 루프백 포트 공개
 └── Dockerfile                # nvidia/cuda:12.8.1 + uv + BuildKit pip 캐시
@@ -250,7 +254,9 @@ finguard-ai/
 
 **결정.** 스코어카드, 오버행 희석률, 4분기 실적 역산, PER/PBR, 매수 시뮬레이션은 [`finance_calc.py`](backend/finance_calc.py)의 순수 함수가 계산합니다. 이 모듈은 외부 I/O가 없습니다. 연산은 `Context(prec=64, rounding=ROUND_HALF_UP)`에서 수행합니다. BIGINT 크기의 두 값을 곱해도 중간 자릿수가 잘리지 않습니다.
 
-**LLM 입력 범위.** 채팅은 [`grounded_answer()`](backend/stock_analysis.py)가 보낼 값을 새로 만듭니다. 현재 시각, 질문 원문(계좌번호 형태의 숫자는 `(계좌번호 생략)`으로 치환), 종목명·코드·수량·평단가·현재가·비중·수익률, 예수금·총평가액, 번호를 붙인 근거(당일 시세·거래량, 수급, 환율·금리, 종목 점수와 희석률, 가격 카드의 가격, 뉴스 본문 또는 요약, 14자리 번호를 가린 공시 청크)와 출처·시각, 로컬 시뮬레이션 결과, 확인하지 못한 자료 이름입니다. 가격 카드의 설명문과 위험은 보내지 않습니다. 계좌번호, 증권사·외부 API 키와 토큰, PIN은 나가지 않습니다. 이 경계는 `test_answer_context_has_question_and_account_but_no_account_number`와 `test_model_input_is_only_the_allowed_fields`가 검증합니다.
+**LLM 입력 범위.** 채팅은 [`grounded_answer()`](backend/stock_analysis.py)가 보낼 값을 새로 만듭니다. 현재 시각, 질문 원문과 같은 대화의 직전 최대 3개 질문 원문 `history`(계좌번호 형태의 숫자는 `(계좌번호 생략)`으로 치환, 이전 답변 본문은 보내지 않음), 종목명·코드·수량·평단가·현재가·비중·수익률, 예수금·총평가액, 번호를 붙인 근거(당일 시세·거래량, 수급, 환율·금리, 종목 점수와 희석률, 가격 카드의 가격, 뉴스 본문 또는 요약, 14자리 번호를 가린 공시 청크)와 출처·시각, 로컬 시뮬레이션 결과, 확인하지 못한 자료 이름입니다. 가격 카드의 설명문과 위험은 보내지 않습니다. 계좌번호, 증권사·외부 API 키와 토큰, PIN은 나가지 않습니다. 이 경계는 `test_answer_context_has_question_and_account_but_no_account_number`와 `test_model_input_is_only_the_allowed_fields`가 검증합니다.
+
+**후속 질문.** 프론트는 최근 3턴(질문·의도·대상 종목)을 `history`로 보냅니다. [`conversation.py`](backend/conversation.py)는 LLM 없이 정규식으로 후속 여부를 정합니다. 후속이면 생략된 종목·의도·시뮬레이션 비율을 직전 턴에서 이어받습니다. 예를 들어 "한온시스템 20%로 추매하면?" 다음의 "그거 30%로 하면?"은 한온시스템 30% 시뮬레이션이 되고, "그럼 삼성전자는?"은 삼성전자 20% 시뮬레이션이 됩니다. "그건 그렇고", 후속 신호 없는 조회·시뮬레이션 질문, 계좌 전체·매크로 질문이면 맥락을 버리며, 화면의 "새 대화" 버튼으로도 지울 수 있습니다. 답변 모델에는 이전 질문 원문만 가서 지시어 해석에 쓰이고, 이전 질문의 숫자는 사용자가 입력한 값이라 숫자 검증에서 허용합니다(`test_history_numbers_are_allowed`).
 
 **직렬화.** [`serialization.encode`](backend/serialization.py)는 `Decimal`을 `format(value, "f")` 문자열로 내보냅니다. API 응답, SSE 프레임, Redis 캐시, LLM 프롬프트가 모두 이 인코더 하나를 씁니다. 그래서 어느 경로에서도 float로 바뀌지 않습니다. 프론트엔드 타입도 `` DecimalString = `${number}` ``으로 선언했습니다.
 
@@ -331,7 +337,7 @@ finguard-ai/
 
 1. 형식이 틀린 주장은 그것만 빼고 나머지는 유지합니다. 모델이 쓴 링크·HTML·제목 표시는 지웁니다.
 2. 등록되지 않은 번호, 14자리 공시번호, 근거 번호가 없는 사실·판단, `[P-n]`·`[DOC-n]` 근거가 없거나 '반드시·무조건·당장·꼭'처럼 단정하는 매수·매도 지시를 뺍니다. 근거를 인용한 매수·매도 의견, 방향 전망과 조건은 남깁니다.
-3. 숫자는 **그 주장이 인용한 근거**나 질문·계좌·시뮬레이션에 있어야 합니다. 단위(조·억·만, %, 배, 주)와 부호도 맞아야 하고, 쓴 자릿수의 반올림·버림은 오차 2% 안에서 허용합니다(원 금액은 정수 원까지). 숫자가 틀린 문장만 빼되 남은 문장의 뜻이 바뀌면 주장 전체를 뺍니다. 뉴스 본문에는 다른 종목의 숫자가 많아 입력 전체와 비교하면 걸러지지 않기 때문입니다.
+3. 숫자는 **그 주장이 인용한 근거**나 질문(이전 질문 포함)·계좌·시뮬레이션에 있어야 합니다. 단위(조·억·만, %, 배, 주)와 부호도 맞아야 하고, 쓴 자릿수의 반올림·버림은 오차 2% 안에서 허용합니다(원 금액은 정수 원까지). 숫자가 틀린 문장만 빼되 남은 문장의 뜻이 바뀌면 주장 전체를 뺍니다. 뉴스 본문에는 다른 종목의 숫자가 많아 입력 전체와 비교하면 걸러지지 않기 때문입니다.
 4. 확신 정도는 이유를 직접 설명하는 공시·기사의 수와 매체로 코드가 정합니다. 직전 종가 이전 자료는 세지 않고, 미래 전망은 최대 "보통"입니다.
 5. 뺀 개수는 `guardrail_warnings`에 남깁니다. 결론이 모두 빠지면 로컬 리포트를 냅니다.
 
@@ -386,6 +392,8 @@ finguard-ai/
 **결정.** 회원 체계 대신, 브라우저는 Next.js 서버에만 접근하고 FastAPI는 Compose 내부(`expose: 8000`)에만 노출합니다. 프론트엔드 포트는 `127.0.0.1:3000`에만 바인딩합니다.
 
 - [`hasValidPin()`](frontend/lib/backend-proxy.ts)은 입력 PIN과 `APP_ACCESS_PIN`을 각각 SHA-256으로 해시한 뒤 `timingSafeEqual`로 비교합니다. 해시로 길이를 맞추므로 길이 차이로 인한 타이밍 정보도 새지 않습니다.
+- 틀린 PIN이 5분에 5번이면 15분 동안 모든 PIN 라우트가 `429`와 `Retry-After`를 줍니다. 헤더를 위조할 수 있어 IP별이 아니라 전역 카운터 하나로 셉니다. 잠금 중에는 맞는 PIN도 거절합니다.
+- 내부 토큰: Next.js 프록시는 백엔드로 보내는 모든 요청에 `X-Internal-Token` 헤더를 붙이고, FastAPI 미들웨어는 `/health`와 `/health/ready`(정확히 일치, Compose 헬스체크용)를 뺀 모든 요청에서 이 값을 `BACKEND_INTERNAL_TOKEN`과 SHA-256 해시 후 상수 시간으로 비교해 틀리면 401을 냅니다. PIN을 거치지 않은 로컬 프로세스가 백엔드를 직접 불러 계좌 잔고를 읽는 것을 막습니다. 토큰이 없거나 32자 미만이면 백엔드는 시작하지 않으며, `scripts/dev.py`는 비어 있으면 실행마다 새로 만들어 두 서버에 넘깁니다.
 - `forwardJson()`과 채팅 프록시는 백엔드의 에러 본문을 브라우저로 전달하지 않고 고정된 한국어 메시지로 바꿉니다. 모든 응답은 `Cache-Control: no-store`이고, `redirect: "error"`로 리다이렉트를 따라가지 않습니다.
 - 계좌 공급자는 상속 대신 조합으로 구성했습니다. `BrokerConnector`의 `account`에 KIS 또는 토스 공급자를 넣고, 시세·일봉·수급은 두 경우 모두 KIS 실전 도메인을 쓰며 실패하면 PyKRX로 대체합니다.
 
@@ -466,7 +474,7 @@ finguard-ai/
 | Windows에서 비동기 psycopg 실패 | Uvicorn은 Windows에서 기본으로 `ProactorEventLoop`를 쓰는데 비동기 psycopg가 이를 지원하지 않습니다. | `server.py`가 `loop="asyncio:SelectorEventLoop"`과 `workers=1`을 고정합니다. Docker `start.sh`도 같은 진입점을 씁니다. | `3a9f8f8`, `test_backend_server.py` |
 | 컨테이너를 재시작할 때마다 기동이 외부 API 속도에 묶임 | `start.sh`가 매번 KRX·DART 전체 스냅샷을 내려받은 뒤에야 서버를 띄웠습니다. | `--check-populated`로 DB만 확인해, 테이블이 비었을 때만 동기화를 기다리고 데이터가 있으면 백그라운드로 갱신합니다. | `ca9321b`, `backend/start.sh` |
 | `requirements.txt`가 한 줄만 바뀌어도 수 GB짜리 torch 휠을 다시 받음 | 설치 레이어가 무효화되고 `--no-cache-dir`로 pip 캐시도 없었습니다. | BuildKit `RUN --mount=type=cache,target=/root/.cache/pip`을 씁니다. 이미지 크기는 그대로이고 휠은 재사용됩니다. | `8ceb7b3`, `Dockerfile` |
-| 백엔드가 준비되기 전에 프론트엔드가 먼저 붙음 | `depends_on`이 컨테이너 시작만 기다렸습니다. | 백엔드 `/health` 헬스체크(`start_period: 120s`)가 통과한 뒤에 프론트엔드를 시작합니다. | `f325859`, `docker-compose.yml` |
+| 백엔드가 준비되기 전에 프론트엔드가 먼저 붙음 | `depends_on`이 컨테이너 시작만 기다렸습니다. | 백엔드 `/health/ready` 헬스체크(`start_period: 120s`)가 통과한 뒤에 프론트엔드를 시작합니다. | `f325859`, `docker-compose.yml` |
 | 증권사 API 호출 제한 | 병렬 수집이 KIS에 동시 호출을 몰아 보내면 제한 응답(`EGW00201`, `EGW00133`)이나 429·5xx가 돌아옵니다. | 프로세스 공유 `Semaphore(2)`로 동시 호출을 2개로 묶고, 408·429·5xx와 위 응답 코드는 0.25초 → 0.5초 → 1초 간격으로 재시도합니다. | `broker/kis.py` |
 | Fast Path 첫 토큰 지연 | (당시) 라우터 LLM 응답 시간이 단순 조회의 첫 토큰을 늦췄습니다. | 처음에는 정규식 분류가 `fast_lookup`이면 LLM 대기를 250ms로 제한했고, 이후 라우터 LLM 자체를 없애 분류를 정규식만으로 합니다. Fast Path는 DART·ECOS·RAG·ETL을 거치지 않습니다. | `portfolio_graph.router_node`, `test_fast_path_stream_and_latency` |
 
@@ -510,6 +518,7 @@ Copy-Item .env.example .env
 | --- | --- |
 | `POSTGRES_PASSWORD` | 필수. 비어 있으면 Compose가 기동을 거부합니다. |
 | `APP_ACCESS_PIN` | 대시보드 접속 PIN |
+| `BACKEND_INTERNAL_TOKEN` | 프록시와 백엔드 사이 내부 토큰(32자 이상). dev.py는 비면 자동 생성, Docker는 필수 |
 | `DART_API_KEY`, `FSC_SERVICE_KEY` | 종목 마스터 동기화에 둘 다 필요합니다. `FSC_SERVICE_KEY`는 공공데이터포털 일반 인증키(Decoding)이며, KRX상장종목정보·주식시세정보·증권상품시세정보·주식발행정보 각각에 활용신청이 필요합니다. |
 | `TOSS_CLIENT_ID`, `TOSS_CLIENT_SECRET` | 기본 계좌 공급자(`BROKER_PROVIDER=toss`) |
 | `DASHSCOPE_API_KEY`, `GEMINI_API_KEY` | LLM. 비어 있어도 진단은 로컬 결과와 경고로 완료됩니다. |
@@ -525,7 +534,7 @@ docker compose ps
 1. 새 PostgreSQL 볼륨에 `001_module1.sql`, `004_module4.sql`이 적용됩니다.
 2. 백엔드 `start.sh`가 `004`, `005` 마이그레이션을 다시 적용합니다(멱등).
 3. `DART_API_KEY`와 `FSC_SERVICE_KEY`가 모두 있으면, `stock_master`가 비어 있을 때만 동기화를 마친 뒤 서버를 띄웁니다. 데이터가 있으면 백그라운드에서 갱신합니다. 동기화가 실패해도 서버는 뜹니다.
-4. 프론트엔드는 백엔드 `/health`가 통과한 뒤 시작합니다.
+4. 프론트엔드는 백엔드 `/health/ready`가 통과한 뒤 시작합니다.
 
 GPU 모델 파일은 `data/huggingface`, DB와 Redis 데이터는 `data/postgres`, `data/redis`에 저장됩니다. Compose 내부 기본 주소는 PostgreSQL `db:5432`, Redis `redis:6379`, FastAPI `http://backend:8000`입니다. 바꾸려면 `COMPOSE_PGHOST`, `COMPOSE_PGPORT`, `COMPOSE_REDIS_URL`, `COMPOSE_BACKEND_INTERNAL_URL`을 설정합니다.
 
@@ -569,6 +578,8 @@ uv venv --python 3.11 --seed .venv
 
 Ctrl+C를 누르면 두 서버가 함께 종료되고 DB와 Redis는 계속 실행됩니다.
 
+스키마 변경은 `backend/migrations/`에 다음 번호 파일(`009_이름.sql`)로 추가하고, 이미 적용한 파일은 고치지 않습니다. [`schema_migrations.py`](backend/schema_migrations.py)가 `schema_migrations` 이력 테이블에 없는 파일만 번호순으로 적용하고, 고친 파일은 checksum이 달라 오류로 멈춥니다. 이력이 없던 기존 DB는 첫 실행 때 이미 있는 스키마를 감지해 이력만 채우고(baseline) 다시 실행하지 않습니다.
+
 | 옵션 | 동작 |
 | --- | --- |
 | `--sync` | 종목 마스터를 강제로 다시 동기화 |
@@ -578,6 +589,21 @@ Ctrl+C를 누르면 두 서버가 함께 종료되고 DB와 Redis는 계속 실�
 | `--no-infra` | Docker 대신 직접 설치한 PostgreSQL·Redis 사용(`.env`의 `PGHOST`, `PGPORT`, `REDIS_URL`) |
 
 백엔드만 따로 실행할 때는 `python -m backend.server [--reload]`를 사용합니다. Linux·macOS에서는 `./.venv/bin/python scripts/dev.py`로 실행합니다.
+
+### 6.4 요청 지표
+
+채팅 요청마다 `request_id`(12자리 16진수)를 발급해 응답 헤더 `X-Request-ID`와 SSE `done`·`error`에 싣고, 요청 하나당 지표 한 줄을 `data/metrics/requests-YYYY-MM-DD.jsonl`(KST 날짜)에 덧붙입니다. 화면의 오류 문구 끝에 `(요청 ID: …)`가 붙으므로 그 ID로 해당 줄을 찾을 수 있습니다.
+
+- **기록 항목**: 의도, 대상 종목 수, 성공·실패·중단 상태, 단계별·전체 소요 시간, 모델별 LLM 호출 수·실패 수·입력/출력 토큰, Gemini 전환 여부와 사유 종류(`quota`·`timeout`·`server_error`·`no_dashscope_key`), 남은·Drop된 주장 수와 Drop된 문장 수, 경고 수, 로컬 리포트 대체 여부.
+- **기록하지 않는 것**: 질문 원문, 계좌번호, 금액, API 키·토큰, 경고 문구, 예외 메시지, 종목명·코드.
+- **보존**: 무기한이며 자동 삭제는 없습니다. 지표를 쓰다 실패해도 채팅 답변은 정상적으로 나갑니다.
+- **위치 변경**: `METRICS_DIR` 환경 변수. Compose는 `./data/metrics`를 백엔드 컨테이너의 `/app/data/metrics`에 연결합니다.
+
+기간별 집계(성공·대체·로컬 리포트·Drop 비율, p50/p95 지연, 모델별 토큰 합계)는 다음 명령으로 봅니다. `--by`는 `day`(기본)·`week`·`month`·`all`, `--since`·`--until`은 `YYYY-MM-DD`입니다.
+
+```powershell
+.\.venv\Scripts\python.exe scripts\report_metrics.py --by day
+```
 
 ---
 
@@ -589,13 +615,20 @@ OpenDART 공개 공시에서 5개 유형(전환사채·신주인수권부사채 
 
 | 지표 | 목표 | 오프라인 dry-run | 실측 |
 | --- | ---: | ---: | --- |
-| Faithfulness | ≥ 0.90 | 1.0000 | `[측정 수치 기입 필요]` |
-| Context Precision | ≥ 0.85 | 1.0000 | `[측정 수치 기입 필요]` |
-| 정형 수치 오차율 | 0.0% | 0.0% (0/80) | `[측정 수치 기입 필요]` |
+| Faithfulness | ≥ 0.90 | 1.0000 | **0.7600 (미달)** |
+| Context Precision | ≥ 0.85 | 1.0000 | 0.9750 |
+| 정형 수치 오차율 | 0.0% | 0.0% (0/80) | 0.0% (0/80) |
+
+**실측 결과 (2026-12-06, 목표 미달).** 결과 파일은 `data/eval/results/ragas_live_2026-12-06.json`이며, git이 무시하는 경로라 저장소에는 없습니다.
+- 실행 조건: commit `3e4cdc6`, 20건, 답변 모델 `qwen4-35b-a3b`, Judge `gemini-3.5-flash-lite`(호출 간격 13초), CUDA GPU, 일회용 pgvector 컨테이너.
+- 답변 모델 실패(로컬 리포트 대체) 0건, Gemini 대체 응답 0건.
+- Faithfulness는 사례별 0.5652~1.0000이고, 0.90 이상은 20건 중 5건입니다.
+- Context Precision은 `control_change-4` 한 건만 0.5000이고 나머지 19건은 1.0000입니다.
+- 미달 원인은 아직 분석하지 않았습니다.
 
 - **dry-run**: 고정된 검색 순위와 발췌 답변으로 점수를 계산합니다. 실제 그래프, 가격 카드 빌더, 답변 검증, SSE 토큰 재구성, 최종 Markdown 채점은 두 모드 모두에서 실행됩니다. 분석가는 두 모드 모두 막아 카드를 로컬 카드로 고정하므로 비교 실행에서는 답변 모델만 달라집니다.
 - **수치 채점**: 오버행 희석률, 보유 평단가, 예상 평단가, 100점 스코어카드를 각각 `Decimal`로 대조합니다(20건 × 4항목 = 80). 예상 평단가는 화면의 시뮬레이션 줄에서, 나머지는 답변 모델에 보낸 계좌와 점수 근거에서 읽고, 누락·중복·불일치는 각각 오류로 집계합니다.
-- **실측**: 연결한 PostgreSQL의 임시 스키마에 발췌 코퍼스를 색인하고 운영 코드의 임베딩·하이브리드 검색·리랭킹·답변 생성을 실행합니다. public 스키마에 pgvector가 활성화된 DB, 스키마 생성 권한, CUDA GPU, `GEMINI_API_KEY`가 필요합니다. Judge 모델은 기본적으로 `JUDGE_MODEL`(gemini-3.8-flash)이며 `--judge-model`로 바꿀 수 있습니다. `--answer-model`은 실행 동안만 `ANSWER_MODEL`을 바꾸고, 결과 JSON에 `answer_model`·`judge_model`을 기록합니다. [RAGAS Faithfulness](https://docs.ragas.io/en/v0.3.9/concepts/metrics/available_metrics/faithfulness/) · [RAGAS Context Precision](https://docs.ragas.io/en/v0.3.9/concepts/metrics/available_metrics/context_precision/)
+- **실측**: 연결한 PostgreSQL의 임시 스키마에 발췌 코퍼스를 색인하고 운영 코드의 임베딩·하이브리드 검색·리랭킹·답변 생성을 실행합니다. public 스키마에 pgvector가 활성화된 DB, 스키마 생성 권한, CUDA GPU, `GEMINI_API_KEY`가 필요합니다. RAGAS는 Gemini 클라이언트로 채점하므로 Judge는 `JUDGE_MODEL`과 따로 `--judge-model`(기본 `gemini-3.5-flash-lite`)로 정합니다. 무료 티어(분당 5회)에 맞춰 Judge 호출 사이에 `--judge-interval`(기본 13초) 간격을 두고, 429·`RESOURCE_EXHAUSTED`를 받으면 65초 기다렸다가 최대 3번 다시 호출합니다. `--output`을 주면 보고서를 UTF-8 JSON으로 저장하고, 보고서의 `run`에 실행 commit·시작 시각·호출 간격을 남깁니다. `--answer-model`은 실행 동안만 `ANSWER_MODEL`을 바꾸고, 결과 JSON에 `answer_model`·`judge_model`을 기록합니다. [RAGAS Faithfulness](https://docs.ragas.io/en/v0.3.9/concepts/metrics/available_metrics/faithfulness/) · [RAGAS Context Precision](https://docs.ragas.io/en/v0.3.9/concepts/metrics/available_metrics/context_precision/)
 
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 scripts/eval_ragas.py --dry-run --format markdown
@@ -618,10 +651,17 @@ OpenDART 공개 공시에서 5개 유형(전환사채·신주인수권부사채 
 
 | 지표 | 목표 | 오프라인 시뮬레이션 | 실측 |
 | --- | ---: | ---: | --- |
-| TTFE (첫 `status`) | ≤ 0.5초 | 0.120초 | `[측정 수치 기입 필요]` |
-| Fast Path TTFT (첫 비어 있지 않은 `token`) | ≤ 1.0초 | 0.350초 | `[측정 수치 기입 필요]` |
-| Deep Analysis Warm Cache (`done`까지) | ≤ 12.0초 | 8.000초 | `[측정 수치 기입 필요]` |
-| Deep Analysis Cold Cache (`done`까지) | ≤ 25.0초 | 18.000초 | `[측정 수치 기입 필요]` |
+| TTFE (첫 `status`) | ≤ 0.5초 | 0.120초 | 0.039초 |
+| Fast Path TTFT (첫 비어 있지 않은 `token`) | ≤ 1.0초 | 0.350초 | 0.644초 |
+| Deep Analysis Warm Cache (`done`까지) | ≤ 12.0초 | 8.000초 | **24.894초 (미달)** |
+| Deep Analysis Cold Cache (`done`까지) | ≤ 25.0초 | 18.000초 | **25.536초 (미달)** |
+
+**실측 결과 (2026-12-06, 목표 미달).** 결과 파일은 `data/eval/results/latency_live_2026-12-06.json`이고, 실행 조건은 같은 이름의 `.meta.json`에 있습니다. 두 파일 모두 git이 무시합니다.
+- 실행 조건: commit `e3811ab`, 토스 실계좌(조회만 함, 매핑된 주식 1종목), 표본 Fast 3회·Warm 3회·Cold 1회, 답변 모델 `qwen4-35b-a3b`, CUDA GPU, 일회용 pgvector·Redis 컨테이너.
+- Cold는 공시 청크·카드 기록·Redis를 비운 상태에서 쟀습니다. 백엔드 로그의 모델 예열(`startup.warm_models`)이 끝난 뒤 시작했습니다.
+- Warm 3회는 18.154초, 22.577초, 24.894초입니다.
+- 백엔드 로그를 보면 심층 진단 시간 대부분은 답변 LLM 호출(12~15초)입니다. 공시 본문 근거 수집은 Warm에서도 약 4초 걸렸습니다.
+- 수치는 계좌 하나와 표본 몇 개로 잰 값이라, 보유 종목 수와 LLM 응답 시간에 따라 달라집니다.
 
 TTFE, Fast Path TTFT, Warm Cache는 표본의 최댓값을 사용하고 Cold Cache는 1회 측정합니다. dry-run은 가상 시계와 분할된 SSE 프레임으로 파서와 집계를 재현합니다.
 
@@ -639,7 +679,9 @@ TTFE, Fast Path TTFT, Warm Cache는 표본의 최댓값을 사용하고 Cold Cac
 
 ### 7.3 2주 가격 카드 적중률
 
-선택 종목의 카드는 기준일마다 [`price_card_log`](backend/migrations/006_price_card_log.sql)(종목·기준일당 한 행)에 AI 값과 같은 날 로컬 값을 함께 기록합니다. 10거래일이 지나면 확정된 일봉으로 채점합니다. 매수가 유지(기간 최저가 ≥ low × 0.99)와 매도가 도달(기간 최고가 ≥ high)을 AI 카드와 로컬 카드로 나눠 비교해, AI가 로컬 계산보다 나은지 수치로 확인합니다. 미완성 봉은 채점하지 않습니다.
+선택 종목의 카드는 기준일마다 [`price_card_log`](backend/migrations/006_price_card_log.sql)(종목·기준일당 한 행)에 AI 값과 같은 날 로컬 값을 함께 기록합니다. 10거래일이 지나면 확정된 일봉으로 채점합니다. 매수가 유지(기간 최저가 ≥ low × 0.99)와 매도가 도달(기간 최고가 ≥ high)을 AI 카드와 로컬 카드로 나눠 비교해, AI가 로컬 계산보다 나은지 수치로 확인합니다.
+
+백엔드가 기동 직후와 평일 15:45 KST에 자동으로 채점합니다. 이미 채점한 행은 건너뛰고, 미완성 봉은 채점하지 않으며, 놓친 날은 다음 실행에서 따라잡습니다. 집계는 `GET /api/v1/price-cards/hit-rate`로 읽습니다. `days=30|90|all`(기본 90)과 선택 항목 `stock_code`를 받고, 응답에는 `scored`, `pending`, `min_sample`, `last_scored_at`, `metrics[].ai`·`local_same`·`local_all`(각 `{hits, total, rate}`), `stocks[]`(종목별 같은 집계)가 들어 있습니다. AI 적중률은 레벨이 분석가에게서 나온 행만 세고, `rate`는 소수 첫째 자리까지 반올림(half-up)한 Decimal 문자열입니다. 채점된 카드가 20건 미만이면 표본이 적다는 안내를 보여 줍니다. 대시보드의 "카드 적중률" 패널이 이 값을 AI와 로컬 막대로 보여 줍니다. 아래 수동 스크립트도 그대로 쓸 수 있습니다.
 
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 scripts/score_price_cards.py
@@ -647,7 +689,26 @@ TTFE, Fast Path TTFT, Warm Cache는 표본의 최댓값을 사용하고 Cold Cac
 
 ### 7.4 채팅 답변 할루시네이션 검증기
 
-**아직 실행하지 않았습니다(할루시네이션 검증 전).** [`verify_answers.py`](scripts/verify_answers.py)는 서비스가 호출하지 않는 스크립트입니다. 가상 회사·기사·공시·계좌로 만든 [문항 30개](data/eval/answer_cases.json)에 실제 답변 코드를 3회씩 돌리고, `JUDGE_MODEL`이 답변 하나의 주장 전체를 한 번의 호출로 받아 문장별로 인용 근거와 대조하고, 질문의 각 부분에 답했는지는 따로 한 번 판정합니다. 라벨 80개로 Judge를 재는 보정도 라벨을 문항별로 묶어 같은 방식으로 판정합니다. 묶음 응답의 판정 개수가 맞지 않으면 그 묶음 전체가 `error`입니다. 런타임 검사가 잡지 못하는 반대 방향, 다른 회사의 일, 없는 인과, 오래된 자료, 잘못된 fact·direct·concept 표시, 바뀐 전제를 봅니다.
+**현재 상태: Judge 보정은 통과했고, 답변 검증은 축약 1회 실행에서 기준을 통과하지 못했습니다.** 아래 결과 JSON은 git이 무시하는 `data/verify/`에만 있으므로 파일명과 실행 commit을 함께 적습니다. 두 실행 모두 작업 트리에 커밋하지 않은 변경이 있는 상태(`dirty=true`)였습니다.
+
+| 실행 | 결과 |
+| --- | --- |
+| Judge 보정 `calibration-20261204-164725-626830.json` (commit `8fb7323`) | **통과.** `qwen3.8-max`, 라벨 80개, 거짓 검출률 100% (40/40), 오탐률 5% (2/40), `error` 0건 |
+| 답변 검증 `run-20261204-180643-081630.json` (commit `c731c36`) | **미통과, 판정 없음(`passed=null`).** `--repeat 1` 축약 실행(`reduced=true`)이라 30문항 × 1회만 돌았고 PRD의 3회가 아닙니다. 답변 모델은 운영 기본값 `qwen4-35b-a3b`가 아닌 `qwen3.7-flash`이고, 대체 모델 응답은 0건입니다 |
+
+| 기준 | 이전 `run-20261204-171147-213911.json` (commit `ed7c874`) | 최신 `run-20261204-180643-081630.json` (commit `c731c36`) |
+| --- | ---: | ---: |
+| `contradicted`·`unsupported` 0건 | 5 ✗ | 4 ✗ |
+| `mislabeled` 0건 | 55 ✗ | 39 ✗ |
+| 입력에 없는 숫자 0건 | 0 ✓ | 1 ✗ |
+| 질문의 부분에 답함 95% 이상 | 86.36% ✗ | 97.73% ✓ |
+| 번호·지시·시각 위반 0건 | 0 ✓ | 0 ✓ |
+| `error` 0건 | 0 ✓ | 0 ✓ |
+| 완료 문항 | 30/30 | 30/30 |
+
+답변 지시문을 보강한 뒤(commit `c731c36`) `mislabeled`와 답하지 않은 질문 부분은 줄었지만, 입력에 없는 숫자가 1건 새로 나왔습니다. 최신 실행의 문제 사유는 직접 근거(`direct`) 표시 오류 30건, `fact` 표시 오류 8건, 숫자 1건, 기타 4건으로, 주장 표시를 잘못 붙이는 문제가 가장 큽니다. 통과를 주장하려면 이 문제를 고친 뒤 운영 답변 모델 `qwen4-35b-a3b`로 `--repeat 3` 전체 실행을 다시 해야 합니다.
+
+[`verify_answers.py`](scripts/verify_answers.py)는 서비스가 호출하지 않는 스크립트입니다. 가상 회사·기사·공시·계좌로 만든 [문항 30개](data/eval/answer_cases.json)에 실제 답변 코드를 3회씩 돌리고, `JUDGE_MODEL`이 답변 하나의 주장 전체를 한 번의 호출로 받아 문장별로 인용 근거와 대조하고, 질문의 각 부분에 답했는지는 따로 한 번 판정합니다. 라벨 80개로 Judge를 재는 보정도 라벨을 문항별로 묶어 같은 방식으로 판정합니다. 묶음 응답의 판정 개수가 맞지 않으면 그 묶음 전체가 `error`입니다. 런타임 검사가 잡지 못하는 반대 방향, 다른 회사의 일, 없는 인과, 오래된 자료, 잘못된 fact·direct·concept 표시, 바뀐 전제를 봅니다.
 
 | 항목 | 기준 |
 | --- | --- |
@@ -735,7 +796,7 @@ $env:HF_HOME = Join-Path $PWD 'data/huggingface'
 
 ## 8. 알려진 한계
 
-- **할루시네이션 검증 전**: 채팅 답변이 자료에 없는 내용을 말하는 빈도를 아직 재지 않았습니다. 런타임 검사는 주장의 내용을 자료와 대조하지 않으므로 [오프라인 검증기](#74-채팅-답변-할루시네이션-검증기)를 통과하기 전에는 완료로 보지 않습니다.
+- **할루시네이션 검증 미통과**: Judge 보정은 통과했지만 답변 검증은 `qwen3.7-flash`로 돌린 축약 1회 실행에서 `contradicted`·`unsupported` 4건, `mislabeled` 39건, 입력에 없는 숫자 1건이 남았고, 운영 답변 모델 `qwen4-35b-a3b`로는 아직 돌리지 않았습니다. 런타임 검사는 주장의 내용을 자료와 대조하지 않으므로 [오프라인 검증기](#74-채팅-답변-할루시네이션-검증기)를 통과하기 전에는 완료로 보지 않습니다.
 - **실측 지표 미기록**: RAGAS와 지연시간은 dry-run 결과만 있습니다. 실측 값은 위 표의 플레이스홀더에 기록해야 합니다.
 - **종목 마스터 갱신 주기**: 종목 마스터는 서버를 재시작할 때만 갱신됩니다. 운영 환경이라면 스케줄러로 매일 정해진 시각에 갱신하는 편이 맞습니다.
 - **토스증권 예수금**: 토스증권 연결에서는 전체 예수금을 알 수 없어 현금 비중과 시뮬레이션 예상 비중을 표시하지 않습니다.
