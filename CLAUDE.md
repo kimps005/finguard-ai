@@ -25,3 +25,4 @@
 - PRD 7절의 모듈 하나를 완료하기 전에는 교대하지 않는다.
 - Windows에서는 `.venv\Scripts\python.exe -m pytest`로, Linux·macOS에서는 `./.venv/bin/python -m pytest`로 테스트를 실행한다. 모듈별 완료 기준도 확인한다.
 - 변경사항을 확인하고 스테이징한 뒤 `git commit -m "feat(module-N): ..."` 형식으로 커밋한다. 커밋과 검증을 완료한 후 세션을 초기화하고 다음 에이전트에게 넘긴다.
+- 기능·수정마다 main에서 브랜치를 따로 만들어 작업한다. 완료 후 커밋·푸시하고 main 대상 PR을 연 뒤 CI 감시(Auto-fix)를 켠다. GitHub Actions CI(`.github/workflows/ci.yml`)의 모든 검사가 통과하고 main과 충돌이 없으면 에이전트가 개발자 확인 없이 `gh pr merge --merge`로 머지한다. CI가 실패했거나 진행 중이거나 충돌이 있으면 머지하지 않고, 고친 뒤 다시 확인한다. 해결되지 않은 변경 요청 리뷰가 있을 때도 머지하지 않는다.
