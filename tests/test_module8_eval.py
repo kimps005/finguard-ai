@@ -295,6 +295,10 @@ def test_judged_answer_has_only_the_claims():
     report = ("### 핵심 답변\n\n계약이 유력합니다. (판단) [NEWS-1]\n\n확신 정도: **보통**\n\n**확인된 사실**\n\n"
               "- 계약이 공시됐습니다. [DOC-1]\n\n### 판단 근거\n\n- [DOC-1] 공시")
     assert ragas.core_answer(report) == "계약이 유력합니다.\n\n- 계약이 공시됐습니다."
+    # The current report folds the facts under the evidence heading, above the labelled sources.
+    folded = ("### 핵심 답변\n\n계약이 유력합니다. (판단) [NEWS-1]\n\n확신 정도: **보통**\n\n### 판단 근거\n\n"
+              "**확인된 사실**\n\n- 계약이 공시됐습니다. [DOC-1]\n\n**인용 자료**\n\n- [DOC-1] 공시")
+    assert ragas.core_answer(folded) == "계약이 유력합니다.\n\n- 계약이 공시됐습니다."
 
 
 def test_dry_latency_exercises_http_request_and_split_sse_frames():

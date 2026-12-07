@@ -5,7 +5,7 @@
 /*
  * FinGuard tokens.
  * The interface is monochrome. Red and blue appear only where they carry a market meaning
- * (Korean convention: red rises, blue falls), so color on screen always means price direction.
+ * (Korean convention: red rises and buys, blue falls and sells), so color on screen always means price direction or a buy/sell side.
  */
 :root {
   color-scheme: light;
@@ -192,8 +192,8 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
 .ladder-range { position: relative; height: 6px; margin: 4px 7px 22px; border-radius: 3px; background: var(--line-soft); }
 .ladder-zone { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: #d5d9df; }
 .ladder-mark { position: absolute; top: 50%; width: 10px; height: 10px; border: 2px solid var(--surface); border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 1px rgb(27 35 48 / .08); }
-.ladder-mark[data-level="buy"] { background: var(--down); }
-.ladder-mark[data-level="sell"] { background: var(--up); }
+.ladder-mark[data-level="buy"] { background: var(--up); }
+.ladder-mark[data-level="sell"] { background: var(--down); }
 .ladder-mark[data-level="current"] { z-index: 1; width: 4px; height: 20px; border: 0; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 2px var(--surface); }
 
 .ladder-rows { display: grid; }
@@ -207,8 +207,8 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
   box-shadow: inset 3px 0 0 var(--tone);
 }
 .ladder-rows li:first-child { border-top: 0; }
-.ladder-rows li[data-level="sell"] { --tone: var(--up); }
-.ladder-rows li[data-level="buy"] { --tone: var(--down); }
+.ladder-rows li[data-level="sell"] { --tone: var(--down); }
+.ladder-rows li[data-level="buy"] { --tone: var(--up); }
 .ladder-rows li[data-level="current"] { --tone: var(--ink); margin-block: 4px; padding-block: 10px; border-radius: 0 8px 8px 0; border-top: 0; background: var(--paper); }
 .ladder-rows li[data-level="current"] + li { border-top: 0; }
 .ladder-label { display: grid; align-content: start; gap: 1px; }
@@ -219,17 +219,17 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
 .ladder-price small { margin-left: 2px; font-size: 13px; font-weight: 500; color: var(--body); }
 .ladder-price span { color: var(--muted); font-size: 12px; font-weight: 500; }
 
-/* Monochrome like the rest: red and blue mean price direction, so the warning stands out by weight and a tinted box. */
+/* Monochrome like the rest: red and blue mean price direction or buy/sell, so the warning stands out by weight and a tinted box. */
 .ladder-notice { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 6px; max-width: 62ch; margin-top: 6px; padding: 6px 10px; border-radius: 8px; font-size: 13px; line-height: 1.5; }
 .ladder-notice svg { flex: none; margin-top: 3px; }
 .ladder-notice[data-tone="risk"] { background: var(--guard-tint); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
 .ladder-notice[data-tone="unknown"] { background: var(--caution-tint); color: var(--body); }
 .ladder-notice[data-tone="pending"] { padding-block: 2px; color: var(--muted); font-size: 12px; }
 .ladder-reason { grid-column: 1 / -1; max-width: 62ch; margin-top: 4px; color: var(--body); font-size: 13px; line-height: 1.6; }
-/* Verdict: buy blue, sell red as on the ladder; hold stays monochrome. */
+/* Verdict: buy red, sell blue as on the ladder and the chart lines; hold stays monochrome. */
 .verdict { --tone: var(--body); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 18px; padding: 12px 14px; border-radius: 12px; background: var(--paper); box-shadow: inset 3px 0 0 var(--tone); }
-.verdict[data-verdict="buy"] { --tone: var(--down); }
-.verdict[data-verdict="sell"] { --tone: var(--up); }
+.verdict[data-verdict="buy"] { --tone: var(--up); }
+.verdict[data-verdict="sell"] { --tone: var(--down); }
 .verdict-label { color: var(--muted); font-size: 12px; font-weight: 600; }
 .verdict-badge { padding: 2px 12px; border-radius: 999px; background: var(--tone); color: #ffffff; font-size: 15px; font-weight: 700; line-height: 1.5; }
 .verdict .source-badge { margin-left: 0; background: var(--surface); }
@@ -291,6 +291,17 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
 .report-section { margin-top: 22px; }
 .report-section > h3 { color: var(--muted); font-size: 13px; font-weight: 600; }
 .report-section + .report-section { padding-top: 20px; border-top: 1px solid var(--line-soft); }
+/* 판단 근거: 기본으로 접힌 블록. summary는 네이티브 details라 Enter·Space로 열고 닫는다. */
+.report-evidence { margin-top: 20px; border-top: 1px solid var(--line-soft); padding-top: 12px; }
+.report-evidence > summary { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; margin-left: -10px; border-radius: var(--radius-control); color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; list-style: none; transition: background-color .15s var(--ease), color .15s var(--ease); }
+.report-evidence > summary::-webkit-details-marker { display: none; }
+.report-evidence > summary:hover { background: var(--guard-tint); color: var(--ink); }
+.report-evidence[open] > summary { color: var(--ink); }
+.report-evidence-chevron { transition: transform .2s var(--ease); }
+.report-evidence[open] .report-evidence-chevron { transform: rotate(180deg); }
+.report-evidence > .markdown { font-size: 14px; }
+.evidence-tag { display: inline-block; margin-inline: 1px; padding: 0 5px; border-radius: 4px; background: var(--guard-tint); color: var(--muted); font-size: 11px; font-weight: 500; line-height: 1.6; vertical-align: 1px; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .report-evidence > summary, .report-evidence-chevron { transition: none; } }
 .markdown { max-width: 72ch; margin-top: 8px; color: var(--body); font-size: 15px; line-height: 1.75; overflow-wrap: anywhere; }
 .markdown > * + * { margin-top: 12px; }
 .markdown :is(h1, h2, h3, h4, strong) { color: var(--ink); font-weight: 650; }

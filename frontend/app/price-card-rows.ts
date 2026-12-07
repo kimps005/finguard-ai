@@ -45,7 +45,7 @@ export const sourceBadge = (source: PriceSource) => (source === "ai" ? "AI" : "ê
 
 export interface VerdictView {
   label: Verdict;
-  /** buy is blue, hold gray and sell red, like the buy and sell levels on the ladder. */
+  /** buy is red, hold gray and sell blue (Korean convention), like the buy and sell levels on the ladder. */
   tone: "buy" | "hold" | "sell";
   reason: string;
   badge: string;
