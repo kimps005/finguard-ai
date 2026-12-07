@@ -64,7 +64,7 @@
 4. **로컬 GPU 하나로 운영합니다.** RTX 5060 8GB VRAM에서 임베딩과 리랭킹 모델을 함께 상주시켜 OOM 없이 돌립니다.
 5. **조회만 합니다.** 매매 주문 API는 구현하지 않습니다. LLM 오작동으로 주문이 나갈 경로를 처음부터 없앴습니다.
 
-상세 요구사항: [PRD v3.8](docs/finguard_ai_prd_v3.8.md)
+상세 요구사항: [PRD v3.9](docs/finguard_ai_prd_v3.9.md)
 
 ---
 
@@ -239,7 +239,8 @@ finguard-ai/
 │   └── smoke_test_e2e.py     # FP16 VRAM 피크 + FastAPI·Next.js 실제 HTTP 스트림 검증
 ├── data/eval/ragas_benchmark_20.json  # 5대 공시 유형 × 4개 발행사 평가 데이터셋
 ├── tests/                    # pytest (354개, CI에서 전부 실행, DB 통합 테스트 16개 포함)
-├── docs/finguard_ai_prd_v3.8.md
+├── docs/finguard_ai_prd_v3.9.md  # PRD (Module 1~8 진단, Module 9~14 매매 신호 모델)
+├── docs/signal_model_design.md   # LightGBM 매매 신호 모델 설계 (미구현)
 ├── docker-compose.yml        # frontend · backend(GPU) · db(pgvector) · redis
 ├── docker-compose.dev.yml    # 로컬 개발용 DB·Redis 루프백 포트 공개
 └── Dockerfile                # nvidia/cuda:12.8.1 + uv + BuildKit pip 캐시
