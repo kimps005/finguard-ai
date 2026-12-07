@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { pinLimiter } from "./pin-limiter.ts";
 
 export const PIN_HEADER = "X-App-Pin";
+export const INTERNAL_TOKEN_HEADER = "X-Internal-Token";
 
 export function hasValidPin(request: Request): boolean {
   const supplied = request.headers.get(PIN_HEADER);
@@ -48,8 +49,12 @@ export function checkPin(request: Request): Response | null {
 
 export function fetchBackend(request: Request, path: string, init?: RequestInit) {
   const base = process.env.BACKEND_INTERNAL_URL || "http://127.0.0.1:8000";
+  const headers = new Headers(init?.headers);
+  const token = process.env.BACKEND_INTERNAL_TOKEN;
+  if (token) headers.set(INTERNAL_TOKEN_HEADER, token);
   return fetch(new URL(path, base), {
     ...init,
+    headers,
     signal: request.signal,
     cache: "no-store",
     redirect: "error",

@@ -31,6 +31,8 @@ import httpx
 import psycopg
 from psycopg import sql
 
+from backend.schema_migrations import apply_migrations
+
 ROOT = Path(__file__).resolve().parents[1]
 EVAL = ROOT / "data" / "eval"
 RAW = EVAL / "raw"
@@ -38,8 +40,6 @@ RECEIPTS = EVAL / "retrieval_receipts.json"
 DART_API = "https://opendart.fss.or.kr/api/"
 START, END = date(2026, 8, 1), date(2026, 11, 27)
 EVAL_DB = "finguard_eval"
-MIGRATIONS = ["001_module1.sql", "004_module4.sql", "005_stock_market.sql", "006_price_card_log.sql",
-              "007_overhang_refixing.sql", "008_price_card_two_levels.sql"]
 
 # The 47 filings approved for question writing. Every other filing in scope is a distractor.
 TARGETS = {
@@ -196,11 +196,7 @@ def create_database(env):
             conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(env["PGDATABASE"])))
     os.environ.update({k: v for k, v in env.items() if not k.startswith("_")})
     with psycopg.connect(autocommit=True) as conn:
-        for name in MIGRATIONS:
-            # 001 is not idempotent; 004-006 are (conftest applies 004 twice).
-            if name == "001_module1.sql" and conn.execute("SELECT to_regclass('stock_master')").fetchone()[0]:
-                continue
-            conn.execute((ROOT / "backend" / "migrations" / name).read_text(encoding="utf-8"))
+        apply_migrations(conn)
 
 
 def offline_transport(data: dict) -> httpx.MockTransport:

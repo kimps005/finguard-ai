@@ -1,5 +1,3 @@
-BEGIN;
-
 CREATE TABLE IF NOT EXISTS dart_chunks (
     corp_code VARCHAR(10) NOT NULL,
     rcept_no VARCHAR(14) NOT NULL CHECK (rcept_no ~ '^[0-9]{14}$'),
@@ -13,5 +11,3 @@ CREATE TABLE IF NOT EXISTS dart_chunks (
 );
 CREATE INDEX IF NOT EXISTS idx_dart_chunks_corp ON dart_chunks (corp_code);
 CREATE INDEX IF NOT EXISTS idx_dart_chunks_search ON dart_chunks USING GIN (search_tsv);
-
-COMMIT;
