@@ -81,6 +81,12 @@ def db(database, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def metrics_dir(tmp_path, monkeypatch):
+    """No test writes request metrics into the repository's data/metrics."""
+    monkeypatch.setenv("METRICS_DIR", str(tmp_path / "metrics"))
+
+
+@pytest.fixture(autouse=True)
 def internal_token(monkeypatch):
     """The backend refuses to start and rejects API calls without BACKEND_INTERNAL_TOKEN."""
     monkeypatch.setenv("BACKEND_INTERNAL_TOKEN", TEST_TOKEN)

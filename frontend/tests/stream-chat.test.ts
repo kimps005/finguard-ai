@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SessionExpired, chatRequest, streamChat } from "../lib/chat-stream.ts";
+import { SessionExpired, chatRequest, streamChat, withRequestId } from "../lib/chat-stream.ts";
 
 const options = { pin: "test-pin", pinHeader: "X-App-Pin", signal: new AbortController().signal };
 
@@ -39,6 +39,13 @@ test("a rejected PIN raises SessionExpired and other failures raise the caller's
   status = 502;
   await assert.rejects(collect(streamChat({}, options, "시작 실패")),
     (error: Error) => !(error instanceof SessionExpired) && error.message === "시작 실패");
+});
+
+test("withRequestId appends the request id to an error message only when there is one", () => {
+  assert.equal(withRequestId("계좌 분석을 완료할 수 없습니다.", "3f9c0a1b2d4e"),
+               "계좌 분석을 완료할 수 없습니다. (요청 ID: 3f9c0a1b2d4e)");
+  assert.equal(withRequestId("계좌 분석을 완료할 수 없습니다."), "계좌 분석을 완료할 수 없습니다.");
+  assert.equal(withRequestId("계좌 분석을 완료할 수 없습니다.", ""), "계좌 분석을 완료할 수 없습니다.");
 });
 
 test("a chat question carries the recent turns only when there are any", async (t) => {

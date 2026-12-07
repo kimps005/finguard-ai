@@ -13,7 +13,7 @@ from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, Send
 
-from backend import evidence, fundamentals, llm, stock_analysis
+from backend import evidence, fundamentals, llm, metrics, stock_analysis
 from backend.broker import Balance
 from backend.citations import AliasBook, mask_receipts
 from backend.conversation import BUDGET, Turn, resolve
@@ -247,13 +247,17 @@ def build_graph(market: MarketData):
                         checked = await stock_analysis.grounded_answer(
                             state | collected, account_numbers(market.broker))
                     warnings.extend(checked.warnings)
+                    metrics.answer(kept=sum(len(getattr(checked.answer, section)) for section in stock_analysis.SECTIONS),
+                                   dropped=checked.dropped)
                     if not checked.answer.conclusion:
                         raise llm.LLMUnavailable("No conclusion passed the checks", reason="응답 검증 실패")
                     report = grounded_report(state | collected, checked)
                 except llm.LLMUnavailable as exc:
+                    metrics.answer(local_reason=exc.reason)
                     warnings.append(f"답변 모델을 사용할 수 없어 로컬 정량 리포트를 제공합니다. [{exc.reason}]")
                 except Exception as exc:  # any other answer failure still ends with the local report
                     logger.warning("Answer failed, using local report (%s)", type(exc).__name__)
+                    metrics.answer(local_reason="응답 처리 오류")
                     warnings.append("답변 모델을 사용할 수 없어 로컬 정량 리포트를 제공합니다. [응답 처리 오류]")
             parts = [report or diagnosis_report(state | collected)]
         for part in parts:

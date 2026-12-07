@@ -10,6 +10,7 @@ import { analysisReducer, idleRun } from "../lib/analysis-run";
 import { describeTask, displayField, stageNames } from "../lib/progress-labels";
 import {
   SessionExpired, chatRequest, streamChat, type AccountSnapshot, type DecimalString, type Scorecards, type Status, type StockSearchResult,
+  withRequestId,
 } from "../lib/chat-stream";
 import { nextHistory, type Turn } from "../lib/conversation";
 import { LOCKED_MESSAGE, formatRemaining, retryAfterSeconds } from "../lib/pin-lockout";
@@ -268,10 +269,12 @@ export default function Dashboard() {
         } else if (item.event === "token") {
           dispatch({ type: "token", text: item.data.text });
         } else if (item.event === "error") {
-          throw new Error(item.data.message);
+          throw new Error(withRequestId(item.data.message, item.data.request_id));
         } else if (item.event === "done") {
           const result = item.data;
-          if (!result.ok || !("final_report" in result)) throw new Error("계좌 분석을 완료할 수 없습니다.");
+          if (!result.ok || !("final_report" in result)) {
+            throw new Error(withRequestId("계좌 분석을 완료할 수 없습니다.", result.ok ? undefined : result.request_id));
+          }
           dispatch({ type: "done", report: result.final_report, warnings: result.guardrail_warnings,
                      elapsed: performance.now() - startedAt });
           setAccountError("");

@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 import psycopg
 from redis.exceptions import RedisError
 
-from backend import card_scoring, dart_rag, db, price_card
+from backend import card_scoring, dart_rag, db, metrics, price_card
 from backend import health as health_checks
 from backend.broker import BrokerConfigurationError, BrokerConnector, BrokerError
 from backend.connectors import ExternalConnectors
@@ -224,13 +224,16 @@ def sse(event, data):
     return f"event: {event}\ndata: {dump(data)}\n\n"
 
 
-async def chat_events(graph, query, selected_stock_code=None, history=()):
-    yield sse("status", {"node": "router_node", "phase": "started"})
+async def chat_events(graph, query, selected_stock_code=None, history=(), request_id=None):
+    run = metrics.begin(request_id)
+    request_id = run.request_id
+    outcome = "cancelled"  # stays so when the client closes the stream before it ends
     final = {}
     request = {"user_query": query,
                "selected_stock_code": selected_stock_code.upper() if selected_stock_code else None,
                "history": [turn.model_dump() for turn in history]}
     try:
+        yield sse("status", {"node": "router_node", "phase": "started"})
         with timed("chat.total"):
             async for mode, data in graph.astream(
                 request, stream_mode=["tasks", "custom", "values"], output_keys=PUBLIC_FIELDS,
@@ -253,12 +256,20 @@ async def chat_events(graph, query, selected_stock_code=None, history=()):
                     final = data
         if "final_report" not in final:
             raise RuntimeError("Graph ended before synthesis")
-        yield sse("done", {"ok": True, **{k: final[k] for k in PUBLIC_FIELDS}})
+        outcome = "ok"
+        yield sse("done", {"ok": True, "request_id": request_id, **{k: final[k] for k in PUBLIC_FIELDS}})
     except Exception as exc:
+        outcome = "failed"
         # Provider errors can contain credential-bearing URLs. Keep them out of SSE and logs.
         logger.error("Portfolio stream failed (%s)", type(exc).__name__)
-        yield sse("error", {"message": "계좌 분석을 완료할 수 없습니다."})
-        yield sse("done", {"ok": False})
+        yield sse("error", {"message": "계좌 분석을 완료할 수 없습니다.", "request_id": request_id})
+        yield sse("done", {"ok": False, "request_id": request_id})
+    finally:
+        # Written on the object, not through the context: a closed stream may be finalized elsewhere.
+        run.intent_type = final.get("intent_type")
+        run.target_count = len(final.get("verified_stock_results") or [])
+        run.warnings = len(final.get("guardrail_warnings") or [])
+        metrics.finish(run, outcome)
 
 
 async def price_band_events(market, target_stock_code=None):
@@ -284,7 +295,9 @@ async def price_band_events(market, target_stock_code=None):
 
 @app.post("/api/v1/chat/stream", response_class=StreamingResponse)
 async def chat_stream(body: ChatRequest | PriceBandRequest, request: Request):
+    request_id = metrics.new_request_id()
     events = (price_band_events(request.app.state.market, body.target_stock_code) if isinstance(body, PriceBandRequest)
-              else chat_events(request.app.state.graph, body.user_query, body.selected_stock_code, body.history))
-    return StreamingResponse(events, media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+              else chat_events(request.app.state.graph, body.user_query, body.selected_stock_code, body.history,
+                          request_id))
+    return StreamingResponse(events, media_type="text/event-stream", headers={
+        "Cache-Control": "no-cache", "X-Accel-Buffering": "no", "X-Request-ID": request_id})

@@ -17,6 +17,7 @@ services:
     gpus: all
     volumes:
       - ./data/huggingface:/root/.cache/huggingface
+      - ./data/metrics:/app/data/metrics
     expose:
       - "8000"
     healthcheck:
