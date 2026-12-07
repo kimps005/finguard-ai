@@ -8,6 +8,7 @@ import {
   SessionExpired, streamChat, type DecimalString, type StockPriceBand,
   type StockPriceBands, type StockSearchResult,
 } from "../lib/chat-stream";
+import { LOCKED_MESSAGE, retryAfterSeconds } from "../lib/pin-lockout";
 
 // v4: cards now carry the 매수·관망·매도 verdict; a v3 card in session storage would show none.
 const CACHE_PREFIX = "finguard-stock-outlook-v4:";
@@ -183,7 +184,7 @@ export default function PriceOutlook({ pin, pinHeader, stock, onStockChange, onU
   pinHeader: string;
   stock: StockSearchResult;
   onStockChange: (stock: StockSearchResult) => void;
-  onUnauthorized: (message: string) => void;
+  onUnauthorized: (message: string, retryAfter?: number) => void;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -256,7 +257,7 @@ export default function PriceOutlook({ pin, pinHeader, stock, onStockChange, onU
       throw new Error("가격 구간 분석 연결이 끊겼습니다. 다시 분석을 눌러 주세요.");
     } catch (problem) {
       if (problem instanceof SessionExpired) {
-        onUnauthorized(problem.message);
+        onUnauthorized(problem.message, problem.retryAfter);
       } else if (!controller.signal.aborted && activeCode.current === code) {
         setError(problem instanceof Error ? problem.message : "가격 구간 분석을 완료할 수 없습니다.");
       }
@@ -286,6 +287,10 @@ export default function PriceOutlook({ pin, pinHeader, stock, onStockChange, onU
     const response = await fetch("/api/stocks/search?" + new URLSearchParams({ q: value }), {
       headers: { [pinHeader]: pin }, signal,
     });
+    if (response.status === 429) {
+      onUnauthorized(LOCKED_MESSAGE, retryAfterSeconds(response)!);
+      return [];
+    }
     if (response.status === 401) {
       onUnauthorized("접근이 만료되었습니다. PIN을 다시 입력해 주세요.");
       return [];

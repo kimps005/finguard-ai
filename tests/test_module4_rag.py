@@ -414,7 +414,7 @@ def test_startup_warm_up_failure_is_logged_not_raised(monkeypatch, caplog):
         raise RuntimeError("DART RAG inference requires a CUDA GPU")
 
     monkeypatch.setattr(main.dart_rag, "warm_up", no_gpu)
-    asyncio.run(main.warm_models())
+    asyncio.run(main.warm_models(SimpleNamespace()))
     assert "Model warm-up failed (RuntimeError)" in caplog.text
 
 

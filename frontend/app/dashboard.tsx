@@ -12,6 +12,7 @@ import {
   SessionExpired, chatRequest, streamChat, type AccountSnapshot, type DecimalString, type Scorecards, type Status, type StockSearchResult,
 } from "../lib/chat-stream";
 import { nextHistory, type Turn } from "../lib/conversation";
+import { LOCKED_MESSAGE, formatRemaining, retryAfterSeconds } from "../lib/pin-lockout";
 import PriceOutlook, { WATCHLIST } from "./price-outlook";
 
 const PIN_KEY = "finguard-app-pin";
@@ -129,6 +130,25 @@ export default function Dashboard() {
   const [analysis, dispatch] = useReducer(analysisReducer, idleRun);
   const { topic, running, elapsed, statuses, report, warnings, error: analysisError } = analysis;
   const requestRef = useRef<AbortController | null>(null);
+  const [lockedUntil, setLockedUntil] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  // 잠겨 있는 동안만 1초마다 남은 시간을 갱신하고, 만료되면 잠금 안내를 거둔다.
+  useEffect(() => {
+    if (lockedUntil === null) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => {
+      const current = Date.now();
+      if (current >= lockedUntil) {
+        window.clearInterval(timer);
+        setLockedUntil(null);
+        setAccessError("");
+      } else {
+        setNow(current);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockedUntil]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -141,7 +161,8 @@ export default function Dashboard() {
     };
   }, []);
 
-  const lock = useCallback((message = "") => {
+  const lock = useCallback((message = "", retryAfter?: number) => {
+    setLockedUntil(retryAfter ? Date.now() + retryAfter * 1000 : null);
     requestRef.current?.abort();
     requestRef.current = null;
     sessionStorage.removeItem(PIN_KEY);
@@ -165,6 +186,10 @@ export default function Dashboard() {
     async function loadAccount() {
       try {
         const response = await fetch("/api/account", { headers: { [PIN_HEADER]: pin }, signal: controller.signal });
+        if (response.status === 429) {
+          lock(LOCKED_MESSAGE, retryAfterSeconds(response)!);
+          return;
+        }
         if (response.status === 401) {
           lock("접근이 만료되었습니다. PIN을 다시 입력해 주세요.");
           return;
@@ -193,6 +218,10 @@ export default function Dashboard() {
     try {
       const response = await fetch("/api/account", { method: "HEAD", headers: { [PIN_HEADER]: candidate }, signal });
       if (signal.aborted) return;
+      if (response.status === 429) {
+        lock(LOCKED_MESSAGE, retryAfterSeconds(response)!);
+        return;
+      }
       if (response.status === 401) {
         lock("접근 PIN을 확인해 주세요.");
         return;
@@ -260,7 +289,7 @@ export default function Dashboard() {
       throw new Error("분석 스트림이 완료되기 전에 연결이 끊겼습니다.");
     } catch (error) {
       if (error instanceof SessionExpired) {
-        lock(error.message);
+        lock(error.message, error.retryAfter);
       } else if (!controller.signal.aborted) {
         dispatch({ type: "fail", message: error instanceof Error ? error.message : "계좌 분석을 완료할 수 없습니다." });
       }
@@ -323,9 +352,14 @@ export default function Dashboard() {
             <p>계좌 정보를 보려면 접근 PIN을 입력하세요.</p>
             <label htmlFor="pin">접근 PIN</label>
             <input id="pin" type="password" value={pinInput} onChange={(event) => setPinInput(event.target.value)}
-              autoComplete="off" maxLength={128} required autoFocus aria-describedby={accessError ? "pin-error" : undefined} />
-            {accessError && <p id="pin-error" className="inline-error" role="alert">{accessError}</p>}
-            <button className="primary-button" disabled={checking || !pinInput.trim()}>
+              autoComplete="off" maxLength={128} required autoFocus disabled={lockedUntil !== null}
+              aria-describedby={accessError || lockedUntil !== null ? "pin-error" : undefined} />
+            {lockedUntil !== null ? (
+              <p id="pin-error" className="inline-error" role="alert">
+                {LOCKED_MESSAGE} {formatRemaining(lockedUntil - now)} 후 다시 시도해 주세요.
+              </p>
+            ) : accessError && <p id="pin-error" className="inline-error" role="alert">{accessError}</p>}
+            <button className="primary-button" disabled={checking || lockedUntil !== null || !pinInput.trim()}>
               {checking ? <><LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> 확인 중</>
                 : <>잠금 해제 <ArrowRight size={16} aria-hidden="true" /></>}
             </button>

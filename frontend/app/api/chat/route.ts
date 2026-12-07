@@ -1,10 +1,11 @@
-import { fetchBackend, hasValidPin, privateResponse } from "../../../lib/backend-proxy.ts";
+import { checkPin, fetchBackend, privateResponse } from "../../../lib/backend-proxy.ts";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function POST(request: Request): Promise<Response> {
-  if (!hasValidPin(request)) return privateResponse("Unauthorized", 401);
+  const denied = checkPin(request);
+  if (denied) return denied;
 
   try {
     const upstream = await fetchBackend(request, "/api/v1/chat/stream", {

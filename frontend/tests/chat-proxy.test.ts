@@ -7,6 +7,7 @@ import remarkGfm from "remark-gfm";
 import { POST } from "../app/api/chat/route.ts";
 import { GET } from "../app/api/account/route.ts";
 import { readChatEvents } from "../lib/chat-stream.ts";
+import { pinLimiter } from "../lib/pin-limiter.ts";
 
 const chatBody = JSON.stringify({ user_query: "내 잔고를 알려 줘" });
 const encoder = new TextEncoder();
@@ -19,10 +20,13 @@ function request(path: string, pin?: string) {
 }
 
 function configureProxy(t: TestContext) {
-  const config = { APP_ACCESS_PIN: "test-pin", BACKEND_INTERNAL_URL: "http://backend:8000/" };
+  const config = { APP_ACCESS_PIN: "test-pin", BACKEND_INTERNAL_URL: "http://backend:8000/",
+                  BACKEND_INTERNAL_TOKEN: "test-internal-token" };
   const configuredKeys = Object.keys(config);
   const previous = configuredKeys.map((key) => [key, process.env[key]] as const);
+  pinLimiter.reset();
   t.after(() => {
+    pinLimiter.reset();
     for (const [key, value] of previous) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
@@ -64,7 +68,11 @@ test("a valid PIN forwards intact SSE chunks before upstream closes", { timeout:
     assert.equal(init.method, "POST");
     assert.equal(init.body, chatBody);
     assert.equal(init.cache, "no-store");
-    assert.equal(new Headers(init.headers).get("X-App-Pin"), null);
+    const sent = new Headers(init.headers);
+    assert.equal(sent.get("X-App-Pin"), null);
+    assert.equal(sent.get("X-Internal-Token"), "test-internal-token");
+    assert.equal(sent.get("Content-Type"), "application/json");
+    assert.equal(sent.get("Accept"), "text/event-stream");
     return new Response(body, { headers: { "Content-Type": "text/event-stream; charset=utf-8" } });
   });
 
@@ -90,6 +98,7 @@ test("account proxy forwards the lightweight snapshot without caching", async (t
     assert.equal(url.href, "http://backend:8000/api/v1/account");
     assert.equal(init.cache, "no-store");
     assert.equal(new Headers(init.headers).get("X-App-Pin"), null);
+    assert.equal(new Headers(init.headers).get("X-Internal-Token"), "test-internal-token");
     return Response.json(snapshot);
   });
   const response = await GET(request("/api/account", "test-pin"));

@@ -21,6 +21,7 @@ from backend.main import app, chat_events
 from backend.portfolio_graph import build_graph, route_to_stock_workers
 from backend.portfolio_market import MarketData
 from backend.sync_stock_master import Stock
+from internal_headers import INTERNAL_HEADERS
 
 
 NOW = datetime(2026, 11, 20, 16, tzinfo=KST)
@@ -174,7 +175,8 @@ def test_account_snapshot_uses_only_balance_and_orderable_cash(monkeypatch, posi
 
     async def get_snapshot():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
-                                     base_url="http://test") as client:
+                                     base_url="http://test",
+                                     headers=INTERNAL_HEADERS) as client:
             return await client.get("/api/v1/account")
 
     response = asyncio.run(get_snapshot())
@@ -209,7 +211,8 @@ def test_account_snapshot_reports_missing_credentials_before_network_calls(monke
 
     async def get_snapshot():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
-                                     base_url="http://test") as client:
+                                     base_url="http://test",
+                                     headers=INTERNAL_HEADERS) as client:
             return await client.get("/api/v1/account")
 
     response = asyncio.run(get_snapshot())
@@ -236,7 +239,8 @@ def test_fast_path_stream_and_latency(monkeypatch):
             await app(scope, receive, record)
 
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=timed_app),
-                                     base_url="http://test") as client:
+                                     base_url="http://test",
+                                     headers=INTERNAL_HEADERS) as client:
             start = perf_counter()
             response = await client.post("/api/v1/chat/stream", json={"user_query": "내 잔고랑 현재가 얼마야?"})
         assert response.status_code == 200 and response.headers["content-type"].startswith("text/event-stream")
@@ -420,7 +424,8 @@ HISTORY_ERRORS = [[GOOD_TURN] * 4, [GOOD_TURN | {"target_codes": ["00593"]}],
 
 def test_health_and_request_boundary():
     async def check():
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test",
+                                     headers=INTERNAL_HEADERS) as client:
             assert (await client.get("/health")).json() == {"status": "ok"}
             for payload in ({"user_query": "  "}, {"user_query": "잔고", "stock_analysis_results": [{}]},
                             {"user_query": "잔고", "selected_stock_code": "00593"},
@@ -689,7 +694,8 @@ def test_account_snapshot_starts_the_cards_a_portfolio_question_would_wait_on(mo
     monkeypatch.setattr(price_card, "warm_cards", warm)
 
     async def get_snapshot():
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test",
+                                     headers=INTERNAL_HEADERS) as client:
             return await client.get("/api/v1/account")
 
     assert asyncio.run(get_snapshot()).status_code == 200
