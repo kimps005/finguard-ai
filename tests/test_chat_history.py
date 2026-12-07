@@ -11,6 +11,7 @@ from backend import price_card
 from backend.main import ChatRequest, ChatTurn, app, chat_events
 from backend.portfolio_graph import build_graph, target_codes
 from backend.stock_analysis import GroundedAnswer, grounded_answer
+from internal_headers import INTERNAL_HEADERS
 from test_chat_answer import capture_answer
 from test_grounded_answer import NEWS, PRICE, RECEIPT, capture, fact, graph_state, judgement
 from test_module6_langgraph import grounded, parse_frame, position, setup_market
@@ -18,7 +19,8 @@ from test_module6_langgraph import grounded, parse_frame, position, setup_market
 
 def post(payload):
     async def send():
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test",
+                                     headers=INTERNAL_HEADERS) as client:
             return await client.post("/api/v1/chat/stream", json=payload)
     return asyncio.run(send())
 

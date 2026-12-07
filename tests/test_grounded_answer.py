@@ -12,7 +12,7 @@ import pytest
 
 from backend import llm
 from backend.broker import KST
-from backend.citations import numbers
+from backend.citations import foreign_fragment, numbers
 from backend.evidence import Evidence, EvidenceBundle
 from backend.report import grounded_report
 from backend.stock_analysis import (
@@ -365,6 +365,80 @@ def test_losing_part_of_the_conclusion_is_said_apart():
     for section, expected in (("conclusion", True), ("facts", False)):
         raw = GroundedAnswer.model_validate({"conclusion": [fact().model_dump()], section: [fact().model_dump(), 1]})
         assert (PARTIAL_CONCLUSION in check_answer(raw, bundle(PRICE, NEWS), set()).warnings) is expected
+
+
+# --- other languages (qwen4-35b-a3b, 2부 검증 2026-12-04) ------------------------------------------
+
+HYNIX = ev("NEWS-4", text="SK하이닉스가 HBM4 공급을 늘린다. 삼성전자 Galaxy S27 판매도 호조다. 中芯国际 증설 소식도 전해졌다.",
+           code="000660", title="SK하이닉스 HBM 공급 확대")
+
+
+def language(*claims, question="SK하이닉스 왜 올랐어?", items=(PRICE, NEWS, HYNIX)):
+    return check_answer(GroundedAnswer(conclusion=list(claims)), bundle(*items), set(), question=question)
+
+
+@pytest.mark.parametrize("text", [
+    "当日 시세는 전일보다 높게 형성됐습니다.",  # c07
+    "원인 Said明的 자료는 확인되지 않습니다.",  # c09
+    "투자자 fear의 근거는 자료에 없습니다.",  # c12
+    "급등 理由는 공급계약입니다.", "これは 공급계약 보도입니다.", "Said 자료에 따르면 공급계약이 보도됐습니다.",
+    "the 공급계약이 보도됐습니다."])
+def test_a_claim_in_another_language_is_dropped(text):
+    checked = language(fact(text))
+    assert checked.answer.conclusion == []
+    assert "다른 언어 조각이 섞인 주장 1개를 제외했습니다." in checked.warnings
+
+
+@pytest.mark.parametrize("text, basis", [
+    ("SK하이닉스는 HBM4 공급을 늘린다고 보도됐습니다.", ["NEWS-4"]),
+    ("CB 전환과 EPS·PER 변화는 자료에 없습니다.", ["NEWS-1"]),
+    ("AI 서버용 DRAM과 HBM3E 수요가 거론됩니다.", ["NEWS-4"]),
+    ("ETF 자금 흐름은 확인되지 않습니다.", ["P-1"]),
+    ("삼성전자 Galaxy S27 판매가 호조라고 보도됐습니다.", ["NEWS-4"]),
+    ("galaxy 판매 호조도 함께 보도됐습니다.", ["NEWS-4"]),
+    ("中芯国际 증설 소식도 전해졌습니다.", ["NEWS-4"]),
+    ("현재가는 전일보다 +29.98% 올랐습니다 [P-1].", ["P-1"]),
+    ("NEWS-1과 P-1을 보면 공급계약 보도 뒤 거래가 늘었습니다.", ["NEWS-1", "P-1"]),
+    ("iPhone·eSIM 수요는 자료에 없습니다.", ["NEWS-1"]),
+])
+def test_korean_with_acronyms_names_and_units_passes(text, basis):
+    checked = language(fact(text, basis))
+    assert [c.text for c in checked.answer.conclusion] == [text], checked.warnings
+
+
+@pytest.mark.parametrize("text", ["0.5%p 차이", "3.12x 늘었다", "10bp 올랐다", "2nm 공정", "100GWh 규모", "2 x 3", "PER 8배",
+                                  "HBM3E와 DRAM", "[P-1] 기준", "DOC-3 공시", "NEWS-12 보도"])
+def test_units_symbols_acronyms_and_tags_are_not_another_language(text):
+    assert foreign_fragment(text, "") is None
+
+
+@pytest.mark.parametrize("text, piece", [("当日 시세", "当日"), ("원인 Said明的 자료", "明的"), ("fear의 근거", "fear"),
+                                         ("Said 자료", "Said"), ("ですね 자료", "ですね")])
+def test_foreign_fragment_names_the_piece(text, piece):
+    assert foreign_fragment(text, "질문") == piece
+
+
+def test_a_word_from_the_question_passes_even_uncited():
+    question = "한온시스템 short 커버링 때문에 오른 거야?"
+    assert [c.text for c in language(judgement("short 커버링 자료는 없습니다."), question=question).answer.conclusion] == [
+        "short 커버링 자료는 없습니다."]
+    assert language(judgement("short 커버링 자료는 없습니다.")).answer.conclusion == []
+
+
+def test_han_passes_only_when_the_cited_evidence_writes_it():
+    assert language(fact("中芯国际 증설 소식도 전해졌습니다.", ["NEWS-1"])).answer.conclusion == []
+
+
+def test_only_the_sentence_in_another_language_is_dropped():
+    checked = language(fact("자회사의 공급계약이 보도됐습니다. 当日 시세는 크게 올랐습니다.", ["NEWS-1"], direct=True))
+    claim, = checked.answer.conclusion
+    assert claim.text == "자회사의 공급계약이 보도됐습니다." and claim.direct is False
+    assert "다른 언어 조각이 섞인 문장 1개를 제외했습니다." in checked.warnings
+
+
+def test_a_sentence_leaning_on_a_dropped_one_goes_with_it():
+    checked = language(fact("当日 시세가 크게 올랐습니다. 따라서 공급계약이 원인입니다.", ["NEWS-1"]))
+    assert checked.answer.conclusion == [] and "다른 언어 조각이 섞인 주장 1개를 제외했습니다." in checked.warnings
 
 
 # --- text --------------------------------------------------------------------------------------

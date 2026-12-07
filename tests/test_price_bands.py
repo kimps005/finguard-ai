@@ -16,6 +16,7 @@ from backend.broker.models import BrokerError
 from backend.card_validation import CardAnalysis, LevelProposal
 from backend.dart_etl import DartETL
 from backend.main import app, price_band_events
+from internal_headers import INTERNAL_HEADERS
 from backend.sync_stock_master import Stock
 
 
@@ -249,7 +250,8 @@ def candle_broker():
 
 def request_candles(path):
     async def get():
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://local") as client:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://local",
+                                     headers=INTERNAL_HEADERS) as client:
             return await client.get(path)
 
     return asyncio.run(get())
