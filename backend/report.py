@@ -105,6 +105,10 @@ def score_line(name, card):
 
 SECTION_LABELS = {"facts": "확인된 사실", "other_views": "다른 가능성과 반대 근거",
                   "change_conditions": "판단이 바뀌는 조건"}
+# The answer keeps what to read first; the rest sits under the evidence heading, folded on screen.
+ANSWER_SECTIONS = ("change_conditions",)
+EVIDENCE_SECTIONS = ("facts", "other_views")
+SOURCES_LABEL = "**인용 자료**"
 KIND_MARKS = {"fact": "", "judgement": " (판단)", "concept": " (일반 개념)"}
 MAX_TITLE = 300
 HOST = re.compile(r"(?=.{4,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?[.])+[A-Za-z][A-Za-z0-9-]+(?::[0-9]{1,5})?")
@@ -149,14 +153,24 @@ def missing_line(bundle):
 
 
 def grounded_report(state, checked):
-    """The checked answer, with facts and judgements told apart, and only the sources it cites."""
+    """The checked answer, with facts and judgements told apart, and only the sources it cites.
+
+    The answer part holds the conclusion, the confidence and what would change it. The facts, the
+    other views and the cited sources follow the evidence heading, which the dashboard folds.
+    """
     answer, bundle = checked.answer, state["evidence"]
+
+    def sections(names):
+        blocks = []
+        for section in names:
+            if claims := getattr(answer, section):
+                blocks += [f"**{SECTION_LABELS[section]}**", "\n".join(f"- {claim_text(claim)}" for claim in claims)]
+        return blocks
+
     core = [claim_text(claim) for claim in answer.conclusion]
     if checked.confidence:
         core.append(f"확신 정도: **{checked.confidence}**")
-    for section, label in SECTION_LABELS.items():
-        if claims := getattr(answer, section):
-            core += [f"**{label}**", "\n".join(f"- {claim_text(claim)}" for claim in claims)]
+    core += sections(ANSWER_SECTIONS)
     evidence, simulation = [], state["simulation_result"] or {}
     if simulation and "message" not in simulation:
         name = next((h["name"] for h in state["holdings"] if h["stock_code"] == simulation["stock_code"]), None)
@@ -166,8 +180,11 @@ def grounded_report(state, checked):
     evidence += [source_line(item) for item in bundle.items if item.id in cited]
     if bundle.missing:
         evidence.append(missing_line(bundle))
-    grounds = "\n".join(f"- {line}" for line in evidence) or "- 인용한 자료 없음"
-    return "\n\n".join([ANSWER_HEADING, *core, EVIDENCE_HEADING, grounds])
+    grounds = sections(EVIDENCE_SECTIONS)
+    if grounds:  # a label keeps the source list from running on as part of the last claim list
+        grounds.append(SOURCES_LABEL)
+    grounds.append("\n".join(f"- {line}" for line in evidence) or "- 인용한 자료 없음")
+    return "\n\n".join([ANSWER_HEADING, *core, EVIDENCE_HEADING, *grounds])
 
 
 # "추가매수할까? 홀드할까?" style questions ask for a decision, not a data readout.

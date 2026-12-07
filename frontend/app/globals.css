@@ -308,6 +308,17 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
 .report-section { margin-top: 22px; }
 .report-section > h3 { color: var(--muted); font-size: 13px; font-weight: 600; }
 .report-section + .report-section { padding-top: 20px; border-top: 1px solid var(--line-soft); }
+/* 판단 근거: 기본으로 접힌 블록. summary는 네이티브 details라 Enter·Space로 열고 닫는다. */
+.report-evidence { margin-top: 20px; border-top: 1px solid var(--line-soft); padding-top: 12px; }
+.report-evidence > summary { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; margin-left: -10px; border-radius: var(--radius-control); color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; list-style: none; transition: background-color .15s var(--ease), color .15s var(--ease); }
+.report-evidence > summary::-webkit-details-marker { display: none; }
+.report-evidence > summary:hover { background: var(--guard-tint); color: var(--ink); }
+.report-evidence[open] > summary { color: var(--ink); }
+.report-evidence-chevron { transition: transform .2s var(--ease); }
+.report-evidence[open] .report-evidence-chevron { transform: rotate(180deg); }
+.report-evidence > .markdown { font-size: 14px; }
+.evidence-tag { display: inline-block; margin-inline: 1px; padding: 0 5px; border-radius: 4px; background: var(--guard-tint); color: var(--muted); font-size: 11px; font-weight: 500; line-height: 1.6; vertical-align: 1px; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .report-evidence > summary, .report-evidence-chevron { transition: none; } }
 .markdown { max-width: 72ch; margin-top: 8px; color: var(--body); font-size: 15px; line-height: 1.75; overflow-wrap: anywhere; }
 .markdown > * + * { margin-top: 12px; }
 .markdown :is(h1, h2, h3, h4, strong) { color: var(--ink); font-weight: 650; }

@@ -38,6 +38,7 @@ from backend.main import chat_events
 from backend.market_time import KST
 from backend.portfolio_graph import build_graph
 from backend.portfolio_market import ScoreInputs
+from backend.report import SOURCES_LABEL
 from backend.serialization import dump
 from backend.sync_stock_master import Stock
 
@@ -223,7 +224,10 @@ def dry_answer(case, context):
 
 def core_answer(report):
     """The report's claims without tags, labels and the code's confidence line: the text Faithfulness judges."""
-    answer = report.partition(f"\n{stock_analysis.EVIDENCE_HEADING}\n")[0]
+    answer, _, evidence = report.partition(f"\n{stock_analysis.EVIDENCE_HEADING}\n")
+    # Facts and other views sit under the evidence heading, before the labelled source list.
+    if f"\n{SOURCES_LABEL}\n" in evidence:
+        answer += "\n" + evidence.partition(f"\n{SOURCES_LABEL}\n")[0]
     answer = answer.removeprefix(stock_analysis.ANSWER_HEADING)
     answer = re.sub(r"(?m)^(?:확신 정도: )?\*\*[^*\n]+\*\*$", "", answer)
     return re.sub(r"\n{3,}", "\n\n", TAGGED.sub("", answer).replace(" (판단)", "").replace(" (일반 개념)", "")).strip()

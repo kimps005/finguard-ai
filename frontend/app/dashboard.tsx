@@ -4,8 +4,6 @@ import { useCallback, useEffect, useReducer, useRef, useState, type FormEvent } 
 import {
   ArrowRight, Check, CircleAlert, Globe2, LoaderCircle, LockKeyhole, ShieldCheck, Wallet, X,
 } from "lucide-react";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { analysisReducer, idleRun } from "../lib/analysis-run";
 import { describeTask, displayField, stageNames } from "../lib/progress-labels";
 import {
@@ -16,6 +14,7 @@ import { nextHistory, type Turn } from "../lib/conversation";
 import { LOCKED_MESSAGE, formatRemaining, retryAfterSeconds } from "../lib/pin-lockout";
 import PriceOutlook, { WATCHLIST } from "./price-outlook";
 import CardHitRate from "./card-hit-rate";
+import ReportBody from "./report-body";
 
 const PIN_KEY = "finguard-app-pin";
 const PIN_HEADER = "X-App-Pin";
@@ -94,27 +93,6 @@ function AnalysisProgress({ statuses, holdings, elapsed }: {
       <div className="progress-track" aria-hidden="true" />
     </div>
   );
-}
-
-function ReportBody({ report }: { report: string }) {
-  const evidenceHeading = /^(?:#{1,6}[ \t]+|\*\*)(?:\d+[.)][ \t]*)?(?:판단 근거|핵심 근거|근거 공시|공시 근거|근거|출처|인용 공시)(?:[ \t]*\*\*)?[ \t]*[:：]?[ \t]*#*[ \t]*$/mu;
-  const evidence = evidenceHeading.exec(report);
-  const answer = (evidence ? report.slice(0, evidence.index) : report)
-    .replace(/^(?:\s*#{1,6}[ \t]+|\s*\*\*)핵심 답변(?:\*\*)?[ \t]*[:：]?[ \t]*#*[ \t]*\r?\n/u, "")
-    .trim();
-  const sources = evidence ? report.slice(evidence.index + evidence[0].length).trim() : "";
-  const sections = [{ title: "핵심 답변", content: answer }, { title: "판단 근거", content: sources }];
-  return sections.filter(({ content }) => content).map(({ title, content }) => (
-    <div className="report-section" key={title}>
-      <h3>{title}</h3>
-      <div className="markdown">
-        <Markdown remarkPlugins={[remarkGfm]} disallowedElements={["img"]}
-          components={{ table: ({ children }) => <div className="table-scroll"><table>{children}</table></div> }}>
-          {content}
-        </Markdown>
-      </div>
-    </div>
-  ));
 }
 
 export default function Dashboard() {

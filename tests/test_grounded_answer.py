@@ -14,7 +14,7 @@ from backend import llm
 from backend.broker import KST
 from backend.citations import foreign_fragment, numbers
 from backend.evidence import Evidence, EvidenceBundle
-from backend.report import grounded_report
+from backend.report import SOURCES_LABEL, grounded_report
 from backend.stock_analysis import (
     ANSWER_HEADING, ANSWER_PROMPT, EVIDENCE_HEADING, PARTIAL_CONCLUSION, CheckedAnswer, Claim, GroundedAnswer,
     check_answer, gives_order, grounded_answer,
@@ -635,12 +635,22 @@ def test_report_separates_conclusion_facts_and_judgements():
     text = report(judgement("공급계약이 유력한 이유입니다.", ["NEWS-1"]), facts=[fact("[NEWS-1]은 계약을 보도했습니다.")],
                   other_views=[judgement("단기 과열일 수 있습니다.")],
                   change_conditions=[judgement("거래량이 줄면 판단이 바뀝니다.")], confidence="보통")
-    assert text.split(EVIDENCE_HEADING)[0] == (
+    answer, evidence = text.split(EVIDENCE_HEADING)
+    # What to read first stays above the evidence heading; the facts and other views fold under it.
+    assert answer == (
         f"{ANSWER_HEADING}\n\n공급계약이 유력한 이유입니다. (판단) [NEWS-1]\n\n확신 정도: **보통**\n\n"
-        "**확인된 사실**\n\n- [NEWS-1]은 계약을 보도했습니다.\n\n"
-        "**다른 가능성과 반대 근거**\n\n- 단기 과열일 수 있습니다. (판단) [P-1]\n\n"
         "**판단이 바뀌는 조건**\n\n- 거래량이 줄면 판단이 바뀝니다. (판단) [P-1]\n\n")
+    assert evidence.startswith(
+        "\n\n**확인된 사실**\n\n- [NEWS-1]은 계약을 보도했습니다.\n\n"
+        "**다른 가능성과 반대 근거**\n\n- 단기 과열일 수 있습니다. (판단) [P-1]\n\n"
+        f"{SOURCES_LABEL}\n\n- [P-1]")
     assert [line for line in text.splitlines() if line.startswith("###")] == [ANSWER_HEADING, EVIDENCE_HEADING]
+
+
+def test_an_answer_without_facts_or_other_views_lists_sources_without_a_label():
+    text = report(fact(), change_conditions=[judgement("거래량이 줄면 판단이 바뀝니다.")])
+    assert "**판단이 바뀌는 조건**" in text.split(EVIDENCE_HEADING)[0]
+    assert SOURCES_LABEL not in text and evidence_lines(text)[0].startswith("- [P-1]")
 
 
 def test_report_lists_only_cited_sources_with_time_and_no_body():
