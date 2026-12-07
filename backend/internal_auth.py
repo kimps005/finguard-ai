@@ -14,7 +14,7 @@ from starlette.responses import JSONResponse
 TOKEN_HEADER = "X-Internal-Token"
 TOKEN_ENV = "BACKEND_INTERNAL_TOKEN"
 MIN_TOKEN_LENGTH = 32
-# Liveness and readiness carry only status words; the compose healthcheck calls them without a token.
+# /health/ready is the compose healthcheck, which runs without the token.
 PUBLIC_PATHS = frozenset({"/health", "/health/ready"})
 _HEADER_KEY = TOKEN_HEADER.lower().encode("latin-1")
 
