@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState, type FormEvent } from "react";
 import {
-  ArrowRight, Check, CircleAlert, Globe2, LoaderCircle, LockKeyhole, ShieldCheck, Wallet, X,
+  ArrowRight, Check, CircleAlert, LoaderCircle, LockKeyhole, ShieldCheck, X,
 } from "lucide-react";
 import { analysisReducer, idleRun } from "../lib/analysis-run";
 import { describeTask, displayField, stageNames } from "../lib/progress-labels";
@@ -103,7 +103,6 @@ export default function Dashboard() {
   const [account, setAccount] = useState<AccountSnapshot | null>(null);
   const [accountError, setAccountError] = useState("");
   const [scores, setScores] = useState<Scorecards>({});
-  const [simulationCode, setSimulationCode] = useState("");
   const [stock, setStock] = useState<StockSearchResult>(WATCHLIST[0]);
   const [query, setQuery] = useState("");
   const [history, setHistory] = useState<Turn[]>([]);
@@ -151,7 +150,6 @@ export default function Dashboard() {
     setAccount(null);
     setAccountError("");
     setScores({});
-    setSimulationCode("");
     setStock(WATCHLIST[0]);
     setQuery("");
     setHistory([]);
@@ -290,27 +288,6 @@ export default function Dashboard() {
     : null;
   const holdingOptions = account?.holdings ?? [];
   const questionDisabled = running;
-  const simulationHolding = holdingOptions.find((holding) => holding.stock_code === simulationCode)
-    ?? holdingOptions.find((holding) => holding.profit_loss_pct.startsWith("-"))
-    ?? holdingOptions[0];
-
-  const quickActions = [
-    {
-      key: "risk", icon: ShieldCheck, title: "종합 리스크 점검", disabled: false,
-      description: "비중 상위 종목의 공시·오버행·수급",
-      run: () => analyze("내 계좌의 종합 리스크를 스캔해 줘. 보유 비중 상위 종목의 공시, 오버행, 수급을 함께 진단해 줘.", "종합 리스크 점검"),
-    },
-    {
-      key: "simulation", icon: Wallet, title: "추가매수 시뮬레이션", disabled: !simulationHolding,
-      description: simulationHolding ? `${simulationHolding.name}, 매수 가능 금액의 40%` : "보유 종목이 있어야 합니다",
-      run: () => simulationHolding && analyze(`${simulationHolding.stock_code} 종목을 주문 가능 현금의 40%로 추가매수하면 예상 평단가와 비중이 어떻게 바뀌는지 물타기 시뮬레이션해 줘.`, `${simulationHolding.name} 추가매수 시뮬레이션`),
-    },
-    {
-      key: "macro", icon: Globe2, title: "환율·금리 영향", disabled: false,
-      description: "원/달러 환율과 금리가 계좌에 주는 영향",
-      run: () => analyze("최근 원/달러 환율과 금리 변화가 내 포트폴리오에 어떤 영향을 주는지 매크로 진단해 줘.", "환율·금리 영향"),
-    },
-  ];
   const ownedCodes = new Set(holdingOptions.map(({ stock_code }) => stock_code));
   const watchlist = WATCHLIST.filter(({ stock_code }) => !ownedCodes.has(stock_code));
 
@@ -466,24 +443,6 @@ export default function Dashboard() {
                 )}
               </form>
 
-              <div className="quick-actions" role="group" aria-label="자주 쓰는 진단">
-                {quickActions.map(({ key, icon: Icon, title, description, disabled, run }) => (
-                  <button key={key} type="button" disabled={questionDisabled || disabled} onClick={() => void run()}>
-                    <Icon size={17} aria-hidden="true" />
-                    <span><strong>{title}</strong><span>{description}</span></span>
-                  </button>
-                ))}
-              </div>
-              {holdingOptions.length > 1 && (
-                <div className="simulation-target">
-                  <label htmlFor="simulation-stock">시뮬레이션 종목</label>
-                  <select id="simulation-stock" value={simulationHolding?.stock_code} disabled={questionDisabled}
-                    onChange={(event) => setSimulationCode(event.target.value)}>
-                    {holdingOptions.map((holding) => <option key={holding.stock_code} value={holding.stock_code}>{holding.name}</option>)}
-                  </select>
-                </div>
-              )}
-
               {topic ? (
                 <div className="report" aria-labelledby="report-title">
                   <div className="report-head">
@@ -504,7 +463,7 @@ export default function Dashboard() {
                   )}
                 </div>
               ) : (
-                <p className="diagnosis-empty">질문을 입력하거나 위 진단 중 하나를 고르면, 진행 단계와 리포트가 여기에 표시됩니다.</p>
+                <p className="diagnosis-empty">질문을 입력하면 진행 단계와 리포트가 여기에 표시됩니다.</p>
               )}
             </section>
           </div>
