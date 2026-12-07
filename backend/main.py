@@ -16,6 +16,7 @@ from backend import health as health_checks
 from backend.broker import BrokerConfigurationError, BrokerConnector, BrokerError
 from backend.connectors import ExternalConnectors
 from backend.dart_etl import DartETL
+from backend.internal_auth import InternalTokenMiddleware, configured_token
 from backend.market_time import candle_poll_delay
 from backend.portfolio_graph import build_graph, target_codes
 from backend.portfolio_market import MarketData
@@ -58,6 +59,7 @@ async def warm_models(state):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    configured_token()
     provider = os.getenv("BROKER_PROVIDER", "toss").strip().lower()
     if provider == "toss":
         connector = BrokerConnector.from_env(account=toss_account(TossSettings.from_env()))
@@ -90,6 +92,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="FinGuard AI", lifespan=lifespan)
+app.add_middleware(InternalTokenMiddleware)
 
 
 @app.get("/health")

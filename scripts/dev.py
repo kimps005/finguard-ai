@@ -11,6 +11,7 @@ Ctrl+C stops both servers; db/redis keep running for the next start.
 import argparse
 import os
 from pathlib import Path
+import secrets
 import shutil
 import signal
 import socket
@@ -21,6 +22,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
+MIN_INTERNAL_TOKEN_LENGTH = 32
 COMPOSE = ["docker", "compose", "-f", "docker-compose.yml", "-f", "docker-compose.dev.yml"]
 
 
@@ -56,6 +58,19 @@ def build_env(file_values: dict[str, str], base: dict[str, str]) -> dict[str, st
     env["PYTHONUNBUFFERED"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
     return env
+
+
+def ensure_internal_token(env: dict[str, str]) -> str | None:
+    """Create a per-run BACKEND_INTERNAL_TOKEN when unset; return an error text if too short."""
+    token = env.get("BACKEND_INTERNAL_TOKEN", "").strip()
+    if not token:
+        env["BACKEND_INTERNAL_TOKEN"] = secrets.token_urlsafe(32)
+        return None
+    if len(token) < MIN_INTERNAL_TOKEN_LENGTH:
+        return (f"BACKEND_INTERNAL_TOKEN은 {MIN_INTERNAL_TOKEN_LENGTH}자 이상이어야 합니다. "
+                "비워 두면 실행마다 자동 생성합니다. 직접 만들려면: "
+                'python -c "import secrets; print(secrets.token_urlsafe(32))"')
+    return None
 
 
 def port_in_use(port: int) -> bool:
@@ -138,6 +153,13 @@ def main(argv: list[str] | None = None) -> int:
         print("Missing .env. Copy .env.example to .env and fill in the keys.", file=sys.stderr)
         return 2
     env = build_env(parse_env_file(env_file), dict(os.environ))
+    token_was_missing = not env.get("BACKEND_INTERNAL_TOKEN", "").strip()
+    token_error = ensure_internal_token(env)
+    if token_error:
+        print(token_error, file=sys.stderr)
+        return 2
+    if token_was_missing:
+        print("BACKEND_INTERNAL_TOKEN이 없어 이번 실행용 토큰을 만들었습니다 (실행마다 새로 만들어집니다).")
     env["BACKEND_INTERNAL_URL"] = f"http://127.0.0.1:{args.api_port}"
     if ".venv" not in Path(sys.executable).parts:
         print(f"warning: not running from .venv ({sys.executable})", file=sys.stderr)

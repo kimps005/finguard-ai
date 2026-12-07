@@ -9,6 +9,7 @@ import pytest
 
 from backend.schema_migrations import apply_migrations
 import db_guard
+from internal_headers import TEST_TOKEN
 
 
 def pytest_configure(config):
@@ -77,6 +78,12 @@ def db(database, monkeypatch):
         conn.execute(f"SET search_path TO {schema}, public")
         conn.execute("TRUNCATE stock_master, dart_chunks, overhang_events, price_card_log")
         yield conn
+
+
+@pytest.fixture(autouse=True)
+def internal_token(monkeypatch):
+    """The backend refuses to start and rejects API calls without BACKEND_INTERNAL_TOKEN."""
+    monkeypatch.setenv("BACKEND_INTERNAL_TOKEN", TEST_TOKEN)
 
 
 @pytest.fixture(autouse=True)
