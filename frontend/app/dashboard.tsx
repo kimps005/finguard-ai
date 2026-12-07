@@ -10,8 +10,12 @@ import { analysisReducer, idleRun } from "../lib/analysis-run";
 import { describeTask, displayField, stageNames } from "../lib/progress-labels";
 import {
   SessionExpired, chatRequest, streamChat, type AccountSnapshot, type DecimalString, type Scorecards, type Status, type StockSearchResult,
+  withRequestId,
 } from "../lib/chat-stream";
+import { nextHistory, type Turn } from "../lib/conversation";
+import { LOCKED_MESSAGE, formatRemaining, retryAfterSeconds } from "../lib/pin-lockout";
 import PriceOutlook, { WATCHLIST } from "./price-outlook";
+import CardHitRate from "./card-hit-rate";
 
 const PIN_KEY = "finguard-app-pin";
 const PIN_HEADER = "X-App-Pin";
@@ -124,9 +128,29 @@ export default function Dashboard() {
   const [simulationCode, setSimulationCode] = useState("");
   const [stock, setStock] = useState<StockSearchResult>(WATCHLIST[0]);
   const [query, setQuery] = useState("");
+  const [history, setHistory] = useState<Turn[]>([]);
   const [analysis, dispatch] = useReducer(analysisReducer, idleRun);
   const { topic, running, elapsed, statuses, report, warnings, error: analysisError } = analysis;
   const requestRef = useRef<AbortController | null>(null);
+  const [lockedUntil, setLockedUntil] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  // 잠겨 있는 동안만 1초마다 남은 시간을 갱신하고, 만료되면 잠금 안내를 거둔다.
+  useEffect(() => {
+    if (lockedUntil === null) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => {
+      const current = Date.now();
+      if (current >= lockedUntil) {
+        window.clearInterval(timer);
+        setLockedUntil(null);
+        setAccessError("");
+      } else {
+        setNow(current);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockedUntil]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -139,7 +163,8 @@ export default function Dashboard() {
     };
   }, []);
 
-  const lock = useCallback((message = "") => {
+  const lock = useCallback((message = "", retryAfter?: number) => {
+    setLockedUntil(retryAfter ? Date.now() + retryAfter * 1000 : null);
     requestRef.current?.abort();
     requestRef.current = null;
     sessionStorage.removeItem(PIN_KEY);
@@ -151,6 +176,7 @@ export default function Dashboard() {
     setSimulationCode("");
     setStock(WATCHLIST[0]);
     setQuery("");
+    setHistory([]);
     dispatch({ type: "reset" });
     setAccessError(message);
     setChecking(false);
@@ -162,6 +188,10 @@ export default function Dashboard() {
     async function loadAccount() {
       try {
         const response = await fetch("/api/account", { headers: { [PIN_HEADER]: pin }, signal: controller.signal });
+        if (response.status === 429) {
+          lock(LOCKED_MESSAGE, retryAfterSeconds(response)!);
+          return;
+        }
         if (response.status === 401) {
           lock("접근이 만료되었습니다. PIN을 다시 입력해 주세요.");
           return;
@@ -190,6 +220,10 @@ export default function Dashboard() {
     try {
       const response = await fetch("/api/account", { method: "HEAD", headers: { [PIN_HEADER]: candidate }, signal });
       if (signal.aborted) return;
+      if (response.status === 429) {
+        lock(LOCKED_MESSAGE, retryAfterSeconds(response)!);
+        return;
+      }
       if (response.status === 401) {
         lock("접근 PIN을 확인해 주세요.");
         return;
@@ -227,7 +261,7 @@ export default function Dashboard() {
 
     try {
       // The chat answers about the card on screen as well as the holdings the question names.
-      const events = streamChat(chatRequest(question, stock.stock_code), { pin, pinHeader: PIN_HEADER, signal: controller.signal },
+      const events = streamChat(chatRequest(question, stock.stock_code, history), { pin, pinHeader: PIN_HEADER, signal: controller.signal },
                                 "진단을 시작할 수 없습니다. 다시 시도해 주세요.");
       for await (const item of events) {
         if (item.event === "status") {
@@ -235,13 +269,16 @@ export default function Dashboard() {
         } else if (item.event === "token") {
           dispatch({ type: "token", text: item.data.text });
         } else if (item.event === "error") {
-          throw new Error(item.data.message);
+          throw new Error(withRequestId(item.data.message, item.data.request_id));
         } else if (item.event === "done") {
           const result = item.data;
-          if (!result.ok || !("final_report" in result)) throw new Error("계좌 분석을 완료할 수 없습니다.");
+          if (!result.ok || !("final_report" in result)) {
+            throw new Error(withRequestId("계좌 분석을 완료할 수 없습니다.", result.ok ? undefined : result.request_id));
+          }
           dispatch({ type: "done", report: result.final_report, warnings: result.guardrail_warnings,
                      elapsed: performance.now() - startedAt });
           setAccountError("");
+          setHistory((previous) => nextHistory(previous, question, result));
           setAccount((current) => ({
             holdings: result.holdings,
             account_summary: {
@@ -256,7 +293,7 @@ export default function Dashboard() {
       throw new Error("분석 스트림이 완료되기 전에 연결이 끊겼습니다.");
     } catch (error) {
       if (error instanceof SessionExpired) {
-        lock(error.message);
+        lock(error.message, error.retryAfter);
       } else if (!controller.signal.aborted) {
         dispatch({ type: "fail", message: error instanceof Error ? error.message : "계좌 분석을 완료할 수 없습니다." });
       }
@@ -319,9 +356,14 @@ export default function Dashboard() {
             <p>계좌 정보를 보려면 접근 PIN을 입력하세요.</p>
             <label htmlFor="pin">접근 PIN</label>
             <input id="pin" type="password" value={pinInput} onChange={(event) => setPinInput(event.target.value)}
-              autoComplete="off" maxLength={128} required autoFocus aria-describedby={accessError ? "pin-error" : undefined} />
-            {accessError && <p id="pin-error" className="inline-error" role="alert">{accessError}</p>}
-            <button className="primary-button" disabled={checking || !pinInput.trim()}>
+              autoComplete="off" maxLength={128} required autoFocus disabled={lockedUntil !== null}
+              aria-describedby={accessError || lockedUntil !== null ? "pin-error" : undefined} />
+            {lockedUntil !== null ? (
+              <p id="pin-error" className="inline-error" role="alert">
+                {LOCKED_MESSAGE} {formatRemaining(lockedUntil - now)} 후 다시 시도해 주세요.
+              </p>
+            ) : accessError && <p id="pin-error" className="inline-error" role="alert">{accessError}</p>}
+            <button className="primary-button" disabled={checking || lockedUntil !== null || !pinInput.trim()}>
               {checking ? <><LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> 확인 중</>
                 : <>잠금 해제 <ArrowRight size={16} aria-hidden="true" /></>}
             </button>
@@ -420,6 +462,7 @@ export default function Dashboard() {
           <div className="main-column">
             {summary && accountError && <p className="inline-note" role="status">{accountError}</p>}
             <PriceOutlook pin={pin} pinHeader={PIN_HEADER} stock={stock} onStockChange={setStock} onUnauthorized={lock} />
+            <CardHitRate pin={pin} pinHeader={PIN_HEADER} stock={stock} onUnauthorized={lock} />
 
             <section className="sheet diagnosis" aria-labelledby="diagnosis-title" aria-busy={running}>
               <div className="block-head">
@@ -439,6 +482,10 @@ export default function Dashboard() {
                   {running ? <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
                   {running ? "분석 중" : "질문하기"}
                 </button>
+                {history.length > 0 && (
+                  <button type="button" className="ghost-button" aria-label="이전 질문 맥락 지우기" disabled={questionDisabled}
+                    onClick={() => setHistory([])}>새 대화</button>
+                )}
               </form>
 
               <div className="quick-actions" role="group" aria-label="자주 쓰는 진단">

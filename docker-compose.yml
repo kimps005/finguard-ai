@@ -6,6 +6,7 @@ services:
     environment:
       BACKEND_INTERNAL_URL: ${COMPOSE_BACKEND_INTERNAL_URL:-http://backend:8000}
       APP_ACCESS_PIN: ${APP_ACCESS_PIN:-}
+      BACKEND_INTERNAL_TOKEN: ${BACKEND_INTERNAL_TOKEN:?Set BACKEND_INTERNAL_TOKEN in .env}
     depends_on:
       backend:
         condition: service_healthy
@@ -16,10 +17,11 @@ services:
     gpus: all
     volumes:
       - ./data/huggingface:/root/.cache/huggingface
+      - ./data/metrics:/app/data/metrics
     expose:
       - "8000"
     healthcheck:
-      test: ["CMD", ".venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      test: ["CMD", ".venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
       interval: 5s
       timeout: 5s
       retries: 6
@@ -31,6 +33,7 @@ services:
       PGDATABASE: ${POSTGRES_DB:-finguard}
       PGUSER: ${POSTGRES_USER:-finguard}
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      BACKEND_INTERNAL_TOKEN: ${BACKEND_INTERNAL_TOKEN:?Set BACKEND_INTERNAL_TOKEN in .env}
       PGCONNECT_TIMEOUT: "5"
       REDIS_URL: ${COMPOSE_REDIS_URL:-redis://redis:6379/0}
       DART_API_KEY: ${DART_API_KEY:-}
@@ -75,10 +78,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
-      - ./backend/migrations/001_module1.sql:/docker-entrypoint-initdb.d/001_module1.sql:ro
-      - ./backend/migrations/004_module4.sql:/docker-entrypoint-initdb.d/004_module4.sql:ro
-      - ./backend/migrations/006_price_card_log.sql:/docker-entrypoint-initdb.d/006_price_card_log.sql:ro
-      - ./backend/migrations/007_overhang_refixing.sql:/docker-entrypoint-initdb.d/007_overhang_refixing.sql:ro
+      # 스키마는 백엔드 start.sh(또는 scripts/dev.py)가 서버를 시작하기 전에 backend.schema_migrations로 적용한다.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s

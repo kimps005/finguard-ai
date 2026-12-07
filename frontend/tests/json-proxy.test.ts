@@ -2,17 +2,23 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { GET as searchStocks } from "../app/api/stocks/search/route.ts";
 import { GET as candles } from "../app/api/v1/stocks/[stock_code]/candles/route.ts";
+import { pinLimiter } from "../lib/pin-limiter.ts";
 
 function configureProxy(t: TestContext) {
-  const previous = { pin: process.env.APP_ACCESS_PIN, url: process.env.BACKEND_INTERNAL_URL };
+  const previous = { pin: process.env.APP_ACCESS_PIN, url: process.env.BACKEND_INTERNAL_URL,
+                     token: process.env.BACKEND_INTERNAL_TOKEN };
+  pinLimiter.reset();
   t.after(() => {
-    for (const [key, value] of [["APP_ACCESS_PIN", previous.pin], ["BACKEND_INTERNAL_URL", previous.url]]) {
+    pinLimiter.reset();
+    for (const [key, value] of [["APP_ACCESS_PIN", previous.pin], ["BACKEND_INTERNAL_URL", previous.url],
+                                ["BACKEND_INTERNAL_TOKEN", previous.token]]) {
       if (value === undefined) delete process.env[key as string];
       else process.env[key as string] = value;
     }
   });
   process.env.APP_ACCESS_PIN = "test-pin";
   process.env.BACKEND_INTERNAL_URL = "http://backend:8000/";
+  process.env.BACKEND_INTERNAL_TOKEN = "test-internal-token";
 }
 
 function get(path: string, pin: string | undefined = "test-pin") {
@@ -46,6 +52,7 @@ test("search forwards the trimmed query and the JSON result without caching", as
     assert.equal(url.href, "http://backend:8000/api/v1/stocks/search?q=%EC%82%BC%EC%84%B1");
     assert.equal(init.cache, "no-store");
     assert.equal(new Headers(init.headers).get("X-App-Pin"), null);
+    assert.equal(new Headers(init.headers).get("X-Internal-Token"), "test-internal-token");
     return Response.json(rows);
   });
   const response = await searchStocks(get("/api/stocks/search?q=%20삼성%20"));
@@ -58,8 +65,9 @@ test("search forwards the trimmed query and the JSON result without caching", as
 test("candles keep the poll hint on success and on upstream failure", async (t) => {
   configureProxy(t);
   let status = 200;
-  t.mock.method(globalThis, "fetch", async (url: URL) => {
+  t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
     assert.equal(url.href, "http://backend:8000/api/v1/stocks/005930/candles?interval=10m");
+    assert.equal(new Headers(init.headers).get("X-Internal-Token"), "test-internal-token");
     const headers = { "X-Candle-Poll-After": "15" };
     return status === 200 ? Response.json([{ time: 1 }], { headers })
       : Response.json({ detail: "private-provider-detail" }, { status, headers });
@@ -91,4 +99,18 @@ test("unreachable or failing backends map to fixed Korean messages", async (t) =
   const failed = await searchStocks(get("/api/stocks/search?q=삼성"));
   assert.equal(failed.status, 502);
   assert.deepEqual(await failed.json(), { message: "종목 검색을 완료할 수 없습니다." });
+});
+
+test("backend 401 from a missing internal token becomes a 502 without leaking the body", async (t) => {
+  configureProxy(t);
+  delete process.env.BACKEND_INTERNAL_TOKEN;
+  t.mock.method(globalThis, "fetch", async (_url: URL, init: RequestInit) => {
+    assert.equal(new Headers(init.headers).get("X-Internal-Token"), null);
+    return Response.json({ detail: "Invalid internal token" }, { status: 401 });
+  });
+  const response = await searchStocks(get("/api/stocks/search?q=삼성"));
+  assert.equal(response.status, 502);
+  const text = await response.text();
+  assert.deepEqual(JSON.parse(text), { message: "종목 검색을 완료할 수 없습니다." });
+  assert.ok(!text.includes("Invalid internal token"));
 });

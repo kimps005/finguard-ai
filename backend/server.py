@@ -7,6 +7,8 @@ import argparse
 
 import uvicorn
 
+from backend.internal_auth import InternalTokenError, configured_token
+
 
 # Uvicorn calls a custom "module:attr" loop as the loop constructor. Async psycopg cannot use
 # the Proactor loop that Uvicorn would otherwise pick on Windows.
@@ -19,6 +21,10 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--reload", action="store_true", help="restart when backend/ changes")
     args = parser.parse_args(argv)
+    try:
+        configured_token()
+    except InternalTokenError as exc:
+        parser.exit(2, f"{exc}\n")
     uvicorn.run(
         "backend.main:app",
         host=args.host,
