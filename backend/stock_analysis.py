@@ -146,6 +146,7 @@ ANSWER_PROMPT = (
     "못했음을 감안하라. 오래된 자료를 now의 움직임을 설명하는 근거로 쓰지 마라.\n"
     "- 원인을 물었는데 질문한 종목의 그 움직임을 직접 설명하는 뉴스·공시가 없으면, 이름이 비슷한 다른 회사의 자료나 "
     "움직임 이전의 자료로 대신 설명하지 말고 '직접 설명하는 자료가 없다'고 conclusion에서 밝혀라.\n"
+    "- history는 같은 대화의 이전 질문이다. question의 '그거·그럼' 같은 지시어를 해석할 때만 쓰고 근거로 인용하지 않는다.\n"
     "- 모든 주장은 한국어로 쓰고, 근거에 있는 고유명사와 영문 약어만 원문 표기를 쓴다. 한자·일본어·영어 단어를 섞지 마라.\n"
     "- evidence에 없는 원인이나 근거를 지어내지 마라. 특정 투자자의 연속 매도·매수, 차트의 지지선·저항선, 투자 심리 "
     "같은 설명도 자료가 직접 말하지 않으면 쓰지 마라. 기간 합계 수치를 '연속'·'매일'·'계속'으로 바꾸지 마라.\n"
@@ -475,15 +476,17 @@ async def grounded_answer(state, account_numbers=()) -> CheckedAnswer:
         replace(item, title=masked(item.title), text=masked(item.text), source=masked(item.source))
         for item in bundle.items))
     question = mask_accounts(mask_receipts(state["user_query"]), account_numbers)
+    history = [mask_accounts(mask_receipts(text), account_numbers) for text in state.get("history_questions") or []]
     account, simulation = account_context(state), simulation_context(state["simulation_result"])
     now = max((item.collected_at for item in bundle.items), default=None) or datetime.now(KST)
-    context = {"now": _stamp(now), "question": question, "account": account, "evidence": [
+    context = {"now": _stamp(now), "question": question, "history": history, "account": account,
+               "evidence": [
         {"id": item.id, "kind": item.kind, "stock_code": item.stock_code, "title": item.title, "text": item.text,
          "source": item.source, "published_at": _stamp(item.published_at), "partial": item.partial}
         for item in bundle.items], "simulation": simulation, "missing": list(bundle.missing)}
     raw = await llm.invoke("answer", ANSWER_PROMPT, dump(context), GroundedAnswer)
     allowed = with_rounded(_decimals(account) + _decimals(simulation))
-    asked = numbers(ascii_forms(question + " " + ((simulation or {}).get("message") or "")))
+    asked = numbers(ascii_forms(" ".join([*history, question]) + " " + ((simulation or {}).get("message") or "")))
     allowed |= {-n.value if n.sign == "-" else n.value for n in asked if n.unit != CODE}
     # Off the event loop: splitting sentences may load Kiwi.
     return await asyncio.to_thread(check_answer, raw, bundle, allowed, [h["current_price"] for h in state["holdings"]],
