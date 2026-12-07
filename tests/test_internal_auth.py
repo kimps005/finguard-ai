@@ -57,7 +57,12 @@ def test_health_needs_no_token():
     assert request("/health").status_code == 200
 
 
-@pytest.mark.parametrize("path", ["/health/", "/HEALTH", "//api/v1/account", "/docs", "/openapi.json"])
+def test_readiness_needs_no_token(monkeypatch):
+    monkeypatch.setattr(main.health_checks, "readiness", AsyncMock(return_value=(200, {"status": "ready"})))
+    assert request("/health/ready").status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/health/", "/HEALTH", "/health/ready/", "//api/v1/account", "/docs", "/openapi.json"])
 def test_only_exact_health_is_public(path):
     assert request(path).status_code == 401
 
