@@ -15,6 +15,7 @@ import pytest
 from backend import card_scoring
 from backend.card_scoring import next_run_after, rate, summarize
 from backend.main import app
+from internal_headers import INTERNAL_HEADERS
 
 
 KST = ZoneInfo("Asia/Seoul")
@@ -109,14 +110,17 @@ def test_summarize_empty_has_null_rates():
 TODAY = date(2026, 12, 1)
 
 
-def hit_rate_client(monkeypatch, report=None):
+def hit_rate_client(monkeypatch, report=None, now=datetime(2026, 12, 1, 0, 30, tzinfo=timezone.utc)):
     """Call the endpoint through ASGI without the lifespan, with a stubbed report."""
     mock = AsyncMock(return_value=report if report is not None else {"scored": 0})
     monkeypatch.setattr(card_scoring, "hit_rate_report", mock)
-    app.state.broker = SimpleNamespace(clock=lambda: datetime(2026, 12, 1, 0, 30, tzinfo=timezone.utc))
+    # raising=False: app.state has no broker without the lifespan; monkeypatch removes it afterwards so
+    # later tests (e.g. /health/ready) do not see this stub.
+    monkeypatch.setattr(app.state, "broker", SimpleNamespace(clock=lambda: now), raising=False)
 
     async def get(query):
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test",
+                                     headers=INTERNAL_HEADERS) as client:
             return await client.get("/api/v1/price-cards/hit-rate" + query)
 
     return mock, lambda query="": asyncio.run(get(query))
@@ -143,8 +147,7 @@ def test_hit_rate_endpoint_validates_and_serializes(monkeypatch):
 
 
 def test_hit_rate_endpoint_uses_the_kst_date(monkeypatch):
-    mock, get = hit_rate_client(monkeypatch)
-    app.state.broker = SimpleNamespace(clock=lambda: datetime(2026, 11, 30, 16, 0, tzinfo=timezone.utc))
+    mock, get = hit_rate_client(monkeypatch, now=datetime(2026, 11, 30, 16, 0, tzinfo=timezone.utc))
     get("?days=30")
     mock.assert_awaited_with(30, None, TODAY)
 
