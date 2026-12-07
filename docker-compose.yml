@@ -75,10 +75,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
-      - ./backend/migrations/001_module1.sql:/docker-entrypoint-initdb.d/001_module1.sql:ro
-      - ./backend/migrations/004_module4.sql:/docker-entrypoint-initdb.d/004_module4.sql:ro
-      - ./backend/migrations/006_price_card_log.sql:/docker-entrypoint-initdb.d/006_price_card_log.sql:ro
-      - ./backend/migrations/007_overhang_refixing.sql:/docker-entrypoint-initdb.d/007_overhang_refixing.sql:ro
+      # 스키마는 백엔드 start.sh(또는 scripts/dev.py)가 서버를 시작하기 전에 backend.schema_migrations로 적용한다.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
