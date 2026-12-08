@@ -161,7 +161,9 @@ async def simulation(query, balance, market, deadline, carried_codes=(), carried
         # A third of what is left: the workers still need the rest.
         async with asyncio.timeout(evidence.remaining(deadline) / 3):
             cash = await market.orderable_cash(holding)
-    except TimeoutError:
+    except Exception as exc:  # a broker failure ends the simulation, never the whole answer
+        if not isinstance(exc, TimeoutError):
+            logger.warning("Orderable cash lookup failed (%s)", type(exc).__name__)
         return {"message": evidence.CASH_UNAVAILABLE}
     try:
         result = simulate_purchase(holding, balance, cash, **kwargs)
