@@ -54,8 +54,13 @@ class InternalTokenMiddleware:
             await self.app(scope, receive, send)
             return
         supplied = next((value for key, value in scope["headers"] if key == _HEADER_KEY), b"")
-        # Read the secret per request so it can be changed without rebuilding the app (tests).
-        if token_matches(supplied.decode("utf-8", "replace"), os.environ.get(TOKEN_ENV)):
+        # Read the secret per request so it can be changed without rebuilding the app (tests), and judge it
+        # by the startup rules: the same stripped value, and none at all when it is too short.
+        try:
+            expected = configured_token()
+        except InternalTokenError:
+            expected = None
+        if token_matches(supplied.decode("utf-8", "replace"), expected):
             await self.app(scope, receive, send)
             return
         if scope["type"] == "websocket":
