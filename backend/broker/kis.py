@@ -21,6 +21,7 @@ from backend.broker.models import (
 )
 from backend.broker.pykrx_source import PykrxMarketData
 from backend.market_time import KST, confirmed_day, krx_calendar
+from backend.redaction import redacted
 from backend.stock_master import fetch_stocks
 
 
@@ -377,7 +378,7 @@ class BrokerConnector:
                     "FID_PERIOD_DIV_CODE": period, "FID_ORG_ADJ_PRC": "0",
                 })
             except BrokerError as exc:
-                logger.warning("KIS %s candle history failed: %s", period, exc.__cause__ or exc)
+                logger.warning("KIS %s candle history failed: %s", period, redacted(exc.__cause__ or exc))
                 break
             dates = []
             for row in body.get("output2") or ():
@@ -435,7 +436,7 @@ class BrokerConnector:
                 else:
                     bars, complete = await self._minute_candles(code, start, now, historical=False, pages=pages)
             except BrokerError as exc:
-                logger.warning("KIS 10m candle history failed: %s", exc.__cause__ or exc)
+                logger.warning("KIS 10m candle history failed: %s", redacted(exc.__cause__ or exc))
                 break
             candles.update((bar.time, bar) for bar in bars)
             if bars and complete:
@@ -525,7 +526,7 @@ class BrokerConnector:
             except BrokerError as exc:
                 if not minutes:
                     raise
-                logger.warning("KIS 10m candle pagination failed: %s", exc.__cause__ or exc)
+                logger.warning("KIS 10m candle pagination failed: %s", redacted(exc.__cause__ or exc))
                 break
             page = {}
             timestamps = []
