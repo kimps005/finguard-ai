@@ -4,12 +4,12 @@ import asyncio
 from datetime import timedelta
 from decimal import Decimal, ROUND_FLOOR, ROUND_HALF_UP
 import logging
-import re
 
 from backend import fundamentals
 from backend.broker.models import BrokerError
 from backend.chart_levels import average_true_range, moving_average, swing_points, volume_profile
 from backend.market_time import KST, confirmed_day
+from backend.redaction import redacted
 
 
 logger = logging.getLogger(__name__)
@@ -44,12 +44,6 @@ async def optional_data(operation, timeout, *, default=None, label=None):
         return default
 
 
-# Account numbers (8+2 digits or a 10+ digit run) and anything shaped like a credential never reach the log.
-# KIS error text carries rt_cd, msg_cd and msg1 only; keys and tokens travel in headers, not in messages.
-SECRET = re.compile(r"\d{10,}|\d{8}-\d{2}|(?i:bearer\s+\S+|(?:appkey|appsecret|token|authorization)\S*)")
-MAX_DETAIL = 300
-
-
 def failure_kind(exc) -> str:
     """timeout: the call (often queued on the broker's Semaphore(2)) ran out of time.
     pykrx_fallback: KIS failed and the PyKRX fallback failed too. kis: a KIS error with no fallback attempt."""
@@ -71,8 +65,7 @@ def failure_chain(exc, timeout) -> str:
         if isinstance(exc, TimeoutError):
             parts.append(f"no answer within {timeout}s")
             break  # its context is only the CancelledError of the abandoned call
-        text = SECRET.sub("***", str(exc))[:MAX_DETAIL] if isinstance(exc, BrokerError) else ""
-        parts.append(f"{type(exc).__name__}: {text}" if text else type(exc).__name__)
+        parts.append(redacted(exc) if isinstance(exc, BrokerError) else type(exc).__name__)
         exc = exc.__cause__ or exc.__context__
     return " <- ".join(parts)
 

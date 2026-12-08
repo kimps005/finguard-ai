@@ -4,6 +4,7 @@ import { GET as account, HEAD as accountHead } from "../app/api/account/route.ts
 import { POST as chat } from "../app/api/chat/route.ts";
 import { GET as searchStocks } from "../app/api/stocks/search/route.ts";
 import { GET as candles } from "../app/api/v1/stocks/[stock_code]/candles/route.ts";
+import { GET as hitRateRoute } from "../app/api/v1/price-cards/hit-rate/route.ts";
 import { pinLimiter } from "../lib/pin-limiter.ts";
 
 const GOOD = "test-pin";
@@ -109,4 +110,15 @@ test("계좌 HEAD는 본문 없이 429를 준다", async (t) => {
   assert.equal(response.headers.get("Retry-After"), "900");
   assert.equal(response.headers.get("Cache-Control"), "no-store");
   assert.equal(await response.text(), "");
+});
+
+test("카드 적중률 라우트도 PIN 실패를 세고 잠금을 따른다", async (t) => {
+  configureProxy(t);
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  t.mock.method(globalThis, "fetch", () => assert.fail("unexpected backend request"));
+  const hitRate = (pin?: string) => hitRateRoute(withPin("/api/v1/price-cards/hit-rate", pin));
+  for (let i = 0; i < 4; i++) assert.equal((await hitRate("wrong")).status, 401);
+  assert.equal((await hitRate("wrong")).status, 429);
+  assert.equal((await hitRate(GOOD)).status, 429);
+  assert.equal((await search(GOOD)).status, 429);
 });

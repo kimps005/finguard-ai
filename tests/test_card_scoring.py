@@ -62,6 +62,28 @@ def test_score_daily_scores_then_sleeps_until_next_run_and_survives_errors(monke
     assert sleeps == [258300.0, 258300.0]
 
 
+def test_save_score_quotes_its_column_names(monkeypatch):
+    from contextlib import asynccontextmanager
+    from psycopg import sql
+
+    conn = SimpleNamespace(execute=AsyncMock())
+
+    @asynccontextmanager
+    async def connection():
+        yield conn
+
+    monkeypatch.setattr(card_scoring.db, "connection", connection)
+    result = {column: True for column in card_scoring.RESULT_COLUMNS}
+    run(card_scoring.save_score({"stock_code": "005930", "as_of": date(2026, 11, 2)}, result))
+    query, params = conn.execute.await_args.args
+    assert isinstance(query, sql.Composable)
+    assert query.as_string(None) == (
+        'UPDATE price_card_log SET scored_at = now(), "low_held" = %(low_held)s, '
+        '"local_low_held" = %(local_low_held)s, "high_reached" = %(high_reached)s, '
+        '"local_high_reached" = %(local_high_reached)s WHERE stock_code = %(stock_code)s AND as_of = %(as_of)s')
+    assert params == {**result, "stock_code": "005930", "as_of": date(2026, 11, 2)}
+
+
 def test_rate_rounds_half_up_to_one_decimal():
     assert rate(1, 3) == D("33.3") and rate(2, 3) == D("66.7") and rate(0, 0) is None
     assert rate(1, 8) == D("12.5") and rate(1, 16) == D("6.3")

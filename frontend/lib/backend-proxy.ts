@@ -4,7 +4,8 @@ import { pinLimiter } from "./pin-limiter.ts";
 export const PIN_HEADER = "X-App-Pin";
 export const INTERNAL_TOKEN_HEADER = "X-Internal-Token";
 
-export function hasValidPin(request: Request): boolean {
+// 라우트는 이 함수를 직접 쓰지 않고 checkPin을 거친다. 실패 횟수와 잠금이 거기서만 처리된다.
+function hasValidPin(request: Request): boolean {
   const supplied = request.headers.get(PIN_HEADER);
   const expected = process.env.APP_ACCESS_PIN;
   if (!supplied || !expected) return false;

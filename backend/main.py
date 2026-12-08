@@ -23,6 +23,7 @@ from backend.market_time import KST, candle_poll_delay
 from backend.portfolio_graph import build_graph, target_codes
 from backend.portfolio_market import MarketData
 from backend.price_bands import StockPriceUnavailable, price_band_updates, stock_price_band_updates
+from backend.redaction import redacted
 from backend.report import account_view
 from backend.serialization import dump
 from backend.stock_master import search_stocks
@@ -167,7 +168,7 @@ async def stock_candles(request: Request, stock_code: Annotated[str, Path(patter
                 else:
                     candles = await broker.get_candle_history(code, {"1d": "D", "1w": "W", "1y": "Y"}[interval])
             except (BrokerError, KeyError, TypeError, ValueError, DecimalException) as exc:
-                logger.warning("%s candles lookup failed (%s)", interval, exc)
+                logger.warning("%s candles lookup failed (%s)", interval, redacted(exc))
                 candles = []
             content = dump(candles)
             if candles:

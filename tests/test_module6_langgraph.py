@@ -359,6 +359,15 @@ def test_simulation_uses_orderable_cash_and_module3(monkeypatch):
     assert result["weight"] == D("0.3") and "예상 비중은 30.00%입니다." in state["final_report"]
 
 
+def test_simulation_cash_lookup_error_keeps_the_local_report(monkeypatch):
+    h = position(asset="ETF")
+    market = setup_market(monkeypatch, [h])
+    market.orderable_cash = AsyncMock(side_effect=BrokerError("private-provider-detail"))
+    state = asyncio.run(build_graph(market).ainvoke({"user_query": f"{h.name} 주문 가능 현금의 40%로 추매하면?"}))
+    assert state["simulation_result"] == {"message": evidence.CASH_UNAVAILABLE}
+    assert state["final_report"] and h.stock_code in state["quant_scorecards"]
+
+
 def sim_turn(h, ratio=40):
     return {"user_query": f"{h.name} 주문 가능 현금의 {ratio}%로 추매하면?", "intent_type": "simulation",
             "target_codes": [h.stock_code]}

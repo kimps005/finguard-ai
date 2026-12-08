@@ -1,9 +1,10 @@
-import { forwardJson, hasValidPin, privateResponse } from "../../../../../lib/backend-proxy.ts";
+import { checkPin, forwardJson, privateResponse } from "../../../../../lib/backend-proxy.ts";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request): Promise<Response> {
-  if (!hasValidPin(request)) return privateResponse("Unauthorized", 401);
+  const denied = checkPin(request);
+  if (denied) return denied;
   const params = new URL(request.url).searchParams;
   const days = params.get("days") ?? "90";
   const stockCode = params.get("stock_code");

@@ -5,6 +5,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 import logging
 
+from psycopg import sql
 from psycopg.rows import dict_row
 
 from backend import db
@@ -52,11 +53,13 @@ async def fetch_window(broker, row: dict, confirmed: date) -> list:
 
 
 async def save_score(row: dict, result: dict) -> None:
-    assignments = ", ".join(f"{column} = %({column})s" for column in RESULT_COLUMNS)
+    # Column names go through sql.Identifier, never string formatting.
+    assignments = sql.SQL(", ").join(
+        sql.SQL("{} = {}").format(sql.Identifier(column), sql.Placeholder(column)) for column in RESULT_COLUMNS)
+    query = sql.SQL("UPDATE price_card_log SET scored_at = now(), {} "
+                    "WHERE stock_code = %(stock_code)s AND as_of = %(as_of)s").format(assignments)
     async with db.connection() as conn:
-        await conn.execute(f"UPDATE price_card_log SET scored_at = now(), {assignments} "
-                           "WHERE stock_code = %(stock_code)s AND as_of = %(as_of)s",
-                           {**result, "stock_code": row["stock_code"], "as_of": row["as_of"]})
+        await conn.execute(query, {**result, "stock_code": row["stock_code"], "as_of": row["as_of"]})
 
 
 async def score_pending(broker, confirmed: date) -> int:

@@ -53,6 +53,18 @@ def test_api_rejects_when_backend_token_unset(search, monkeypatch):
     assert request(SEARCH, INTERNAL_HEADERS).status_code == 401
 
 
+def test_api_compares_the_token_the_startup_check_accepted(search, monkeypatch):
+    # A CRLF env file leaves "\r" on the value; fetch's Headers.set strips it on the proxy side.
+    monkeypatch.setenv("BACKEND_INTERNAL_TOKEN", f" {TEST_TOKEN}\r\n")
+    assert request(SEARCH, INTERNAL_HEADERS).status_code == 200
+
+
+def test_api_rejects_a_token_too_short_to_start_with(search, monkeypatch):
+    monkeypatch.setenv("BACKEND_INTERNAL_TOKEN", "short")
+    assert request(SEARCH, {"X-Internal-Token": "short"}).status_code == 401
+    search.assert_not_called()
+
+
 def test_health_needs_no_token():
     assert request("/health").status_code == 200
 
