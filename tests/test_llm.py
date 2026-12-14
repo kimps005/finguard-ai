@@ -1,4 +1,6 @@
 import asyncio
+from pathlib import Path
+import re
 from time import perf_counter
 from unittest.mock import AsyncMock, Mock, PropertyMock
 
@@ -283,3 +285,14 @@ def test_answer_cap_does_not_bound_the_analyst(monkeypatch):
 
     dash.return_value.with_structured_output.return_value.ainvoke = AsyncMock(side_effect=slow)
     assert asyncio.run(llm.invoke("analyst", "진단", "공시", Analysis, timeout=60)).analysis_text == "x"
+
+
+def test_env_example_and_compose_match_role_defaults():
+    """A copied .env.example or a bare `docker compose up` must run the models llm.py is tuned for."""
+    root = Path(__file__).resolve().parents[1]
+    example = (root / ".env.example").read_text(encoding="utf-8")
+    compose = (root / "docker-compose.yml").read_text(encoding="utf-8")
+    for role, model in llm.DEFAULTS.items():
+        name = f"{role.upper()}_MODEL"
+        assert re.findall(rf"(?m)^{name}=(.*?)\s*$", example) == [model]
+        assert re.findall(rf"(?m)^\s+{name}: \$\{{{name}:-(.*?)\}}\s*$", compose) == [model]
