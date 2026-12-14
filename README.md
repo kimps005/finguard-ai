@@ -312,7 +312,7 @@ finguard-ai/
 | 역할 | 1차 | 실패 시 |
 | --- | --- | --- |
 | 가격 카드 분석가 | Qwen 3.7-plus (`timeout=60`) | 403·429·할당량·시간초과·5xx면 Gemini를 한 번 호출하고, 그래도 실패하면 로컬 카드와 경고를 반환 |
-| 채팅 답변 | Qwen 3.8-flash (30초) | 같은 조건에서 Gemini를 한 번(15초) 호출하고, 실패하면 로컬 `diagnosis_report`로 완결 |
+| 채팅 답변 | Qwen4-35b-a3b (30초) | 같은 조건에서 Gemini를 한 번(15초) 호출하고, 실패하면 로컬 `diagnosis_report`로 완결 |
 | 답변 검증 Judge | Qwen 3.8-max | 같은 조건에서 Gemini를 한 번 호출하지만 검증기는 그 판정을 실패로 센다 |
 | RAGAS Judge | Gemini 3.5-flash-lite (`--judge-model`) | 평가 전용이며 대체 경로 없음 |
 

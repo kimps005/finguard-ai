@@ -45,7 +45,7 @@ services:
       DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
       DASHSCOPE_BASE_URL: ${DASHSCOPE_BASE_URL:-https://dashscope-intl.aliyuncs.com/compatible-mode/v1}
       ANALYST_MODEL: ${ANALYST_MODEL:-qwen3.7-plus}
-      ANSWER_MODEL: ${ANSWER_MODEL:-qwen3.8-flash}
+      ANSWER_MODEL: ${ANSWER_MODEL:-qwen4-35b-a3b}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       FALLBACK_MODEL: ${FALLBACK_MODEL:-gemini-3.8-flash}
       JUDGE_MODEL: ${JUDGE_MODEL:-qwen3.8-max}
