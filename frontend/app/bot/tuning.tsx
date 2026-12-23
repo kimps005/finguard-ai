@@ -1,0 +1,223 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Search, X } from "lucide-react";
+import {
+  SMALL_START, percentToRatio, ratioToPercent, wonText, type BotView, type Excluded, type Mode, type Tuning as Values,
+} from "../../lib/bot";
+import type { StockSearchResult } from "../../lib/chat-stream";
+import { PIN_HEADER } from "../../lib/use-pin";
+import type { Send } from "./bot-screen";
+
+const MODES: { value: Mode; label: string; text: string }[] = [
+  { value: "virtual", label: "가상", text: "다음 날 실제 시가에 사고판 것으로 쳐서 계산합니다. 돈은 쓰지 않습니다." },
+  { value: "manual", label: "직접 매매", text: "직접 주문하고 적은 체결만으로 보유와 현금을 계산합니다. 적지 않은 할 일은 하지 않은 것으로 봅니다." },
+];
+const LEVELS = [
+  { value: 4, label: "안정" },
+  { value: 6, label: "보통" },
+  { value: 8, label: "적극" },
+];
+
+type Draft = { mode: Mode; per: string; stop: string; level: number; kodex: boolean; excluded: Excluded[] };
+
+const draftOf = (mode: Mode, values: Values): Draft => ({
+  mode, per: ratioToPercent(values.per_stock), stop: ratioToPercent(values.stop_loss),
+  level: values.cash_level, kodex: values.use_kodex, excluded: values.excluded,
+});
+
+function StockPicker({ pin, onPick }: { pin: string; onPick: (stock: Excluded) => void }) {
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<StockSearchResult[] | null>(null);
+  const [error, setError] = useState("");
+
+  async function search() {
+    if (!query.trim()) return;
+    setError("");
+    try {
+      const response = await fetch(`/api/stocks/search?${new URLSearchParams({ q: query.trim() })}`, { headers: { [PIN_HEADER]: pin } });
+      if (!response.ok) throw new Error();
+      setFound(await response.json());
+    } catch {
+      setError("종목을 찾지 못했습니다. 잠시 뒤 다시 찾아 주세요.");
+    }
+  }
+
+  return (
+    <div className="stock-picker">
+      <div className="stock-picker-row">
+        <input aria-label="사지 않을 종목 이름이나 코드" placeholder="종목 이름이나 코드" value={query}
+          onChange={(event) => { setQuery(event.target.value); setFound(null); }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            void search();
+          }} />
+        <button type="button" className="ghost-button" onClick={() => void search()}><Search size={14} aria-hidden="true" /> 찾기</button>
+      </div>
+      {error && <p className="inline-error" role="alert">{error}</p>}
+      {found && (found.length === 0 ? <p className="field-note">찾는 종목이 없습니다.</p> : (
+        <ul>
+          {found.map((stock) => (
+            <li key={stock.stock_code}>
+              <button type="button" onClick={() => {
+                onPick({ code: stock.stock_code, name: stock.corp_name });
+                setQuery("");
+                setFound(null);
+              }}><strong>{stock.corp_name}</strong> {stock.stock_code}</button>
+            </li>
+          ))}
+        </ul>
+      ))}
+    </div>
+  );
+}
+
+function Restart({ mode, current, send }: { mode: Mode; current: string; send: Send }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [amount, setAmount] = useState(current);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setAmount(current), [current]);
+  const valid = /^\d{6,9}$/.test(amount) && Number(amount) >= 100_000 && Number(amount) <= 100_000_000;
+  const name = mode === "virtual" ? "가상" : "직접 매매";
+
+  async function confirm() {
+    setSaving(true);
+    const problem = await send("POST", "restart", { mode, start_cash: amount, confirm: true });
+    setSaving(false);
+    dialog.current?.close();
+    setError(problem ?? "");
+  }
+
+  return (
+    <div className="field">
+      <label htmlFor="start-cash">시작 금액(원)</label>
+      <div className="stock-picker-row">
+        <input id="start-cash" inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value.replace(/\D/g, ""))}
+          aria-describedby="start-cash-note" aria-invalid={!valid} />
+        <button type="button" className="ghost-button" disabled={!valid} onClick={() => dialog.current?.showModal()}>
+          {amount === current ? "처음부터 다시" : "이 금액으로 시작"}
+        </button>
+      </div>
+      <p id="start-cash-note" className="field-note">
+        {!valid ? "10만 원부터 1억 원까지 적을 수 있습니다."
+          : Number(amount) < SMALL_START
+            ? "30만 원보다 적으면 1주 값이 비싸서 고른 종목을 대부분 못 삽니다. 최근 1년 추천 종목 가운데 1주 값이 1만 원 이하는 7%, 3만 원 이하는 34%였습니다."
+            : "금액을 바꾸면 계좌를 처음부터 다시 시작합니다."}
+      </p>
+      {error && <p className="inline-error" role="alert">{error}</p>}
+      <dialog ref={dialog} className="bot-dialog" aria-labelledby="restart-title">
+        <h2 id="restart-title">{name} 계좌를 {wonText(amount as `${number}`)}으로 다시 시작할까요?</h2>
+        <p>지금 보유 종목, 할 일, 그래프가 화면에서 사라지고 되돌릴 수 없습니다. 실제 증권 계좌에는 아무 일도 생기지 않습니다.</p>
+        <div className="bot-dialog-buttons">
+          <button type="button" className="ghost-button" onClick={() => dialog.current?.close()}>그대로 두기</button>
+          <button type="button" className="primary-button" disabled={saving} onClick={() => void confirm()}>다시 시작</button>
+        </div>
+      </dialog>
+    </div>
+  );
+}
+
+export default function Tuning({ view, pin, send }: { view: BotView; pin: string; send: Send }) {
+  const saved = draftOf(view.mode, view.settings);
+  const savedKey = JSON.stringify(saved);
+  const [draft, setDraft] = useState(saved);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const [saving, setSaving] = useState(false);
+  // 화면은 주기적으로 새로 읽지만, 저장된 값이 실제로 바뀐 때만 입력 칸을 다시 채운다.
+  useEffect(() => setDraft(JSON.parse(savedKey)), [savedKey]);
+
+  const defaults = draftOf(draft.mode, view.defaults);
+  const isDefault = JSON.stringify(draft) === JSON.stringify(defaults);
+  const dirty = JSON.stringify(draft) !== savedKey;
+  const per = percentToRatio(draft.per, 5, 50);
+  const stop = percentToRatio(draft.stop, 5, 30);
+  const change = (part: Partial<Draft>) => { setDraft({ ...draft, ...part }); setMessage(null); };
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!per || !stop || saving) return;
+    setSaving(true);
+    const problem = await send("PUT", "settings", {
+      mode: draft.mode, per_stock: per, stop_loss: stop, cash_level: draft.level, use_kodex: draft.kodex, excluded: draft.excluded,
+    });
+    setSaving(false);
+    setMessage(problem ? { text: problem, error: true } : { text: "저장했습니다. 다음 계산부터 씁니다.", error: false });
+  }
+
+  return (
+    <section className="sheet tuning" aria-labelledby="tuning-title">
+      <div className="block-head"><h2 id="tuning-title">조정</h2><p>바꾼 값은 다음 계산부터 씁니다.</p></div>
+      <form onSubmit={save}>
+        <fieldset className="field">
+          <legend>계좌 방식</legend>
+          <div className="segmented">
+            {MODES.map((mode) => (
+              <button key={mode.value} type="button" aria-pressed={draft.mode === mode.value} onClick={() => change({ mode: mode.value })}>{mode.label}</button>
+            ))}
+          </div>
+          <p className="field-note">{MODES.find((mode) => mode.value === draft.mode)!.text} 두 방식의 기록은 따로 남습니다.</p>
+        </fieldset>
+
+        <div className="field">
+          <label htmlFor="per-stock">종목당 비율(%)</label>
+          <input id="per-stock" inputMode="decimal" value={draft.per} aria-invalid={!per} onChange={(event) => change({ per: event.target.value })} />
+          <p className="field-note">{per ? "평가액 가운데 한 종목에 쓰는 몫입니다." : "5부터 50까지 적을 수 있습니다."}</p>
+        </div>
+
+        <div className="field">
+          <label htmlFor="stop-loss">손절(산 값보다 몇 % 떨어지면 팔기)</label>
+          <input id="stop-loss" inputMode="decimal" value={draft.stop} aria-invalid={!stop} onChange={(event) => change({ stop: event.target.value })} />
+          <p className="field-note">{stop ? `산 값보다 ${draft.stop}% 떨어지면 팝니다.` : "5부터 30까지 적을 수 있습니다."}</p>
+        </div>
+
+        <fieldset className="field">
+          <legend>현금을 남기는 정도</legend>
+          <div className="segmented">
+            {LEVELS.map((level) => (
+              <button key={level.value} type="button" aria-pressed={draft.level === level.value} onClick={() => change({ level: level.value })}>{level.label}</button>
+            ))}
+          </div>
+          <p className="field-note">계좌가 고점에서 떨어질수록 투자를 줄입니다. 안정이 가장 빨리 줄이고 적극이 가장 늦게 줄입니다. 25% 떨어지면 모두 팔고 멈추는 것은 같습니다.</p>
+        </fieldset>
+
+        <label className="check-field">
+          <input type="checkbox" checked={draft.kodex} onChange={(event) => change({ kodex: event.target.checked })} />
+          <span>남는 투자금으로 KODEX 200 사기</span>
+        </label>
+
+        <div className="field">
+          <span className="field-title">사지 않을 종목</span>
+          {draft.excluded.length > 0 && (
+            <ul className="excluded">
+              {draft.excluded.map((stock) => (
+                <li key={stock.code}>{stock.name}
+                  <button type="button" aria-label={`${stock.name} 빼기`} onClick={() => change({ excluded: draft.excluded.filter((item) => item.code !== stock.code) })}>
+                    <X size={13} aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <StockPicker pin={pin} onPick={(stock) => {
+            if (!draft.excluded.some((item) => item.code === stock.code)) change({ excluded: [...draft.excluded, stock] });
+          }} />
+          <p className="field-note">상위 5종목에 들어도 사지 않고 그 자리를 비워 둡니다. 이미 든 종목은 규칙대로 팝니다.</p>
+        </div>
+
+        {!isDefault && (
+          <p className="tuning-warning" role="note">기본값과 달라 과거 자료로 시험해 보지 않은 설정입니다.</p>
+        )}
+        <div className="tuning-buttons">
+          <button className="primary-button" disabled={!dirty || !per || !stop || saving}>저장</button>
+          <button type="button" className="ghost-button" disabled={isDefault} onClick={() => change(defaults)}>검증된 기본값으로</button>
+        </div>
+        {message ? <p className={message.error ? "inline-error" : "inline-note"} role={message.error ? "alert" : "status"}>{message.text}</p>
+          : dirty && <p className="inline-note">아직 저장하지 않았습니다.</p>}
+        <p className="field-note">기본값은 과거 자료로 고르고 같은 자료로 확인한 값이라, 시험 성적은 실제보다 좋게 나왔습니다. 앞으로의 수익을 뜻하지 않습니다.</p>
+      </form>
+      <Restart key={view.mode} mode={view.mode} current={view.settings.start_cash[view.mode].replace(/\.\d+$/, "")} send={send} />
+    </section>
+  );
+}

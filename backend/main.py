@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 import psycopg
 from redis.exceptions import RedisError
 
-from backend import card_scoring, dart_rag, db, metrics, price_card
+from backend import bot_api, card_scoring, dart_rag, db, metrics, price_card
 from backend import health as health_checks
 from backend.broker import BrokerConfigurationError, BrokerConnector, BrokerError
 from backend.connectors import ExternalConnectors
@@ -98,6 +98,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="FinGuard AI", lifespan=lifespan)
 app.add_middleware(InternalTokenMiddleware)
+app.include_router(bot_api.router)
 
 
 @app.get("/health")

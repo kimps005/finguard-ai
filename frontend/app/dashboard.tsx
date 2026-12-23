@@ -1,9 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import {
-  ArrowRight, Check, CircleAlert, LoaderCircle, LockKeyhole, MessageSquarePlus, ShieldCheck, X,
-} from "lucide-react";
+import { Check, CircleAlert, LoaderCircle, MessageSquarePlus, X } from "lucide-react";
 import { conversationReducer, type ConversationAction } from "../lib/analysis-run";
 import { describeTask, displayField, stageNames } from "../lib/progress-labels";
 import {
@@ -11,13 +9,14 @@ import {
   withRequestId,
 } from "../lib/chat-stream";
 import { nextHistory, type Turn } from "../lib/conversation";
-import { LOCKED_MESSAGE, formatRemaining, retryAfterSeconds } from "../lib/pin-lockout";
+import { LOCKED_MESSAGE, retryAfterSeconds } from "../lib/pin-lockout";
+import { PIN_HEADER, PIN_KEY } from "../lib/use-pin";
 import PriceOutlook, { WATCHLIST } from "./price-outlook";
 import CardHitRate from "./card-hit-rate";
+import LockCard from "./lock-card";
 import ReportBody from "./report-body";
+import Topbar from "./topbar";
 
-const PIN_KEY = "finguard-app-pin";
-const PIN_HEADER = "X-App-Pin";
 const won = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 2 });
 const percent = new Intl.NumberFormat("ko-KR", { style: "percent", maximumFractionDigits: 2 });
 
@@ -338,37 +337,11 @@ export default function Dashboard() {
 
   return (
     <>
-      <header className="topbar">
-        <div className="shell topbar-inner">
-          <span className="brand">
-            <span className="brand-mark" aria-hidden="true"><ShieldCheck size={16} strokeWidth={2.4} /></span>
-            FinGuard
-          </span>
-          {pin && <button type="button" className="ghost-button" onClick={() => lock()}>
-            <LockKeyhole size={14} aria-hidden="true" /> 잠그기
-          </button>}
-        </div>
-      </header>
+      <Topbar page="dashboard" onLock={pin ? () => lock() : undefined} />
       {!pin ? (
-        <main className="lock-page">
-          <form className="lock-card" onSubmit={submitPin}>
-            <h1>대시보드 잠금 해제</h1>
-            <p>계좌 정보를 보려면 접근 PIN을 입력하세요.</p>
-            <label htmlFor="pin">접근 PIN</label>
-            <input id="pin" type="password" value={pinInput} onChange={(event) => setPinInput(event.target.value)}
-              autoComplete="off" maxLength={128} required autoFocus disabled={lockedUntil !== null}
-              aria-describedby={accessError || lockedUntil !== null ? "pin-error" : undefined} />
-            {lockedUntil !== null ? (
-              <p id="pin-error" className="inline-error" role="alert">
-                {LOCKED_MESSAGE} {formatRemaining(lockedUntil - now)} 후 다시 시도해 주세요.
-              </p>
-            ) : accessError && <p id="pin-error" className="inline-error" role="alert">{accessError}</p>}
-            <button className="primary-button" disabled={checking || lockedUntil !== null || !pinInput.trim()}>
-              {checking ? <><LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> 확인 중</>
-                : <>잠금 해제 <ArrowRight size={16} aria-hidden="true" /></>}
-            </button>
-          </form>
-        </main>
+        <LockCard title="대시보드 잠금 해제" reason="계좌 정보를 보려면 접근 PIN을 입력하세요." value={pinInput}
+          onChange={setPinInput} onSubmit={submitPin} checking={checking} error={accessError}
+          lockedFor={lockedUntil === null ? null : lockedUntil - now} />
       ) : (
         <main className="shell workspace">
           <aside className="rail" aria-label="계좌와 종목">

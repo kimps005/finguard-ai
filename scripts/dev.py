@@ -4,8 +4,8 @@
     ./.venv/bin/python scripts/dev.py                 (Linux, macOS)
 
 Steps: load .env -> start db/redis in Docker on loopback -> apply migrations ->
-sync stock_master when empty -> run FastAPI (auto-reload) and Next.js dev together.
-Ctrl+C stops both servers; db/redis keep running for the next start.
+sync stock_master when empty -> run FastAPI (auto-reload), Next.js dev and the bot worker together.
+Ctrl+C stops them all; db/redis keep running for the next start.
 """
 
 import argparse
@@ -210,6 +210,8 @@ def main(argv: list[str] | None = None) -> int:
     if not args.api_only:
         procs.append(spawn("web", [npm, "run", "dev", "--", "--hostname", "127.0.0.1",
                                    "--port", str(args.web_port)], env, FRONTEND))
+    # The bot worker idles until its switch is on. If it stops, the site keeps running and says so on the bot screen.
+    helpers = [] if args.api_only else [spawn("bot", [sys.executable, "scripts/bot_worker.py"], env, ROOT)]
 
     exit_code = 0
     api_reported = False
@@ -240,7 +242,7 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         print("\nStopping...", flush=True)
     finally:
-        for proc in procs:
+        for proc in [*procs, *helpers]:
             stop(proc)
     return exit_code
 
