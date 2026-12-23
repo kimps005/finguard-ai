@@ -1,0 +1,308 @@
+"""The bot screen end to end on a real PostgreSQL and a tiny fake engine (tests/fake_bot_engine)."""
+
+import asyncio
+from datetime import datetime, timedelta
+from decimal import Decimal as D
+import json
+from pathlib import Path
+import shutil
+
+import httpx
+import psycopg
+from psycopg.rows import dict_row
+import pytest
+
+from backend import bot_api, main
+from backend.market_time import KST
+from internal_headers import INTERNAL_HEADERS
+from scripts import bot_worker
+
+ROOT = Path(__file__).resolve().parents[1]
+TABLES = "bot_fills, bot_actions, bot_holdings, bot_trades, bot_days, bot_scores, bot_runs, bot_accounts, bot_settings_log, bot_settings, bot_worker"
+SETTINGS = dict(mode="virtual", per_stock="0.10", stop_loss="0.15", cash_level=4, use_kodex=True, excluded=[])
+
+
+def call(method, path="", **options):
+    async def send():
+        options.setdefault("headers", INTERNAL_HEADERS)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://test") as client:
+            return await client.request(method, "/api/v1/bot" + path, **options)
+
+    loop = asyncio.SelectorEventLoop()        # psycopg needs it on Windows
+    try:
+        return loop.run_until_complete(send())
+    finally:
+        loop.close()
+
+
+@pytest.mark.parametrize("change", [
+    {"per_stock": "0.04"}, {"per_stock": "0.51"}, {"per_stock": "NaN"}, {"stop_loss": "0.31"}, {"stop_loss": "0"},
+    {"cash_level": 5}, {"mode": "real"}, {"excluded": [{"code": "12", "name": "x"}]}, {"order": True},
+])
+def test_settings_outside_the_range_are_rejected_before_the_database(change):
+    assert call("PUT", "/settings", json=SETTINGS | change).status_code == 422
+
+
+@pytest.mark.parametrize("body", [
+    {"mode": "virtual", "start_cash": "99999", "confirm": True}, {"mode": "virtual", "start_cash": "100000001", "confirm": True},
+    {"mode": "virtual", "start_cash": "100000"}, {"mode": "virtual", "start_cash": "100000", "confirm": False},
+])
+def test_restart_needs_a_sane_amount_and_a_confirmation(body):
+    assert call("POST", "/restart", json=body).status_code == 422
+
+
+@pytest.mark.parametrize("method, path", [("GET", ""), ("PUT", "/power"), ("PUT", "/settings"), ("POST", "/run"),
+                                          ("POST", "/restart"), ("POST", "/fills"), ("DELETE", "/fills/1")])
+def test_every_route_needs_the_internal_token(method, path):
+    assert call(method, path, headers={}).status_code == 401
+
+
+def test_the_bot_code_never_mentions_an_order_api():
+    for name in ("backend/bot_api.py", "backend/bot_ledger.py", "backend/bot_schedule.py", "scripts/bot_worker.py", "scripts/bot_engine.py"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert not any(word in text for word in ("order-cash", "order_cash", "/trading/", "TTTC", "VTTC", "/orders", "backend.llm")), name
+
+
+def test_a_missing_engine_is_explained(monkeypatch, tmp_path):
+    monkeypatch.delenv("BOT_ENGINE_DIR", raising=False)
+    assert "BOT_ENGINE_DIR" in bot_worker.engine_problem()
+    monkeypatch.setenv("BOT_ENGINE_DIR", str(tmp_path / "none"))
+    assert "폴더가 없습니다" in bot_worker.engine_problem()
+    monkeypatch.setenv("BOT_ENGINE_DIR", str(tmp_path))
+    assert "v25_bot.py" in bot_worker.engine_problem()
+
+
+# ---------------------------------------------------------------- with PostgreSQL
+
+class Bot:
+    def __init__(self, conn, engine):
+        self.conn, self.engine = conn, engine
+
+    def evening(self, day, hour=21):
+        """Run the worker once on the evening of an engine trading day."""
+        (self.engine / "today.txt").write_text(day.replace("-", ""))
+        self.clock = datetime.fromisoformat(day).replace(hour=hour, tzinfo=KST)
+        return bot_worker.tick(self.conn, self.clock)
+
+    def rows(self, sql, *args):
+        return self.conn.execute(sql, args).fetchall()
+
+    def dump(self):
+        return {t: self.rows(f"SELECT * FROM {t}") for t in ("bot_days", "bot_holdings", "bot_actions", "bot_trades", "bot_scores")}
+
+    def last_run(self):
+        return self.rows("SELECT * FROM bot_runs ORDER BY id DESC LIMIT 1")[0]
+
+    def start_on(self, day):
+        self.conn.execute("UPDATE bot_accounts SET created_at = %s", (day + "T09:00+09:00",))
+
+
+@pytest.fixture
+def bot(db, database, tmp_path, monkeypatch):
+    dsn, schema = database
+    engine = tmp_path / "engine"
+    shutil.copytree(ROOT / "tests" / "fake_bot_engine", engine)
+    (engine / "model" / "2026").mkdir(parents=True)
+    (engine / "model" / "2026" / "rows.json").write_text("{}")
+    monkeypatch.setenv("BOT_ENGINE_DIR", str(engine))
+    with psycopg.connect(dsn, autocommit=True, row_factory=dict_row, prepare_threshold=None) as conn:
+        conn.execute(f"SET search_path TO {schema}, public")
+        conn.execute(f"TRUNCATE {TABLES} RESTART IDENTITY")
+        conn.execute("INSERT INTO bot_settings DEFAULT VALUES; INSERT INTO bot_worker DEFAULT VALUES; "
+                     "INSERT INTO bot_accounts (mode, start_cash) VALUES ('virtual', 100000), ('manual', 100000)")
+        bot = Bot(conn, engine)
+        bot.clock = datetime(2026, 11, 3, 21, tzinfo=KST)
+        monkeypatch.setattr(bot_api, "now", lambda: bot.clock)
+        yield bot
+
+
+def turn_on():
+    assert call("PUT", "/power", json={"enabled": True}).status_code == 200
+
+
+def test_it_starts_switched_off_and_does_nothing(bot):
+    body = call("GET").json()
+    assert (body["enabled"], body["mode"], body["summary"], body["is_default"]) == (False, "virtual", None, True)
+    assert bot.evening("2026-11-03") is False
+    assert call("POST", "/run").status_code == 409
+    assert bot.rows("SELECT * FROM bot_runs") == [] and bot.rows("SELECT * FROM bot_days") == []
+
+
+def test_virtual_account_fills_yesterdays_plan_and_repeats_change_nothing(bot):
+    turn_on()
+    assert bot.evening("2026-11-03", hour=12) is False        # Market hours
+    assert bot.evening("2026-11-03") is True
+    first = call("GET").json()
+    assert first["summary"]["equity"] == "100000.00" and first["day"] == "2026-11-03"
+    todo = [(a["side"], a["stock_code"], a["quantity"]) for a in first["actions"]]
+    assert todo == [("buy", "000010", 1), ("buy", "000020", 1), ("buy", "069500", 6)]
+
+    assert bot.evening("2026-11-03") is False
+    before = bot.dump()
+    assert call("POST", "/run").status_code == 200            # Asking again the same evening
+    assert bot.evening("2026-11-03") is True
+    assert bot.last_run()["status"] == "nothing" and bot.dump() == before
+
+    assert bot.evening("2026-11-04") is True
+    second = call("GET").json()
+    assert [(h["stock_code"], h["quantity"], h["bought_on"]) for h in second["holdings"]] == [
+        ("000020", 1, "2026-11-04"), ("000010", 1, "2026-11-04")]
+    assert [(t["side"], t["quantity"]) for t in second["trades"]] == [("buy", 1), ("buy", 1), ("buy", 6)]
+    s = second["summary"]
+    assert D(s["cash"]) + D(s["stock_value"]) + D(s["kodex_value"]) == D(s["equity"])
+    assert D(second["holdings"][0]["stop_price"]) == D(second["holdings"][0]["buy_price"]) * D("0.85")
+    assert len(second["history"]) == 2
+
+
+def test_missed_days_buy_nothing_but_still_stop_out(bot):
+    turn_on()
+    bot.evening("2026-11-03")
+    (bot.engine / "drop.txt").write_text("2026-11-06")
+    bot.evening("2026-11-09")                                  # 4th filled; 5th, 6th and 9th were missed
+    assert [r["missed"] for r in bot.rows("SELECT missed FROM bot_days ORDER BY day")] == [False, False, True, True, True]
+    late = bot.rows("SELECT day, side, stock_code, reason FROM bot_trades WHERE day > '2026-11-04'")
+    assert [(str(t["day"]), t["side"], t["stock_code"]) for t in late] == [("2026-11-06", "sell", "000010")]
+    assert "손절" in late[0]["reason"]
+
+
+def test_new_settings_apply_from_the_next_run(bot):
+    turn_on()
+    bot.evening("2026-11-03")
+    before = bot.dump()
+    changed = SETTINGS | dict(per_stock="0.20", use_kodex=False, excluded=[{"code": "000020", "name": "다라"}])
+    body = call("PUT", "/settings", json=changed).json()
+    assert body["is_default"] is False and bot.dump() == before
+    bot.evening("2026-11-04")
+    body = call("GET").json()
+    # The plan made under the old settings was filled as planned; only the new plan follows the new ones.
+    assert [t["quantity"] for t in body["trades"]] == [1, 1, 6]
+    assert [(a["side"], a["stock_code"], a["quantity"]) for a in body["actions"]] == [
+        ("sell", "069500", 6), ("skip", "000010", None), ("skip", "000020", None)]
+    bot.evening("2026-11-05")
+    assert call("GET").json()["summary"]["kodex_quantity"] == 0
+    assert [r["change"] for r in bot.rows("SELECT change FROM bot_settings_log ORDER BY id")] == ["켬", "설정 저장"]
+
+
+def fill(**changes):
+    return call("POST", "/fills", json=dict(trade_date="2026-11-04", side="buy", stock_code="000010", quantity=2,
+                                            price="5050", fee="10") | changes)
+
+
+def test_manual_account_follows_only_typed_fills(bot):
+    bot.start_on("2026-11-03")
+    assert fill().status_code == 409                          # Virtual mode keeps its own numbers
+    turn_on()
+    call("PUT", "/settings", json=SETTINGS | {"mode": "manual"})
+    bot.evening("2026-11-03")
+    bot.clock += timedelta(days=1)
+
+    assert fill(quantity=1).status_code == 200                # Partial fill, then the rest
+    body = fill(quantity=1, price="5150", fee="0").json()
+    (held,) = body["holdings"]
+    assert (held["quantity"], held["buy_price"]) == (2, "5100.00") and body["summary"]["cash"] == "89790.00"
+    # The last close is older than the purchase, so no gain or loss is shown yet.
+    assert (held["price"], held["return_pct"], held["value"]) == (None, None, "10200.00")
+    assert fill(stock_code="000020", side="sell").status_code == 422
+    assert fill(side="sell", quantity=3).status_code == 422
+    assert "모자랍니다" in fill(quantity=100).json()["message"]
+    assert fill(stock_code="999990").status_code == 422
+    assert fill(trade_date="2026-11-05").status_code == 422 and fill(trade_date="2026-11-02").status_code == 422
+    assert len(call("GET").json()["fills"]) == 2              # Refused fills left nothing behind
+
+    bot.evening("2026-11-04")
+    body = call("GET").json()
+    # The untouched buy of 000020 and KODEX 200 did not happen.
+    assert [(h["stock_code"], h["quantity"]) for h in body["holdings"]] == [("000010", 2)]
+    assert body["trades"] == [] and body["summary"]["kodex_quantity"] == 0
+    assert D(body["summary"]["equity"]) == D(body["summary"]["cash"]) + 2 * D(body["holdings"][0]["price"])
+    assert D(body["holdings"][0]["stop_price"]) == D("4335.00")
+    assert ("buy", "000020") in [(a["side"], a["stock_code"]) for a in body["actions"]]
+    assert bot.rows("SELECT count(*) AS n FROM bot_days WHERE account_id = 1")[0]["n"] == 0
+
+
+def test_fills_typed_after_the_run_refresh_that_day_and_removal_is_checked(bot):
+    bot.start_on("2026-11-03")
+    turn_on()
+    call("PUT", "/settings", json=SETTINGS | {"mode": "manual"})
+    bot.evening("2026-11-03")
+    bot.evening("2026-11-04")
+    bought = fill().json()["fills"][0]["id"]
+    assert bot.evening("2026-11-04") is False                 # Still being typed
+    bot.conn.execute("UPDATE bot_fills SET created_at = created_at - interval '5 minutes'; "
+                     "UPDATE bot_days SET created_at = created_at - interval '10 minutes'")
+    assert bot.evening("2026-11-04") is True
+    assert bot.rows("SELECT stock_code FROM bot_holdings") == [{"stock_code": "000010"}]
+    assert len(bot.rows("SELECT * FROM bot_days")) == 2 and bot.evening("2026-11-04") is False
+
+    fill(side="sell", quantity=2)
+    assert call("DELETE", f"/fills/{bought}").status_code == 422
+    assert len(call("GET").json()["fills"]) == 2
+
+
+def test_manual_stop_uses_the_price_the_user_paid(bot):
+    bot.start_on("2026-11-03")
+    turn_on()
+    call("PUT", "/settings", json=SETTINGS | {"mode": "manual"})
+    bot.evening("2026-11-03")
+    (bot.engine / "drop.txt").write_text("2026-11-05")
+    bot.clock += timedelta(days=1)
+    fill(price="5100")
+    bot.evening("2026-11-05")
+    body = call("GET").json()
+    assert "손절" in body["holdings"][0]["sell_reason"]
+    assert ("sell", "000010", 2) in [(a["side"], a["stock_code"], a["quantity"]) for a in body["actions"]]
+
+
+@pytest.mark.parametrize("trouble, reason", [("short", "자료 검사 실패"), ("crash", "계산 오류 ValueError")])
+def test_engine_trouble_is_shown_without_its_details_and_retried_later(bot, trouble, reason):
+    turn_on()
+    (bot.engine / "today.txt").write_text(trouble)
+    at = datetime(2026, 11, 3, 21, tzinfo=KST)
+    assert bot_worker.tick(bot.conn, at) is True
+    run = call("GET").json()["status"]["run"]
+    assert run["status"] == "failed" and reason in run["reason"] and "secret" not in json.dumps(run)
+    bot.conn.execute("UPDATE bot_runs SET finished_at = %s", (at,))
+    assert bot_worker.tick(bot.conn, at + timedelta(minutes=5)) is False
+    (bot.engine / "today.txt").write_text("20261103")
+    assert bot_worker.tick(bot.conn, at + timedelta(minutes=31)) is True
+    assert bot.last_run()["status"] == "done"
+
+
+def test_a_run_cut_off_midway_starts_again(bot):
+    turn_on()
+    bot.conn.execute("INSERT INTO bot_runs (trigger, target_day, status, account_id) VALUES ('auto', '2026-11-03', 'running', 1)")
+    bot_worker.recover(bot.conn)
+    assert bot.evening("2026-11-03") is True and bot.last_run()["status"] == "done"
+
+
+def test_missing_engine_folder_reaches_the_screen(bot, monkeypatch):
+    turn_on()
+    call("GET")
+    monkeypatch.setenv("BOT_ENGINE_DIR", str(bot.engine / "gone"))
+    assert bot_worker.tick(bot.conn, bot.clock) is False
+    status = call("GET").json()["status"]
+    assert status["worker_alive"] and "폴더가 없습니다" in status["problem"]
+
+
+def test_turning_off_during_a_run_discards_it(bot, monkeypatch):
+    turn_on()
+    real = bot_worker.run_engine
+
+    def switch_off_first(job, on_stage, keep_going):
+        result = real(job, on_stage, keep_going)
+        call("PUT", "/power", json={"enabled": False})
+        assert keep_going() is False
+        return result
+
+    monkeypatch.setattr(bot_worker, "run_engine", switch_off_first)
+    bot.evening("2026-11-03")
+    assert bot.last_run()["status"] == "cancelled" and bot.rows("SELECT * FROM bot_days") == []
+
+
+def test_restart_opens_a_new_account_and_keeps_the_old_records(bot):
+    turn_on()
+    bot.evening("2026-11-03")
+    body = call("POST", "/restart", json={"mode": "virtual", "start_cash": "300000", "confirm": True}).json()
+    assert body["summary"] is None and body["settings"]["start_cash"] == {"virtual": "300000.00", "manual": "100000.00"}
+    assert len(bot.rows("SELECT * FROM bot_days")) == 1
+    assert bot.evening("2026-11-03") is True and call("GET").json()["summary"]["equity"] == "300000.00"

@@ -182,6 +182,7 @@ DashScope의 기본 주소는 `DASHSCOPE_BASE_URL=https://dashscope-intl.aliyunc
 | `POST /api/chat` | PIN 검증 후 `{ "user_query": "…" }` 또는 `{ "mode": "price_bands" }` 전송, SSE 중계 | `POST /api/v1/chat/stream` |
 | `GET /api/stocks/search` | PIN 검증 후 종목 코드·이름 검색 (최대 8건) | `GET /api/v1/stocks/search` |
 | `GET /api/v1/stocks/{code}/candles` | PIN 검증 후 10분·일·주·연봉 캔들 조회, `X-Candle-Poll-After` 전달 | `GET /api/v1/stocks/{code}/candles` |
+| `GET /api/bot`, `PUT /api/bot/power`, `PUT /api/bot/settings`, `POST /api/bot/run`, `POST /api/bot/restart`, `POST·DELETE /api/bot/fills` | PIN 검증 후 봇 결과 조회, 설정 저장, 계산 요청, 체결 기록. 값을 바꾸는 요청은 같은 사이트에서 보낸 것만 받음. 주문 기능 없음 | `/api/v1/bot/*` |
 | — | 생존 확인 | `GET /health` |
 | — | 준비 확인: DB·Redis·증권사 자격증명·모델 warm-up 상태를 `checks`로 반환. DB·Redis·증권사 중 하나라도 정상이 아니거나 모델이 `loading`이면 503 | `GET /health/ready` |
 
@@ -215,15 +216,19 @@ finguard-ai/
 │   ├── stock_master.py       # stock_master 조회·검색 저장소
 │   ├── toss_broker.py        # 토스증권 계좌 공급자 (BrokerConnector에 조합)
 │   ├── broker/               # KIS 커넥터(OAuth 캐시, Semaphore(2), 재시도), PyKRX 대체 경로, 캔들 집계
+│   ├── bot_api.py            # 봇 화면 API: 결과 조회, 설정 저장, 계산 요청, 체결 기록 (주문 없음)
+│   ├── bot_ledger.py         # 직접 매매 장부: 적은 체결만으로 현금·보유 계산 (Decimal)
+│   ├── bot_schedule.py       # 봇이 계산해도 되는 시각과 대상 거래일
 │   ├── db.py                 # 프로세스 공유 AsyncConnectionPool (min 1, max 8)
 │   ├── market_time.py        # KRX 캘린더, 15:40 KST 확정 시각, 캔들 폴링 간격
 │   ├── serialization.py      # Decimal을 문자열로 유지하는 단일 JSON 인코더
 │   ├── schema_migrations.py  # 미적용 마이그레이션만 파일별 트랜잭션으로 적용하고 schema_migrations 이력을 남김
-│   ├── migrations/           # 001(stock_master·overhang_events), 004(dart_chunks), 005(market 컬럼), 006(price_card_log), 007(오버행 리픽싱), 008(가격 카드 2단계)
+│   ├── migrations/           # 001(stock_master·overhang_events), 004(dart_chunks), 005(market 컬럼), 006(price_card_log), 007(오버행 리픽싱), 008(가격 카드 2단계), 009(봇 설정·결과·체결 기록)
 │   └── start.sh              # 컨테이너 기동: 마이그레이션 → 조건부 종목 동기화 → 서버
 ├── frontend/
 │   ├── app/api/              # PIN 검증 Route Handler (account, chat, stocks/search, candles)
 │   ├── app/dashboard.tsx     # 대시보드, 진단 타임라인
+│   ├── app/bot/              # 봇 화면: 켜기, 요약, 할 일, 보유, 조정, 기록
 │   ├── app/price-outlook.tsx # 가격 밴드 카드
 │   ├── app/toss-ten-minute-chart.tsx  # lightweight-charts 캔들 차트
 │   ├── lib/backend-proxy.ts  # 상수 시간 PIN 비교, 업스트림 에러 차단 프록시
@@ -232,6 +237,8 @@ finguard-ai/
 │   └── tests/                # node --test 단위 테스트
 ├── scripts/
 │   ├── dev.py                # 로컬 개발 스택 일괄 실행
+│   ├── bot_worker.py         # 거래일 저녁마다 봇을 계산하는 별도 프로세스 (dev.py가 함께 실행)
+│   ├── bot_engine.py         # 저장소 밖 시험판 엔진을 불러 하루치를 계산하는 자식 프로세스
 │   ├── eval_ragas.py         # RAGAS 20건 평가 (dry-run / 실측, --answer-model 모델 비교)
 │   ├── verify_answers.py     # 채팅 답변 할루시네이션 검증기 (요청 경로 밖, 문항 30개·라벨 80개)
 │   ├── score_price_cards.py  # 10거래일 지난 가격 카드의 AI·로컬 적중률 채점
@@ -520,6 +527,7 @@ Copy-Item .env.example .env
 | `APP_ACCESS_PIN` | 대시보드 접속 PIN |
 | `BACKEND_INTERNAL_TOKEN` | 프록시와 백엔드 사이 내부 토큰(32자 이상). dev.py는 비면 자동 생성, Docker는 필수 |
 | `DART_API_KEY`, `FSC_SERVICE_KEY` | 종목 마스터 동기화에 둘 다 필요합니다. `FSC_SERVICE_KEY`는 공공데이터포털 일반 인증키(Decoding)이며, KRX상장종목정보·주식시세정보·증권상품시세정보·주식발행정보 각각에 활용신청이 필요합니다. |
+| `BOT_ENGINE_DIR` | 선택. 봇 화면이 쓰는 시험판 엔진 폴더(예: `data/signal_spike`). 비우면 봇은 계산하지 않고 이유를 보여 줍니다. |
 | `TOSS_CLIENT_ID`, `TOSS_CLIENT_SECRET` | 기본 계좌 공급자(`BROKER_PROVIDER=toss`) |
 | `DASHSCOPE_API_KEY`, `GEMINI_API_KEY` | LLM. 비어 있어도 진단은 로컬 결과와 경고로 완료됩니다. |
 
@@ -574,11 +582,11 @@ uv venv --python 3.11 --seed .venv
 1. `.env`를 읽습니다. 셸에 이미 설정된 환경 변수가 `.env`보다 우선합니다.
 2. `docker-compose.dev.yml`로 DB(`127.0.0.1:${PGPORT:-55432}`)와 Redis(`127.0.0.1:56379`)를 띄웁니다.
 3. 마이그레이션을 적용하고, `stock_master`가 비어 있을 때만 동기화합니다.
-4. FastAPI(자동 리로드, http://127.0.0.1:8000)와 Next.js(http://127.0.0.1:3000)를 함께 실행합니다.
+4. FastAPI(자동 리로드, http://127.0.0.1:8000)와 Next.js(http://127.0.0.1:3000), 봇 계산 프로세스를 함께 실행합니다. 봇은 화면의 스위치를 켜기 전까지 아무것도 하지 않습니다.
 
-Ctrl+C를 누르면 두 서버가 함께 종료되고 DB와 Redis는 계속 실행됩니다.
+Ctrl+C를 누르면 모두 함께 종료되고 DB와 Redis는 계속 실행됩니다.
 
-스키마 변경은 `backend/migrations/`에 다음 번호 파일(`009_이름.sql`)로 추가하고, 이미 적용한 파일은 고치지 않습니다. [`schema_migrations.py`](backend/schema_migrations.py)가 `schema_migrations` 이력 테이블에 없는 파일만 번호순으로 적용하고, 고친 파일은 checksum이 달라 오류로 멈춥니다. 이력이 없던 기존 DB는 첫 실행 때 이미 있는 스키마를 감지해 이력만 채우고(baseline) 다시 실행하지 않습니다.
+스키마 변경은 `backend/migrations/`에 다음 번호 파일(`010_이름.sql`)로 추가하고, 이미 적용한 파일은 고치지 않습니다. [`schema_migrations.py`](backend/schema_migrations.py)가 `schema_migrations` 이력 테이블에 없는 파일만 번호순으로 적용하고, 고친 파일은 checksum이 달라 오류로 멈춥니다. 이력이 없던 기존 DB는 첫 실행 때 이미 있는 스키마를 감지해 이력만 채우고(baseline) 다시 실행하지 않습니다.
 
 | 옵션 | 동작 |
 | --- | --- |
@@ -587,6 +595,8 @@ Ctrl+C를 누르면 두 서버가 함께 종료되고 DB와 Redis는 계속 실�
 | `--api-port`, `--web-port` | 포트 변경. Compose의 프론트엔드가 3000을 쓰고 있으면 `--web-port 3001` |
 | `--no-reload` | 백엔드 자동 리로드 끄기 |
 | `--no-infra` | Docker 대신 직접 설치한 PostgreSQL·Redis 사용(`.env`의 `PGHOST`, `PGPORT`, `REDIS_URL`) |
+
+**봇 쓰는 법.** `.env`에 `BOT_ENGINE_DIR`을 적고 `scripts/dev.py`로 사이트를 켠 뒤 http://127.0.0.1:3000/bot 에서 스위치를 켭니다. 거래일 저녁 8시 35분부터 다음 거래일 아침 7시 50분 사이에 한 번 계산하므로 그때 PC와 사이트가 켜져 있어야 합니다. 주문은 직접 해야 합니다. Docker Compose로 띄운 사이트에는 엔진이 없어 봇이 계산하지 않습니다. 설계는 [`docs/bot_design.md`](docs/bot_design.md)에 있습니다.
 
 백엔드만 따로 실행할 때는 `python -m backend.server [--reload]`를 사용합니다. Linux·macOS에서는 `./.venv/bin/python scripts/dev.py`로 실행합니다.
 

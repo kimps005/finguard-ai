@@ -90,3 +90,20 @@ export async function forwardJson(request: Request, path: string, messages: { fa
   }
   return response;
 }
+
+/**
+ * 값을 바꾸는 요청은 이 사이트의 화면에서 보낸 것만 받는다. PIN 헤더가 이미 다른 사이트의 요청을 막지만
+ * (사용자 정의 헤더는 CORS 사전 요청이 필요하다), 그 설정이 바뀌어도 남도록 출처를 따로 확인한다.
+ */
+export function isSameOrigin(request: Request): boolean {
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (site !== null && site !== "same-origin") return false;
+  const origin = request.headers.get("Origin");
+  if (origin === null) return site === "same-origin";
+  const host = request.headers.get("Host") ?? new URL(request.url).host;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}

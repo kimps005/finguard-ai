@@ -12,7 +12,8 @@ import pytest
 from backend import schema_migrations as sm
 
 ALL = ["001_module1", "004_module4", "005_stock_market",
-       "006_price_card_log", "007_overhang_refixing", "008_price_card_two_levels"]
+       "006_price_card_log", "007_overhang_refixing", "008_price_card_two_levels", "009_bot"]
+LEGACY = ALL[:6]  # Files a database could have before the history table existed.
 
 
 def test_discover_orders_by_number_and_ignores_other_files(tmp_path):
@@ -42,7 +43,7 @@ def test_transaction_control_in_file_is_rejected(tmp_path, line):
 
 
 def test_repository_migrations_are_discoverable():
-    assert [m.version for m in sm.discover()][:6] == ALL
+    assert [m.version for m in sm.discover()][:len(ALL)] == ALL
 
 
 def test_every_caller_uses_the_shared_runner():
@@ -123,22 +124,22 @@ def test_changed_checksum_stops_before_applying(schema_conn, tmp_path):
     sm.apply_migrations(schema_conn, d)
     with (d / "006_price_card_log.sql").open("a", encoding="utf-8") as f:
         f.write("-- edited\n")
-    (d / "009_new.sql").write_text("CREATE TABLE mig_new (id int);", encoding="utf-8")
+    (d / "099_new.sql").write_text("CREATE TABLE mig_new (id int);", encoding="utf-8")
     with pytest.raises(sm.MigrationChecksumError, match="006_price_card_log"):
         sm.apply_migrations(schema_conn, d)
     assert not regclass_exists(schema_conn, "mig_new")
-    assert "009_new" not in history(schema_conn)
+    assert "099_new" not in history(schema_conn)
 
 
 def test_failed_file_rolls_back(schema_conn, tmp_path):
     d = copy_migrations(tmp_path)
     sm.apply_migrations(schema_conn, d)
-    bad = d / "009_bad.sql"
+    bad = d / "099_bad.sql"
     bad.write_text("CREATE TABLE mig_bad (id int);\nSELECT 1/0;\n", encoding="utf-8")
     with pytest.raises(psycopg.errors.DivisionByZero):
         sm.apply_migrations(schema_conn, d)
     assert not regclass_exists(schema_conn, "mig_bad")
-    assert "009_bad" not in history(schema_conn)
+    assert "099_bad" not in history(schema_conn)
     # The connection and the advisory lock are usable again.
     bad.unlink()
     assert sm.apply_migrations(schema_conn, d) == []
@@ -146,8 +147,8 @@ def test_failed_file_rolls_back(schema_conn, tmp_path):
 
 def test_legacy_db_is_baselined_without_reapplying(schema_conn, tmp_path):
     d = copy_migrations(tmp_path)
-    run_raw(schema_conn, d, *ALL)
-    assert sm.apply_migrations(schema_conn, d) == []  # 001 is not idempotent, so a rerun would fail
+    run_raw(schema_conn, d, *LEGACY)
+    assert sm.apply_migrations(schema_conn, d) == ["009_bot"]  # 001 is not idempotent, so a rerun would fail
     assert sorted(history(schema_conn)) == sorted(ALL)
 
 
@@ -158,7 +159,7 @@ def test_initdb_volume_gets_only_missing_files(schema_conn, tmp_path):
     run_raw(schema_conn, d, "001_module1")
     schema_conn.execute("ALTER TABLE stock_master DROP COLUMN market")
     run_raw(schema_conn, d, "004_module4", "006_price_card_log", "007_overhang_refixing")
-    assert sm.apply_migrations(schema_conn, d) == ["005_stock_market", "008_price_card_two_levels"]
+    assert sm.apply_migrations(schema_conn, d) == ["005_stock_market", "008_price_card_two_levels", "009_bot"]
     assert sorted(history(schema_conn)) == sorted(ALL)
     nullable = schema_conn.execute(
         "SELECT NOT attnotnull FROM pg_attribute WHERE attrelid = to_regclass("
