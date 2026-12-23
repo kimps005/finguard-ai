@@ -124,7 +124,7 @@ export function headline(view: Pick<BotView, "enabled" | "status">): Headline {
   if (!enabled) return { tone: "off", title: "봇이 꺼져 있습니다", detail: "켜면 거래일 저녁마다 한 번 계산합니다." };
   if (run?.status === "requested") return { tone: "busy", title: "곧 계산을 시작합니다", detail: null };
   if (run?.status === "running") {
-    return { tone: "busy", title: run.stage ?? "계산 중", detail: "자료를 새로 받으면 20분쯤 걸립니다. 화면을 닫아도 계속합니다." };
+    return { tone: "busy", title: run.stage ?? "계산 중", detail: "자료를 새로 받으면 15분쯤 걸립니다. 화면을 닫아도 계속합니다." };
   }
   if (run?.status === "failed") return { tone: "error", title: "계산하지 못했습니다", detail: run.reason };
   return { tone: "idle", title: "다음 계산을 기다립니다", detail: run?.status === "nothing" ? run.reason : null };
