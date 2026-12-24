@@ -2,7 +2,7 @@
 
 from datetime import date, datetime, time, timedelta
 
-from backend.market_time import KST, krx_calendar
+from backend.market_time import KST, krx_calendar, session_close
 
 
 READY = time(20, 35)      # The engine treats today's investor totals as final from 20:30.
@@ -17,6 +17,20 @@ def _is_session(day: date) -> bool:
     calendar = krx_calendar()
     # Past the calendar's last known year, fall back to weekdays; the engine then finds no new day by itself.
     return calendar.is_session(day.isoformat()) if day <= calendar.last_session.date() else day.weekday() < 5
+
+
+def next_session(day: date) -> date:
+    """The trading day after `day`: the one a result made on `day` is for."""
+    day += timedelta(days=1)
+    while not _is_session(day):
+        day += timedelta(days=1)
+    return day
+
+
+def session_end(day: date) -> datetime:
+    if day <= krx_calendar().last_session.date():
+        return session_close(day.isoformat())
+    return datetime.combine(day, time(15, 30), KST)
 
 
 def can_run(now: datetime) -> bool:

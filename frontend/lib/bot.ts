@@ -1,7 +1,6 @@
 import type { DecimalString } from "./chat-stream.ts";
 
 export type Mode = "virtual" | "manual";
-export type Side = "buy" | "sell" | "skip";
 export type Excluded = { code: string; name: string };
 
 export type Tuning = {
@@ -12,15 +11,36 @@ export type Tuning = {
   excluded: Excluded[];
 };
 
-export type Holding = {
-  stock_code: string; name: string; quantity: number; bought_on: string; buy_price: DecimalString;
-  price: DecimalString | null; value: DecimalString; return_pct: DecimalString | null; weight_pct: DecimalString;
-  stop_price: DecimalString; top_pct: DecimalString | null; held_days: number | null;
-  sell_reason: string | null; note: string | null;
+export type Signal = "sell" | "buy" | "hold" | "skip";
+
+/** KODEX 200은 수량, 평가액, 비중만 있고 나머지는 null이다. */
+export type SignalHolding = {
+  quantity: number; bought_on: string | null; buy_price: DecimalString | null; price: DecimalString | null; value: DecimalString;
+  return_pct: DecimalString | null; weight_pct: DecimalString; stop_price: DecimalString | null; top_pct: DecimalString | null;
+  held_days: number | null; note: string | null; to_stop: DecimalString | null; to_stop_pct: DecimalString | null;
 };
 
-export type Action = {
-  id: number; side: Side; stock_code: string; name: string; quantity: number | null; price: DecimalString | null; reason: string;
+export type SignalCard = {
+  signal: Signal; stock_code: string; name: string; quantity: number | null; price: DecimalString | null;
+  why: string[]; exit: string | null; can_log_buy: boolean; holding: SignalHolding | null;
+};
+
+export type Signals = {
+  state: "none" | "off" | "old" | "now";
+  for_day: string | null;
+  settings_changed: boolean;
+  cards: SignalCard[];
+};
+
+export type RecordExtreme = { name: string; return_pct: DecimalString; sold_on: string };
+export type FinishedTrade = {
+  bought_on: string | null; sold_on: string; quantity: number; buy_price: DecimalString | null; sell_price: DecimalString;
+  return_pct: DecimalString; profit: DecimalString | null; reason: string | null;
+};
+type RecordSum = { count: number; wins: number; win_pct: DecimalString | null; average_pct: DecimalString | null };
+export type TradeRecord = RecordSum & {
+  enough: boolean; needed: number; best: RecordExtreme | null; worst: RecordExtreme | null;
+  stocks: (RecordSum & { stock_code: string; name: string; trades: FinishedTrade[] })[];
 };
 
 export type Trade = {
@@ -63,8 +83,8 @@ export type BotView = {
   status: Status;
   day: string | null;
   summary: Summary | null;
-  holdings: Holding[];
-  actions: Action[];
+  signals: Signals;
+  record: TradeRecord;
   trades: Trade[];
   fills: Fill[];
   history: HistoryPoint[];
@@ -74,6 +94,9 @@ export const SMALL_START = 300_000;
 
 const whole = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 0 });
 export const wonText = (value: DecimalString): string => `${whole.format(value)}원`;
+
+/** "2026-12-04" -> "12월 4일" */
+export const dayText = (day: string): string => `${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일`;
 
 /** "3.1400" -> "+3.14%". 문자열을 그대로 다듬어 부동소수점을 거치지 않는다. */
 export function changeText(value: DecimalString): string {
@@ -128,6 +151,30 @@ export function headline(view: Pick<BotView, "enabled" | "status">): Headline {
   }
   if (run?.status === "failed") return { tone: "error", title: "계산하지 못했습니다", detail: run.reason };
   return { tone: "idle", title: "다음 계산을 기다립니다", detail: run?.status === "nothing" ? run.reason : null };
+}
+
+export const signalName: Record<Signal, string> = { sell: "팔기", buy: "사기", hold: "들고 있기", skip: "못 삼" };
+
+export type Notice = { current: boolean; title: string | null; detail: string | null };
+
+/** 이 신호를 오늘의 할 일로 봐도 되는지. 아니면 왜 아닌지 말한다. */
+export function signalNotice({ enabled, day, signals }: Pick<BotView, "enabled" | "day" | "signals">): Notice {
+  if (signals.state === "now") return { current: true, title: null, detail: null };
+  if (signals.state === "none" || !day || !signals.for_day) {
+    return { current: false, title: "아직 계산한 적이 없습니다.",
+             detail: enabled ? "거래일 저녁에 첫 신호를 만듭니다." : "봇을 켜면 거래일 저녁에 첫 신호를 만듭니다." };
+  }
+  const made = `아래는 ${dayText(day)} 종가로 만든 지난 신호이니 이대로 사고팔지 마세요.`;
+  return signals.state === "off"
+    ? { current: false, title: "봇이 꺼져 있어 지금 신호가 없습니다.", detail: made }
+    : { current: false, title: `${dayText(signals.for_day)} 장이 끝나 이 신호는 지났습니다.`, detail: `${made} 다음 계산이 끝나면 새 신호로 바뀝니다.` };
+}
+
+/** 성적 위에 늘 적는 말: 몇 건뿐인지, 무엇을 센 것인지. */
+export function recordCaution({ count, enough, needed }: Pick<TradeRecord, "count" | "enough" | "needed">): string {
+  if (count === 0) return "아직 끝난 매매가 없어 성적을 낼 수 없습니다. 산 종목을 모두 판 뒤부터 셉니다.";
+  if (!enough) return `끝난 매매가 ${count}건뿐이라 이 숫자는 믿기 어렵습니다. 적어도 ${needed}건은 쌓인 뒤에 보세요.`;
+  return "이 계좌에 기록된 매매만 셌습니다. 앞으로도 이만큼 번다는 뜻은 아닙니다.";
 }
 
 /** 고점(100)과 정지선(75) 사이에서 지금 평가액이 놓인 자리(0~100%). */

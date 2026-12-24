@@ -15,7 +15,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from backend import bot_ledger, bot_schedule, db
+from backend import bot_ledger, bot_schedule, bot_signals, db
 from backend.market_time import KST
 from backend.serialization import dump
 
@@ -130,7 +130,7 @@ def live_manual(day, ledger, holdings):
                    "buy_price": p.average.quantize(Decimal("0.01")), "price": price, "value": value,
                    "return_pct": None if price is None else ratio_pct(price, p.average),
                    "stop_price": None, "top_pct": None, "held_days": None, "sell_reason": None, "note": None}
-            if old:
+            if old and old["bought_on"] == p.since:   # Sold and bought again is a new holding with its own day count.
                 row |= {k: old[k] for k in ("top_pct", "held_days", "sell_reason")}
         out.append(row)
     stock = sum((r["value"] for r in out), Decimal(0))
@@ -162,14 +162,17 @@ async def snapshot(conn):
     if settings["mode"] == "manual":
         fills = await account_fills(conn, account)
         ledger = bot_ledger.replay(account["start_cash"], fills)
+        closed = ledger.closed
         if day or fills:
             holdings, kodex, stock, equity = live_manual(day, ledger, holdings)
             cash = ledger.cash
             for h in holdings:
                 h["stop_price"] = h["stop_price"] or (h["buy_price"] * (1 - settings["stop_loss"])).quantize(Decimal("0.01"))
     else:
-        trades = await rows(conn, "SELECT day, side, stock_code, name, quantity, price, return_pct, reason FROM bot_trades "
-                                  "WHERE account_id = %s ORDER BY day DESC, seq LIMIT 30", account["id"])
+        every = await rows(conn, "SELECT day, seq, side, stock_code, name, quantity, price, return_pct, reason FROM bot_trades "
+                                 "WHERE account_id = %s ORDER BY day DESC, seq", account["id"])
+        closed = bot_ledger.simulated_trades(every)
+        trades = [{k: v for k, v in t.items() if k != "seq"} for t in every[:30]]
     summary = None
     if equity is not None:
         peak = max(equity, day["peak"] if day else account["start_cash"])
@@ -177,6 +180,7 @@ async def snapshot(conn):
         share = lambda part: (part / equity * 100).quantize(Decimal("0.01")) if equity else Decimal(0)
         for h in holdings:
             h["weight_pct"] = share(h["value"])
+        kodex["weight_pct"] = share(kodex["value"])
         summary = {
             "equity": equity, "return_pct": ratio_pct(equity, account["start_cash"]),
             "kospi_return_pct": ratio_pct(day["kospi"], first["kospi"]) if first else None,
@@ -185,11 +189,13 @@ async def snapshot(conn):
             "to_stop": max(Decimal(0), (equity - peak * STOP_AT)).quantize(Decimal(1)),
             "killed_on": day["killed_on"] if day else None,
             "cash": cash, "cash_pct": share(cash), "stock_value": stock, "stock_pct": share(stock),
-            "kodex_value": kodex["value"], "kodex_pct": share(kodex["value"]), "kodex_quantity": kodex["quantity"],
+            "kodex_value": kodex["value"], "kodex_pct": kodex["weight_pct"], "kodex_quantity": kodex["quantity"],
             "invest_limit_pct": day and day["invest_limit"] is not None and (day["invest_limit"] * 100).quantize(Decimal("0.1")) or None,
         }
     finished = history[-1]["day"] if history else None
     tuning = {k: settings[k] for k in DEFAULTS}
+    used = day and day["settings"]           # The rules this result was made with, not ones edited since.
+    stop_loss = 1 - Decimal(str(used["stop"])) if used else settings["stop_loss"]
     active = run and run["status"] in ("requested", "running")
     return {
         "enabled": settings["enabled"], "mode": settings["mode"],
@@ -207,6 +213,14 @@ async def snapshot(conn):
         "day": finished, "summary": summary, "holdings": [
             {k: h[k] for k in ("stock_code", "name", "quantity", "bought_on", "buy_price", "price", "value", "return_pct",
                                "weight_pct", "stop_price", "top_pct", "held_days", "sell_reason", "note")} for h in holdings],
+        "signals": {
+            "state": bot_signals.state_of(settings["enabled"], finished, moment),
+            "for_day": bot_schedule.next_session(finished) if finished else None,
+            "settings_changed": bot_signals.settings_changed(used, settings),
+            "cards": bot_signals.cards(finished, stop_loss, holdings, actions, kodex,
+                                       fills if settings["mode"] == "manual" else None),
+        },
+        "record": bot_ledger.record(closed),
         "actions": actions, "trades": trades, "fills": fills[::-1],
         "history": [{"day": h["day"], "equity": h["equity"], "kospi": h["kospi"], "kodex": h["kodex_price"],
                      "missed": h["missed"]} for h in history],

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { DELETE, GET, POST, PUT } from "../app/api/bot/[[...path]]/route.ts";
 import {
-  changeText, direction, gaugePosition, headline, percentToRatio, ratioToPercent, relativeHistory, type Status,
+  changeText, direction, gaugePosition, headline, percentToRatio, ratioToPercent, recordCaution, relativeHistory, signalName, signalNotice,
+  type Signals, type Status,
 } from "../lib/bot.ts";
 import { pinLimiter } from "../lib/pin-limiter.ts";
 
@@ -101,4 +102,28 @@ test("history is drawn as change from the first day", () => {
   const series = relativeHistory([point("2026-12-01", "100000", "2000", "80000"), point("2026-12-02", "110000", "1900", "80000")]);
   assert.deepEqual(series.map((p) => [p.bot, p.kospi, p.kodex].map((v) => Math.round(v))), [[0, 0, 0], [10, -5, 0]]);
   assert.deepEqual(relativeHistory([]), []);
+});
+
+test("each signal has one plain name", () => {
+  assert.deepEqual(signalName, { sell: "팔기", buy: "사기", hold: "들고 있기", skip: "못 삼" });
+});
+
+test("only a signal whose trading day is not over is called current", () => {
+  const view = (state: Signals["state"], enabled = true) => ({
+    enabled, day: state === "none" ? null : "2026-12-23",
+    signals: { state, for_day: state === "none" ? null : "2026-12-24", settings_changed: false, cards: [] },
+  });
+  assert.deepEqual(signalNotice(view("now")), { current: true, title: null, detail: null });
+  for (const state of ["none", "off", "old"] as const) assert.equal(signalNotice(view(state)).current, false);
+  assert.match(signalNotice(view("none")).title!, /계산한 적이 없습니다/);
+  assert.match(signalNotice(view("none", false)).detail!, /봇을 켜면/);
+  assert.match(signalNotice(view("off", false)).title!, /꺼져/);
+  assert.match(signalNotice(view("off", false)).detail!, /12월 23일 종가로 만든 지난 신호/);
+  assert.match(signalNotice(view("old")).title!, /12월 24일 장이 끝나/);
+});
+
+test("a short record always comes with a warning", () => {
+  assert.match(recordCaution({ count: 0, enough: false, needed: 20 }), /성적을 낼 수 없습니다/);
+  assert.match(recordCaution({ count: 19, enough: false, needed: 20 }), /19건뿐이라 이 숫자는 믿기 어렵습니다/);
+  assert.doesNotMatch(recordCaution({ count: 20, enough: true, needed: 20 }), /믿기 어렵/);
 });

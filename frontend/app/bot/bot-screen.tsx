@@ -1,18 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { LoaderCircle, RefreshCw, X } from "lucide-react";
 import {
-  changeText, direction, gaugePosition, headline, plainPercent, wonText,
-  type Action, type BotView, type Holding, type Summary,
+  changeText, dayText, gaugePosition, headline, plainPercent, wonText, type BotView, type Summary,
 } from "../../lib/bot";
-import type { DecimalString } from "../../lib/chat-stream";
 import { LOCKED_MESSAGE, retryAfterSeconds } from "../../lib/pin-lockout";
 import { PIN_HEADER, usePin } from "../../lib/use-pin";
 import LockCard from "../lock-card";
 import Topbar from "../topbar";
+import Change from "./change";
 import EquityChart from "./equity-chart";
-import FillForm from "./fill-form";
+import Signals from "./signals";
+import TrackRecord from "./track-record";
 import Tuning from "./tuning";
 
 /** 바꾸는 요청을 보낸다. 되면 화면을 새 값으로 바꾸고 null, 안 되면 이유를 돌려준다. */
@@ -21,13 +21,6 @@ export type Send = (method: "PUT" | "POST" | "DELETE", path: string, body?: unkn
 const FAILURE = "봇 정보를 불러올 수 없습니다.";
 const EXPIRED = "접근이 만료되었습니다. PIN을 다시 입력해 주세요.";
 const moment = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" });
-const dayText = (day: string) => `${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일`;
-const sideText = { buy: "사기", sell: "팔기", skip: "건너뜀" };
-
-function Change({ value }: { value: DecimalString | null }) {
-  if (value === null) return <span className="delta">-</span>;
-  return <span className="delta" data-direction={direction(value)}>{changeText(value)}</span>;
-}
 
 function Power({ view, send }: { view: BotView; send: Send }) {
   const [saving, setSaving] = useState(false);
@@ -115,94 +108,6 @@ function Overview({ view, summary }: { view: BotView; summary: Summary }) {
           {summary.invest_limit_pct && <p className="field-note">지금 규칙으로 투자할 수 있는 최대는 평가액의 {plainPercent(summary.invest_limit_pct)}입니다.</p>}
         </div>
       </div>
-    </section>
-  );
-}
-
-function Todo({ view, send }: { view: BotView; send: Send }) {
-  const [open, setOpen] = useState<number | null>(null);
-  const work = view.actions.filter((action) => action.side !== "skip");
-  const skipped = view.actions.filter((action) => action.side === "skip");
-  const manual = view.mode === "manual";
-
-  const row = (action: Action) => (
-    <li key={action.id} className="todo-row" data-side={action.side}>
-      <span className="todo-side">{sideText[action.side]}</span>
-      <span className="todo-name"><strong>{action.name}</strong> <small>{action.stock_code}</small></span>
-      <span className="todo-amount">{action.quantity !== null && <strong>{action.quantity}주</strong>}
-        {action.price && <small>1주 {wonText(action.price)}</small>}</span>
-      <span className="todo-reason">{action.reason}</span>
-      {manual && action.side !== "skip" && open !== action.id && (
-        <button type="button" className="ghost-button" onClick={() => setOpen(action.id)}>체결 적기</button>
-      )}
-      {open === action.id && action.side !== "skip" && (
-        <FillForm side={action.side} code={action.stock_code} name={action.name} quantity={action.quantity} price={action.price}
-          since={view.started_at} send={send} onDone={() => setOpen(null)} />
-      )}
-    </li>
-  );
-
-  return (
-    <section className="sheet todo" aria-labelledby="todo-title">
-      <div className="block-head">
-        <h2 id="todo-title">다음 거래일 할 일</h2>
-        {view.day && <p>{dayText(view.day)} 종가로 계산한 수량입니다. 실제 시가에 따라 달라질 수 있습니다.</p>}
-      </div>
-      {work.length > 0 ? <ul>{work.map(row)}</ul> : (
-        <p className="empty">{view.day ? "사거나 팔 것이 없습니다." : "아직 계산한 적이 없습니다. 봇을 켜면 거래일 저녁에 첫 할 일을 만듭니다."}</p>
-      )}
-      {skipped.length > 0 && <><h3>사거나 팔지 못하는 종목</h3><ul>{skipped.map(row)}</ul></>}
-      {view.day && (manual
-        ? <p className="field-note">장이 열리면 직접 주문하고, 체결된 만큼 적어 주세요. 적지 않은 것은 하지 않은 것으로 봅니다. 저녁 계산 뒤에 적으면 2분쯤 뒤 다시 계산합니다.</p>
-        : <p className="field-note">가상 계좌는 다음 거래일 실제 시가에 저절로 사고판 것으로 칩니다. 실제 체결을 적으려면 조정에서 계좌 방식을 ‘직접 매매’로 바꾸세요.</p>)}
-    </section>
-  );
-}
-
-function score(top: DecimalString | null): string {
-  if (top === null) return "다음 계산부터";
-  const text = plainPercent(top);
-  return text === "0%" ? "가장 높음" : `상위 ${text}`;
-}
-
-function Holdings({ view, send }: { view: BotView; send: Send }) {
-  const [open, setOpen] = useState<string | null>(null);
-  const manual = view.mode === "manual";
-  const kodex = view.summary?.kodex_quantity ?? 0;
-  const sellForm = (code: string, name: string, quantity: number, price: string | null) => manual && (open === code
-    ? <FillForm side="sell" code={code} name={name} quantity={quantity} price={price} since={view.started_at} send={send} onDone={() => setOpen(null)} />
-    : <button type="button" className="ghost-button" onClick={() => setOpen(code)}>판 기록 적기</button>);
-  const facts = (h: Holding): [string, ReactNode][] => [
-    ["수량", `${h.quantity}주`],
-    ["산 값", <>{wonText(h.buy_price)} <small>{dayText(h.bought_on)}</small></>],
-    ["지금 값", h.price ? wonText(h.price) : "다음 종가부터"],
-    ["비중", plainPercent(h.weight_pct)],
-    ["손절 가격", wonText(h.stop_price)],
-    ["점수", score(h.top_pct)],
-    ["보유", h.held_days ? `${h.held_days}일째` : "다음 계산부터"],
-  ];
-  return (
-    <section className="sheet holdings" aria-labelledby="bot-holdings-title">
-      <div className="block-head"><h2 id="bot-holdings-title">보유 종목</h2><p>{view.holdings.length}개</p></div>
-      {view.holdings.length === 0 && <p className="empty">들고 있는 종목이 없습니다.</p>}
-      <ul>
-        {view.holdings.map((h) => (
-          <li key={h.stock_code} className="holding">
-            <p className="holding-head"><strong>{h.name}</strong><small>{h.stock_code}</small><Change value={h.return_pct} /></p>
-            <dl>{facts(h).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-            {h.sell_reason && <p className="holding-sell">다음 거래일에 팔기: {h.sell_reason}</p>}
-            {h.note && <p className="field-note">{h.note}</p>}
-            {sellForm(h.stock_code, h.name, h.quantity, h.price)}
-          </li>
-        ))}
-        {kodex > 0 && (
-          <li className="holding">
-            <p className="holding-head"><strong>KODEX 200</strong><small>069500</small></p>
-            <dl><div><dt>수량</dt><dd>{kodex}주</dd></div><div><dt>평가액</dt><dd>{wonText(view.summary!.kodex_value)}</dd></div></dl>
-            {sellForm("069500", "KODEX 200", kodex, null)}
-          </li>
-        )}
-      </ul>
     </section>
   );
 }
@@ -310,9 +215,10 @@ export default function BotScreen() {
           {error && <p className="inline-error" role="alert">{error} 아래는 마지막으로 불러온 내용입니다.</p>}
           <Power view={view} send={request} />
           <div className="bot-main">
+            {/* 계좌를 바꾸거나 다시 시작하면 열어 둔 체결 칸이 새 계좌에 남지 않게 새로 그린다. */}
+            <Signals key={`${view.mode}-${view.started_at}`} view={view} send={request} />
             {view.summary && <Overview view={view} summary={view.summary} />}
-            <Todo view={view} send={request} />
-            <Holdings view={view} send={request} />
+            <TrackRecord view={view} />
             <Records view={view} send={request} />
           </div>
           <Tuning view={view} pin={pin} send={request} />

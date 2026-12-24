@@ -219,6 +219,7 @@ finguard-ai/
 │   ├── bot_api.py            # 봇 화면 API: 결과 조회, 설정 저장, 계산 요청, 체결 기록 (주문 없음)
 │   ├── bot_ledger.py         # 직접 매매 장부: 적은 체결만으로 현금·보유 계산 (Decimal)
 │   ├── bot_schedule.py       # 봇이 계산해도 되는 시각과 대상 거래일
+│   ├── bot_signals.py        # 할 일과 보유를 종목마다 신호 하나로 합치고 이유를 적음
 │   ├── db.py                 # 프로세스 공유 AsyncConnectionPool (min 1, max 8)
 │   ├── market_time.py        # KRX 캘린더, 15:40 KST 확정 시각, 캔들 폴링 간격
 │   ├── serialization.py      # Decimal을 문자열로 유지하는 단일 JSON 인코더
@@ -228,7 +229,7 @@ finguard-ai/
 ├── frontend/
 │   ├── app/api/              # PIN 검증 Route Handler (account, chat, stocks/search, candles)
 │   ├── app/dashboard.tsx     # 대시보드, 진단 타임라인
-│   ├── app/bot/              # 봇 화면: 켜기, 요약, 할 일, 보유, 조정, 기록
+│   ├── app/bot/              # 봇 화면: 켜기, 지금 신호, 계좌 요약, 지난 매매 성적, 기록, 조정
 │   ├── app/price-outlook.tsx # 가격 밴드 카드
 │   ├── app/toss-ten-minute-chart.tsx  # lightweight-charts 캔들 차트
 │   ├── lib/backend-proxy.ts  # 상수 시간 PIN 비교, 업스트림 에러 차단 프록시
