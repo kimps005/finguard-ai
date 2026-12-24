@@ -58,7 +58,7 @@ def test_every_route_needs_the_internal_token(method, path):
 
 
 def test_the_bot_code_never_mentions_an_order_api():
-    for name in ("backend/bot_api.py", "backend/bot_ledger.py", "backend/bot_schedule.py", "scripts/bot_worker.py", "scripts/bot_engine.py"):
+    for name in ("backend/bot_api.py", "backend/bot_ledger.py", "backend/bot_schedule.py", "backend/bot_signals.py", "scripts/bot_worker.py", "scripts/bot_engine.py"):
         text = (ROOT / name).read_text(encoding="utf-8")
         assert not any(word in text for word in ("order-cash", "order_cash", "/trading/", "TTTC", "VTTC", "/orders", "backend.llm")), name
 
@@ -306,3 +306,40 @@ def test_restart_opens_a_new_account_and_keeps_the_old_records(bot):
     assert body["summary"] is None and body["settings"]["start_cash"] == {"virtual": "300000.00", "manual": "100000.00"}
     assert len(bot.rows("SELECT * FROM bot_days")) == 1
     assert bot.evening("2026-11-03") is True and call("GET").json()["summary"]["equity"] == "300000.00"
+
+
+def signals(body):
+    return [(c["signal"], c["stock_code"]) for c in body["signals"]["cards"]]
+
+
+def test_signals_merge_the_to_do_with_the_holdings_and_expire(bot):
+    body = call("GET").json()
+    assert (body["signals"]["state"], body["signals"]["cards"]) == ("none", [])
+    turn_on()
+    bot.evening("2026-11-03")
+    body = call("GET").json()
+    assert (body["signals"]["state"], body["signals"]["for_day"]) == ("now", "2026-11-04")
+    assert signals(body) == [("buy", "000010"), ("buy", "000020"), ("buy", "069500")]
+
+    bot.evening("2026-11-04")
+    body = call("GET").json()
+    assert sorted(signals(body)) == [("hold", "000010"), ("hold", "000020"), ("hold", "069500")]
+    assert body["signals"]["settings_changed"] is False
+    changed = call("PUT", "/settings", json=SETTINGS | dict(stop_loss="0.20")).json()
+    assert changed["signals"]["settings_changed"] is True and changed["signals"]["cards"] == body["signals"]["cards"]
+
+    bot.clock = datetime(2026, 11, 5, 16, tzinfo=KST)          # The day these were for has closed
+    assert call("GET").json()["signals"]["state"] == "old"
+    assert call("PUT", "/power", json={"enabled": False}).json()["signals"]["state"] == "off"
+
+
+def test_a_killed_account_only_sells(bot):
+    turn_on()
+    bot.evening("2026-11-03")
+    bot.evening("2026-11-04")
+    bot.conn.execute("UPDATE bot_days SET state = jsonb_set(state::jsonb, '{killed}', '\"2026-11-04\"')::json, killed_on = day "
+                     "WHERE day = '2026-11-04'")
+    bot.evening("2026-11-05")
+    body = call("GET").json()
+    assert body["summary"]["killed_on"] == "2026-11-04"
+    assert sorted(signals(body)) == [("sell", "000010"), ("sell", "000020"), ("sell", "069500")]

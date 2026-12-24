@@ -488,7 +488,7 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
 .versus dt, .mix-list dt { color: var(--body); }
 .versus .delta { padding: 0; font-size: 14px; }
 .mix-list dd { font-weight: 600; }
-.mix-list small, .holding small, .todo-row small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.mix-list small, .todo-row small { color: var(--muted); font-size: 12px; font-weight: 400; }
 .mix { display: flex; gap: 2px; height: 10px; margin-top: 12px; border-radius: 5px; overflow: hidden; background: var(--line-soft); }
 .mix [data-part="stock"], .mix-list [data-part="stock"] dt::before { background: var(--ink); }
 .mix [data-part="kodex"], .mix-list [data-part="kodex"] dt::before { background: #8f97a3; }
@@ -509,15 +509,36 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
 .fill-form-buttons { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
 .fill-form .inline-error { grid-column: 1 / -1; margin: 0; }
 
-.holding { padding-block: 14px; }
-.holding + .holding { border-top: 1px solid var(--line-soft); }
-.holding-head { display: flex; align-items: baseline; gap: 8px; font-size: 15px; }
-.holding-head .delta { margin-left: auto; font-size: 15px; }
-.holding dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px 14px; margin-top: 8px; font-size: 13px; }
-.holding dt { color: var(--muted); font-size: 12px; }
-.holding dd { font-weight: 600; }
-.holding-sell { margin-top: 10px; color: var(--down); font-size: 13px; font-weight: 600; }
-.holding > .ghost-button { margin-top: 10px; }
+/* One row per stock: the badge says what to do. A signal whose day is over loses its color and its filled badge. */
+.signal { --tone: var(--muted); display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 0 18px; padding-block: 18px; }
+.signal + .signal { border-top: 1px solid var(--line-soft); }
+[data-signal="buy"] { --tone: var(--up); }
+[data-signal="sell"] { --tone: var(--down); }
+[data-signal="hold"] { --tone: var(--ink); }
+[data-signal="skip"] { --tone: #6a7280; }
+.signal[data-current="false"], .signal-count[data-current="false"] > div { --tone: #6a7280; }
+.signal-badge { align-self: start; padding: 6px 4px; border: 1px solid var(--tone); border-radius: 8px; background: var(--tone); color: #fff; font-size: 14px; font-weight: 700; line-height: 1.35; text-align: center; }
+.signal-badge small { display: block; font-size: 11px; font-weight: 500; }
+.signal[data-signal="hold"] .signal-badge, .signal[data-signal="skip"] .signal-badge { background: var(--surface); color: var(--tone); }
+.signal[data-current="false"] .signal-badge { border-style: dashed; background: var(--surface); color: var(--tone); }
+.signal-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.bot .signal-head h3 { margin: 0; color: var(--ink); font-size: 16px; font-weight: 700; }
+.signal-head .delta { font-size: 15px; }
+.signal-amount { margin-left: auto; font-size: 15px; }
+.signal small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.signal .signal-badge small { color: inherit; font-size: 11px; }
+.signal-why { margin-top: 4px; font-size: 14px; }
+.signal dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px 14px; margin-top: 12px; font-size: 13px; }
+.signal dt { color: var(--muted); font-size: 12px; }
+.signal dd { font-weight: 600; }
+.signal-exit { margin-top: 10px; color: var(--body); font-size: 13px; }
+.signal-exit strong { margin-right: 4px; color: var(--ink); }
+.signal-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.signal-notice { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: var(--guard-tint); font-size: 13px; }
+.signal-count { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 12px; font-size: 14px; }
+.signal-count > div { display: flex; gap: 6px; }
+.signal-count dt { color: var(--body); }
+.signal-count dd { color: var(--tone); font-weight: 700; }
 
 .bot-chart figcaption { display: flex; gap: 18px; margin-top: 12px; color: var(--body); font-size: 13px; }
 .bot-chart figcaption span::before { content: ""; display: inline-block; width: 18px; margin-right: 6px; border-top: 1px solid var(--muted); vertical-align: middle; }
@@ -563,6 +584,9 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
   .overview-pair { grid-template-columns: minmax(0, 1fr); }
   .gauge dl { display: grid; grid-template-columns: 1fr 1fr; }
   .gauge dl > div:nth-child(even) { text-align: right; }
+  .signal { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .signal-badge { justify-self: start; min-width: 84px; padding-inline: 12px; }
+  .signal-buttons .ghost-button { min-height: 44px; }
   .todo-row { grid-template-columns: 52px minmax(0, 1fr) auto; }
   .todo-reason { grid-column: 2 / -1; }
   .todo-row > .ghost-button { grid-column: 2 / -1; justify-self: start; min-height: 40px; }
