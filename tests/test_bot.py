@@ -314,7 +314,7 @@ def signals(body):
 
 def test_signals_merge_the_to_do_with_the_holdings_and_expire(bot):
     body = call("GET").json()
-    assert (body["signals"]["state"], body["signals"]["cards"]) == ("none", [])
+    assert (body["signals"]["state"], body["signals"]["cards"], body["record"]["count"]) == ("none", [], 0)
     turn_on()
     bot.evening("2026-11-03")
     body = call("GET").json()
@@ -343,3 +343,34 @@ def test_a_killed_account_only_sells(bot):
     body = call("GET").json()
     assert body["summary"]["killed_on"] == "2026-11-04"
     assert sorted(signals(body)) == [("sell", "000010"), ("sell", "000020"), ("sell", "069500")]
+
+
+def test_the_virtual_record_counts_real_sales_of_the_open_account_only(bot):
+    turn_on()
+    bot.evening("2026-11-03")
+    (bot.engine / "drop.txt").write_text("2026-11-06")
+    bot.evening("2026-11-09")
+    body = call("GET").json()
+    record, (sold,) = body["record"], [t for t in body["trades"] if t["side"] == "sell"]
+    assert (record["count"], record["wins"], record["best"], record["enough"]) == (1, 0, None, False)
+    assert D(record["worst"]["return_pct"]) == D(sold["return_pct"]).quantize(D("0.01"))
+    assert record["stocks"][0]["trades"][0]["bought_on"] == "2026-11-04"
+    # Neither the manual account nor a restarted one inherits it.
+    assert call("PUT", "/settings", json=SETTINGS | {"mode": "manual"}).json()["record"]["count"] == 0
+    call("PUT", "/settings", json=SETTINGS)
+    assert call("POST", "/restart", json={"mode": "virtual", "start_cash": "100000", "confirm": True}).json()["record"]["count"] == 0
+
+
+def test_the_manual_record_and_signals_follow_fills_and_forget_removed_ones(bot):
+    bot.start_on("2026-11-03")
+    turn_on()
+    call("PUT", "/settings", json=SETTINGS | {"mode": "manual"})
+    bot.evening("2026-11-03")
+    bot.clock += timedelta(days=1)
+    body = fill(quantity=1, price="5000", fee="0").json()      # The whole to-do for this stock
+    assert ("hold", "000010") in signals(body) and ("buy", "000020") in signals(body)
+    body = fill(side="sell", quantity=1, price="5100", fee="50").json()
+    assert (body["record"]["count"], body["record"]["average_pct"]) == (1, "1.00")
+    assert body["record"]["stocks"][0]["trades"][0]["profit"] == "50.00"
+    body = call("DELETE", f"/fills/{body['fills'][0]['id']}").json()
+    assert body["record"]["count"] == 0 and ("hold", "000010") in signals(body)

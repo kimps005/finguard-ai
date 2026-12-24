@@ -525,11 +525,11 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
 .bot .signal-head h3 { margin: 0; color: var(--ink); font-size: 16px; font-weight: 700; }
 .signal-head .delta { font-size: 15px; }
 .signal-amount { margin-left: auto; font-size: 15px; }
-.signal small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.signal small, .track small { color: var(--muted); font-size: 12px; font-weight: 400; }
 .signal .signal-badge small { color: inherit; font-size: 11px; }
 .signal-why { margin-top: 4px; font-size: 14px; }
 .signal dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px 14px; margin-top: 12px; font-size: 13px; }
-.signal dt { color: var(--muted); font-size: 12px; }
+.signal dt, .track-numbers dt { color: var(--muted); font-size: 12px; }
 .signal dd { font-weight: 600; }
 .signal-exit { margin-top: 10px; color: var(--body); font-size: 13px; }
 .signal-exit strong { margin-right: 4px; color: var(--ink); }
@@ -539,6 +539,16 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
 .signal-count > div { display: flex; gap: 6px; }
 .signal-count dt { color: var(--body); }
 .signal-count dd { color: var(--tone); font-weight: 700; }
+
+.track-numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 18px; margin-top: 16px; }
+.track-numbers dd { font-size: 16px; font-weight: 700; }
+.track-numbers .delta { padding: 0; font-size: 16px; }
+.track-stocks > li + li { border-top: 1px solid var(--line-soft); }
+.track summary { padding-block: 10px; cursor: pointer; font-size: 14px; }
+.track summary > span { float: right; color: var(--body); font-size: 13px; }
+.bot .track details ul { margin: 0 0 12px; padding-left: 16px; }
+.track details li { padding-block: 6px; color: var(--body); font-size: 13px; }
+.track > .ghost-button { margin-top: 10px; }
 
 .bot-chart figcaption { display: flex; gap: 18px; margin-top: 12px; color: var(--body); font-size: 13px; }
 .bot-chart figcaption span::before { content: ""; display: inline-block; width: 18px; margin-right: 6px; border-top: 1px solid var(--muted); vertical-align: middle; }

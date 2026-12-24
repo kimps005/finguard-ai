@@ -32,6 +32,17 @@ export type Signals = {
   cards: SignalCard[];
 };
 
+export type RecordExtreme = { name: string; return_pct: DecimalString; sold_on: string };
+export type FinishedTrade = {
+  bought_on: string | null; sold_on: string; quantity: number; buy_price: DecimalString | null; sell_price: DecimalString;
+  return_pct: DecimalString; profit: DecimalString | null; reason: string | null;
+};
+type RecordSum = { count: number; wins: number; win_pct: DecimalString | null; average_pct: DecimalString | null };
+export type TradeRecord = RecordSum & {
+  enough: boolean; needed: number; best: RecordExtreme | null; worst: RecordExtreme | null;
+  stocks: (RecordSum & { stock_code: string; name: string; trades: FinishedTrade[] })[];
+};
+
 export type Trade = {
   day: string; side: "buy" | "sell"; stock_code: string; name: string; quantity: number; price: DecimalString;
   return_pct: DecimalString | null; reason: string;
@@ -73,6 +84,7 @@ export type BotView = {
   day: string | null;
   summary: Summary | null;
   signals: Signals;
+  record: TradeRecord;
   trades: Trade[];
   fills: Fill[];
   history: HistoryPoint[];
@@ -156,6 +168,13 @@ export function signalNotice({ enabled, day, signals }: Pick<BotView, "enabled" 
   return signals.state === "off"
     ? { current: false, title: "봇이 꺼져 있어 지금 신호가 없습니다.", detail: made }
     : { current: false, title: `${dayText(signals.for_day)} 장이 끝나 이 신호는 지났습니다.`, detail: `${made} 다음 계산이 끝나면 새 신호로 바뀝니다.` };
+}
+
+/** 성적 위에 늘 적는 말: 몇 건뿐인지, 무엇을 센 것인지. */
+export function recordCaution({ count, enough, needed }: Pick<TradeRecord, "count" | "enough" | "needed">): string {
+  if (count === 0) return "아직 끝난 매매가 없어 성적을 낼 수 없습니다. 산 종목을 모두 판 뒤부터 셉니다.";
+  if (!enough) return `끝난 매매가 ${count}건뿐이라 이 숫자는 믿기 어렵습니다. 적어도 ${needed}건은 쌓인 뒤에 보세요.`;
+  return "이 계좌에 기록된 매매만 셌습니다. 앞으로도 이만큼 번다는 뜻은 아닙니다.";
 }
 
 /** 고점(100)과 정지선(75) 사이에서 지금 평가액이 놓인 자리(0~100%). */

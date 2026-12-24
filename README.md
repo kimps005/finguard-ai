@@ -229,7 +229,7 @@ finguard-ai/
 ├── frontend/
 │   ├── app/api/              # PIN 검증 Route Handler (account, chat, stocks/search, candles)
 │   ├── app/dashboard.tsx     # 대시보드, 진단 타임라인
-│   ├── app/bot/              # 봇 화면: 켜기, 지금 신호, 계좌 요약, 기록, 조정
+│   ├── app/bot/              # 봇 화면: 켜기, 지금 신호, 계좌 요약, 지난 매매 성적, 기록, 조정
 │   ├── app/price-outlook.tsx # 가격 밴드 카드
 │   ├── app/toss-ten-minute-chart.tsx  # lightweight-charts 캔들 차트
 │   ├── lib/backend-proxy.ts  # 상수 시간 PIN 비교, 업스트림 에러 차단 프록시

@@ -6,6 +6,7 @@ from decimal import Decimal
 
 
 KODEX = "069500"
+ENOUGH_TRADES = 20  # Below this the screen says the record is too short to trust.
 
 
 class LedgerError(ValueError):
@@ -19,6 +20,12 @@ class Position:
     quantity: int
     paid: Decimal  # Price times quantity of the shares still held, without fees.
     since: date
+    # Totals of the whole holding so far, including shares already sold.
+    bought: int = 0
+    buys: Decimal = Decimal(0)
+    sales: Decimal = Decimal(0)
+    buy_fees: Decimal = Decimal(0)
+    sale_fees: Decimal = Decimal(0)
 
     @property
     def average(self) -> Decimal:
@@ -26,9 +33,25 @@ class Position:
 
 
 @dataclass
+class Closed:
+    """One finished trade: from the first purchase until the last share is sold, however many fills that took."""
+    code: str
+    name: str
+    bought_on: date | None
+    sold_on: date
+    quantity: int
+    buy_price: Decimal | None  # Average prices, without fees.
+    sell_price: Decimal
+    return_pct: Decimal        # After fees and taxes.
+    profit: Decimal | None = None
+    reason: str | None = None
+
+
+@dataclass
 class Ledger:
     cash: Decimal
     positions: dict[str, Position] = field(default_factory=dict)
+    closed: list[Closed] = field(default_factory=list)
 
 
 def replay(start_cash: Decimal, fills) -> Ledger:
@@ -46,7 +69,10 @@ def replay(start_cash: Decimal, fills) -> Ledger:
                 held.quantity += quantity
                 held.paid += amount
             else:
-                ledger.positions[code] = Position(code, fill["name"], quantity, amount, last)
+                held = ledger.positions[code] = Position(code, fill["name"], quantity, amount, last)
+            held.bought += quantity
+            held.buys += amount
+            held.buy_fees += fill["fee"]
             continue
         if held is None:
             raise LedgerError(f"{last:%m월 %d일}에 {fill['name']}을(를) 들고 있지 않아 팔 수 없습니다.")
@@ -55,11 +81,70 @@ def replay(start_cash: Decimal, fills) -> Ledger:
         ledger.cash += amount - fill["fee"]
         held.paid -= held.average * quantity
         held.quantity -= quantity
+        held.sales += amount
+        held.sale_fees += fill["fee"]
         if not held.quantity:
             del ledger.positions[code]
+            ledger.closed.append(_close(held, last))
     if last is not None:
         _check_cash(ledger, last)
     return ledger
+
+
+def _close(held: Position, day: date) -> Closed:
+    spent = held.buys + held.buy_fees
+    profit = held.sales - held.sale_fees - spent
+    return Closed(held.code, held.name, held.since, day, held.bought, held.buys / held.bought, held.sales / held.bought,
+                  profit / spent * 100, profit)
+
+
+def simulated_trades(trades) -> list[Closed]:
+    """Finished trades of the virtual account. The engine always sells a stock whole and stores its return after costs."""
+    bought, closed = {}, []
+    for trade in sorted(trades, key=lambda row: (row["day"], row["seq"])):
+        code = trade["stock_code"]
+        if trade["side"] == "buy":
+            bought[code] = trade
+        elif trade["return_pct"] is not None:
+            start = bought.pop(code, None)
+            closed.append(Closed(code, trade["name"], start and start["day"], trade["day"], trade["quantity"],
+                                 start and start["price"], trade["price"], trade["return_pct"], reason=trade["reason"]))
+    return closed
+
+
+def record(closed: list[Closed]) -> dict:
+    """How the finished stock trades went. KODEX 200 only parks spare money, so it is not counted as a trade."""
+    closed = [c for c in closed if c.code != KODEX]
+    stocks: dict[str, list[Closed]] = {}
+    for trade in reversed(closed):               # Newest first, both the stocks and the trades inside each.
+        stocks.setdefault(trade.code, []).append(trade)
+    best, worst = (pick(closed, key=lambda c: c.return_pct, default=None) for pick in (max, min))
+    return _sum(closed) | {
+        "enough": len(closed) >= ENOUGH_TRADES, "needed": ENOUGH_TRADES,
+        "best": _extreme(best) if best and best.return_pct > 0 else None,
+        "worst": _extreme(worst) if worst and worst.return_pct < 0 else None,
+        "stocks": [{"stock_code": code, "name": trades[0].name, **_sum(trades), "trades": [_shown(c) for c in trades]}
+                   for code, trades in stocks.items()],
+    }
+
+
+def _cents(value):
+    return None if value is None else value.quantize(Decimal("0.01"))
+
+
+def _sum(trades) -> dict:
+    count, wins = len(trades), sum(c.return_pct > 0 for c in trades)
+    return {"count": count, "wins": wins, "win_pct": _cents(Decimal(wins * 100) / count) if count else None,
+            "average_pct": _cents(sum((c.return_pct for c in trades), Decimal(0)) / count) if count else None}
+
+
+def _extreme(trade: Closed) -> dict:
+    return {"name": trade.name, "return_pct": _cents(trade.return_pct), "sold_on": trade.sold_on}
+
+
+def _shown(c: Closed) -> dict:
+    return {"bought_on": c.bought_on, "sold_on": c.sold_on, "quantity": c.quantity, "buy_price": _cents(c.buy_price),
+            "sell_price": _cents(c.sell_price), "return_pct": _cents(c.return_pct), "profit": _cents(c.profit), "reason": c.reason}
 
 
 def _check_cash(ledger: Ledger, day: date) -> None:

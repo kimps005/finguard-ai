@@ -162,14 +162,17 @@ async def snapshot(conn):
     if settings["mode"] == "manual":
         fills = await account_fills(conn, account)
         ledger = bot_ledger.replay(account["start_cash"], fills)
+        closed = ledger.closed
         if day or fills:
             holdings, kodex, stock, equity = live_manual(day, ledger, holdings)
             cash = ledger.cash
             for h in holdings:
                 h["stop_price"] = h["stop_price"] or (h["buy_price"] * (1 - settings["stop_loss"])).quantize(Decimal("0.01"))
     else:
-        trades = await rows(conn, "SELECT day, side, stock_code, name, quantity, price, return_pct, reason FROM bot_trades "
-                                  "WHERE account_id = %s ORDER BY day DESC, seq LIMIT 30", account["id"])
+        every = await rows(conn, "SELECT day, seq, side, stock_code, name, quantity, price, return_pct, reason FROM bot_trades "
+                                 "WHERE account_id = %s ORDER BY day DESC, seq", account["id"])
+        closed = bot_ledger.simulated_trades(every)
+        trades = [{k: v for k, v in t.items() if k != "seq"} for t in every[:30]]
     summary = None
     if equity is not None:
         peak = max(equity, day["peak"] if day else account["start_cash"])
@@ -217,6 +220,7 @@ async def snapshot(conn):
             "cards": bot_signals.cards(finished, stop_loss, holdings, actions, kodex,
                                        fills if settings["mode"] == "manual" else None),
         },
+        "record": bot_ledger.record(closed),
         "actions": actions, "trades": trades, "fills": fills[::-1],
         "history": [{"day": h["day"], "equity": h["equity"], "kospi": h["kospi"], "kodex": h["kodex_price"],
                      "missed": h["missed"]} for h in history],

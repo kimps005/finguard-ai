@@ -12,6 +12,7 @@ import Topbar from "../topbar";
 import Change from "./change";
 import EquityChart from "./equity-chart";
 import Signals from "./signals";
+import TrackRecord from "./track-record";
 import Tuning from "./tuning";
 
 /** 바꾸는 요청을 보낸다. 되면 화면을 새 값으로 바꾸고 null, 안 되면 이유를 돌려준다. */
@@ -217,6 +218,7 @@ export default function BotScreen() {
             {/* 계좌를 바꾸거나 다시 시작하면 열어 둔 체결 칸이 새 계좌에 남지 않게 새로 그린다. */}
             <Signals key={`${view.mode}-${view.started_at}`} view={view} send={request} />
             {view.summary && <Overview view={view} summary={view.summary} />}
+            <TrackRecord view={view} />
             <Records view={view} send={request} />
           </div>
           <Tuning view={view} pin={pin} send={request} />

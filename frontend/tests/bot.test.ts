@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { DELETE, GET, POST, PUT } from "../app/api/bot/[[...path]]/route.ts";
 import {
-  changeText, direction, gaugePosition, headline, percentToRatio, ratioToPercent, relativeHistory, signalName, signalNotice,
+  changeText, direction, gaugePosition, headline, percentToRatio, ratioToPercent, recordCaution, relativeHistory, signalName, signalNotice,
   type Signals, type Status,
 } from "../lib/bot.ts";
 import { pinLimiter } from "../lib/pin-limiter.ts";
@@ -120,4 +120,10 @@ test("only a signal whose trading day is not over is called current", () => {
   assert.match(signalNotice(view("off", false)).title!, /꺼져/);
   assert.match(signalNotice(view("off", false)).detail!, /12월 23일 종가로 만든 지난 신호/);
   assert.match(signalNotice(view("old")).title!, /12월 24일 장이 끝나/);
+});
+
+test("a short record always comes with a warning", () => {
+  assert.match(recordCaution({ count: 0, enough: false, needed: 20 }), /성적을 낼 수 없습니다/);
+  assert.match(recordCaution({ count: 19, enough: false, needed: 20 }), /19건뿐이라 이 숫자는 믿기 어렵습니다/);
+  assert.doesNotMatch(recordCaution({ count: 20, enough: true, needed: 20 }), /믿기 어렵/);
 });
