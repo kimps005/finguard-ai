@@ -118,3 +118,15 @@ def test_next_run_skips_holidays_and_is_now_when_one_is_owed():
     assert bot_schedule.next_run(at("2026-12-24T21:30"), date(2026, 12, 24)) == at("2026-12-28T20:35")
     assert bot_schedule.next_run(at("2026-12-23T12:00"), None) == at("2026-12-23T20:35")
     assert bot_schedule.next_run(at("2026-12-23T22:00"), date(2026, 12, 22)) == at("2026-12-23T22:00")
+
+
+def test_a_quick_trade_and_a_long_holding_of_one_stock_are_counted_apart():
+    row = lambda day, seq, side, price, part, pct=None: dict(
+        day=date(2026, 12, day), seq=seq, side=side, stock_code="005930", name="삼성전자", quantity=1, price=D(price),
+        return_pct=pct, reason="r", part=part)
+    closed = simulated_trades([row(1, 1, "buy", "10000", "long"), row(2, 1, "buy", "9000", "quick"),
+                               row(9, 1, "sell", "9900", "quick", D("9.5")), row(10, 1, "sell", "8000", "long", D("-20.3"))])
+    assert [(c.part, c.bought_on.day, c.buy_price) for c in closed] == [("quick", 2, D(9000)), ("long", 1, D(10000))]
+    done = record(closed)
+    assert done["count"] == 2 and [(s["stock_code"], s["part"], s["count"]) for s in done["stocks"]] == [
+        ("005930", "long", 1), ("005930", "quick", 1)]

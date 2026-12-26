@@ -108,3 +108,34 @@ def test_edited_settings_are_noticed():
     assert bot_signals.settings_changed(used, saved) is False and bot_signals.settings_changed(None, saved) is False
     assert bot_signals.settings_changed(used, saved | dict(stop_loss=D("0.2")))
     assert bot_signals.settings_changed(used, saved | dict(excluded=[dict(code="000010", name="가나")]))
+
+
+def quick(row, **more):
+    return row | dict(part="quick") | more
+
+
+def test_a_long_holding_and_a_quick_order_of_one_stock_are_two_cards():
+    out = cards([holding()], [quick(action("buy", price="4500", reason="단타로 고른 종목입니다"), limit_price=D(4500))])
+    assert [(c["signal"], c["stock_code"], c["part"]) for c in out] == [("buy", "000010", "quick"), ("hold", "000010", "long")]
+    assert out[0]["holding"] is None and out[0]["limit_price"] == D(4500)
+    assert out[0]["why"][1:] == ["12월 24일에 지정가 4,500원으로 2주 매수를 겁니다.", "그날만 유효합니다. 안 사지면 사지 않고 넘어갑니다."]
+    assert "5거래일 뒤 시가에 팝니다" in out[0]["exit"] and "손절 가격은 없습니다" in out[0]["exit"]
+    assert "손절합니다" in out[1]["exit"]
+
+
+def test_a_long_limit_buy_falls_back_to_the_close():
+    (card,) = cards(actions=[action("buy") | dict(limit_price=D(4950))])
+    assert card["why"][1:] == ["12월 24일에 지정가 4,950원으로 2주 매수를 겁니다.", "장 끝까지 안 사지면 종가에 삽니다."]
+    assert "15% 내리면 손절합니다" in card["exit"]
+
+
+def test_a_quick_holding_has_no_stop_and_names_its_selling_day():
+    held = quick(holding(bought=date(2026, 12, 18), days=4), stop_price=None, top_pct=None)
+    (card,) = cards([held])
+    assert (card["signal"], card["holding"]["stop_price"], card["holding"]["to_stop_pct"]) == ("hold", None, None)
+    assert "5거래일 뒤인 12월 28일 시가에 팝니다" in card["exit"]          # The 25th is a holiday
+    late = held | dict(bought_on=date(2026, 12, 9))                        # It could not be sold on its day
+    assert "12월 24일 시가에 팝니다" in cards([late])[0]["exit"]
+    (sale,) = cards([held | dict(sell_reason="산 지 5거래일이 됐습니다")],
+                    [quick(action("sell", reason="산 지 5거래일이 됐습니다"), limit_price=None)])
+    assert sale["signal"] == "sell" and sale["why"][-1] == "12월 24일 시가에 2주를 팝니다." and sale["exit"] is None

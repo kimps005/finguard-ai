@@ -3,20 +3,25 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Search, X } from "lucide-react";
 import {
-  SMALL_START, percentToRatio, ratioToPercent, wonText, type BotView, type Excluded, type Mode, type Tuning as Values,
+  SMALL_START, perStockOfB, percentToRatio, ratioToPercent, wonText, type Algorithm, type BotView, type Excluded, type Mode, type Tuning as Values,
 } from "../../lib/bot";
 import type { StockSearchResult } from "../../lib/chat-stream";
 import { PIN_HEADER } from "../../lib/use-pin";
 import type { Send } from "./bot-screen";
 
 const MODES: { value: Mode; label: string; text: string }[] = [
-  { value: "virtual", label: "가상", text: "다음 날 실제 시가에 사고판 것으로 쳐서 계산합니다. 돈은 쓰지 않습니다." },
+  { value: "virtual", label: "가상", text: "다음 거래일의 실제 시세로 사고판 것으로 쳐서 계산합니다. 돈은 쓰지 않습니다." },
   { value: "manual", label: "직접 매매", text: "직접 주문하고 적은 체결만으로 보유와 현금을 계산합니다. 적지 않은 할 일은 하지 않은 것으로 봅니다." },
 ];
 const LEVELS = [
   { value: 4, label: "안정" },
   { value: 6, label: "보통" },
   { value: 8, label: "적극" },
+];
+
+const ALGORITHMS: { value: Algorithm; label: string; text: string }[] = [
+  { value: "B", label: "봇 B", text: "돈을 둘로 나눠 반은 오래 들 종목에, 반은 5거래일 단타에 씁니다. 지정가로 삽니다." },
+  { value: "Y", label: "봇 Y", text: "오래 들 종목만 시가에 삽니다. 비율과 손절 같은 값을 조정할 수 있습니다." },
 ];
 
 type Draft = { mode: Mode; per: string; stop: string; level: number; kodex: boolean; excluded: Excluded[] };
@@ -73,9 +78,11 @@ function StockPicker({ pin, onPick }: { pin: string; onPick: (stock: Excluded) =
   );
 }
 
-function Restart({ mode, current, send }: { mode: Mode; current: string; send: Send }) {
+function Restart({ mode, current, algorithm, send }: { mode: Mode; current: string; algorithm: Algorithm; send: Send }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [amount, setAmount] = useState(current);
+  const [picked, setPicked] = useState<Algorithm>("B");
+  const next = mode === "virtual" ? picked : "Y";
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   useEffect(() => setAmount(current), [current]);
@@ -84,7 +91,7 @@ function Restart({ mode, current, send }: { mode: Mode; current: string; send: S
 
   async function confirm() {
     setSaving(true);
-    const problem = await send("POST", "restart", { mode, start_cash: amount, confirm: true });
+    const problem = await send("POST", "restart", { mode, start_cash: amount, algorithm: next, confirm: true });
     setSaving(false);
     dialog.current?.close();
     setError(problem ?? "");
@@ -92,6 +99,17 @@ function Restart({ mode, current, send }: { mode: Mode; current: string; send: S
 
   return (
     <div className="field">
+      {mode === "virtual" && (
+        <fieldset className="restart-bot">
+          <legend>다시 시작할 때 쓸 봇</legend>
+          <div className="segmented">
+            {ALGORITHMS.map((item) => (
+              <button key={item.value} type="button" aria-pressed={picked === item.value} onClick={() => setPicked(item.value)}>{item.label}</button>
+            ))}
+          </div>
+          <p className="field-note">{ALGORITHMS.find((item) => item.value === picked)!.text} 지금 계좌는 봇 {algorithm}이고, 다시 시작하기 전에는 바뀌지 않습니다.</p>
+        </fieldset>
+      )}
       <label htmlFor="start-cash">시작 금액(원)</label>
       <div className="stock-picker-row">
         <input id="start-cash" inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value.replace(/\D/g, ""))}
@@ -102,19 +120,37 @@ function Restart({ mode, current, send }: { mode: Mode; current: string; send: S
       </div>
       <p id="start-cash-note" className="field-note">
         {!valid ? "10만 원부터 1억 원까지 적을 수 있습니다."
+          : next === "B"
+            ? `봇 B는 한 종목에 평가액의 6.25%만 씁니다. 이 금액이면 ${wonText(`${perStockOfB(Number(amount))}`)}이고, 1주 값이 이보다 비싼 종목은 못 삽니다.`
           : Number(amount) < SMALL_START
             ? "30만 원보다 적으면 1주 값이 비싸서 고른 종목을 대부분 못 삽니다. 최근 1년 추천 종목 가운데 1주 값이 1만 원 이하는 7%, 3만 원 이하는 34%였습니다."
             : "금액을 바꾸면 계좌를 처음부터 다시 시작합니다."}
       </p>
       {error && <p className="inline-error" role="alert">{error}</p>}
       <dialog ref={dialog} className="bot-dialog" aria-labelledby="restart-title">
-        <h2 id="restart-title">{name} 계좌를 {wonText(amount as `${number}`)}으로 다시 시작할까요?</h2>
+        <h2 id="restart-title">{name} 계좌를 {mode === "virtual" && `봇 ${next}, `}{wonText(amount as `${number}`)}으로 다시 시작할까요?</h2>
         <p>지금 보유 종목, 할 일, 그래프가 화면에서 사라지고 되돌릴 수 없습니다. 실제 증권 계좌에는 아무 일도 생기지 않습니다.</p>
         <div className="bot-dialog-buttons">
           <button type="button" className="ghost-button" onClick={() => dialog.current?.close()}>그대로 두기</button>
           <button type="button" className="primary-button" disabled={saving} onClick={() => void confirm()}>다시 시작</button>
         </div>
       </dialog>
+    </div>
+  );
+}
+
+function FixedRules() {
+  return (
+    <div className="field">
+      <span className="field-title">봇 B의 정해진 값</span>
+      <dl className="fixed-rules">
+        <div><dt>한 종목에 쓰는 돈</dt><dd>평가액의 6.25%</dd></div>
+        <div><dt>손절</dt><dd>오래 드는 종목만 15%</dd></div>
+        <div><dt>현금을 남기는 정도</dt><dd>안정</dd></div>
+        <div><dt>KODEX 200</dt><dd>남는 돈으로 삼</dd></div>
+        <div><dt>사지 않을 종목</dt><dd>정할 수 없음</dd></div>
+      </dl>
+      <p className="field-note">봇 B는 이 값들로만 시험했습니다. 하나라도 바꾸면 시험하지 않은 다른 봇이 되므로 여기서 바꿀 수 없습니다. 값을 바꾸고 싶으면 아래에서 봇 Y로 다시 시작하세요.</p>
     </div>
   );
 }
@@ -128,11 +164,14 @@ export default function Tuning({ view, pin, send }: { view: BotView; pin: string
   // 화면은 주기적으로 새로 읽지만, 저장된 값이 실제로 바뀐 때만 입력 칸을 다시 채운다.
   useEffect(() => setDraft(JSON.parse(savedKey)), [savedKey]);
 
+  // 봇 B는 정해진 값으로만 돈다. 저장할 때도 저장된 값을 그대로 보내고 계좌 방식만 바꾼다.
+  const fixed = view.settings.algorithm[draft.mode] === "B";
+  const values = fixed ? draftOf(draft.mode, view.settings) : draft;
   const defaults = draftOf(draft.mode, view.defaults);
   const isDefault = JSON.stringify(draft) === JSON.stringify(defaults);
-  const dirty = JSON.stringify(draft) !== savedKey;
-  const per = percentToRatio(draft.per, 5, 50);
-  const stop = percentToRatio(draft.stop, 5, 30);
+  const dirty = JSON.stringify(values) !== savedKey;
+  const per = percentToRatio(values.per, 5, 50);
+  const stop = percentToRatio(values.stop, 5, 30);
   const change = (part: Partial<Draft>) => { setDraft({ ...draft, ...part }); setMessage(null); };
 
   async function save(event: FormEvent) {
@@ -140,7 +179,7 @@ export default function Tuning({ view, pin, send }: { view: BotView; pin: string
     if (!per || !stop || saving) return;
     setSaving(true);
     const problem = await send("PUT", "settings", {
-      mode: draft.mode, per_stock: per, stop_loss: stop, cash_level: draft.level, use_kodex: draft.kodex, excluded: draft.excluded,
+      mode: draft.mode, per_stock: per, stop_loss: stop, cash_level: values.level, use_kodex: values.kodex, excluded: values.excluded,
     });
     setSaving(false);
     setMessage(problem ? { text: problem, error: true } : { text: "저장했습니다. 다음 계산부터 씁니다.", error: false });
@@ -148,7 +187,7 @@ export default function Tuning({ view, pin, send }: { view: BotView; pin: string
 
   return (
     <section className="sheet tuning" aria-labelledby="tuning-title">
-      <div className="block-head"><h2 id="tuning-title">조정</h2><p>바꾼 값은 다음 계산부터 씁니다.</p></div>
+      <div className="block-head"><h2 id="tuning-title">조정</h2><p>{fixed ? "봇 B는 정해진 값으로만 돕니다." : "바꾼 값은 다음 계산부터 씁니다."}</p></div>
       <form onSubmit={save}>
         <fieldset className="field">
           <legend>계좌 방식</legend>
@@ -160,6 +199,7 @@ export default function Tuning({ view, pin, send }: { view: BotView; pin: string
           <p className="field-note">{MODES.find((mode) => mode.value === draft.mode)!.text} 두 방식의 기록은 따로 남습니다.</p>
         </fieldset>
 
+        {fixed ? <FixedRules /> : <>
         <div className="field">
           <label htmlFor="per-stock">종목당 비율(%)</label>
           <input id="per-stock" inputMode="decimal" value={draft.per} aria-invalid={!per} onChange={(event) => change({ per: event.target.value })} />
@@ -209,15 +249,17 @@ export default function Tuning({ view, pin, send }: { view: BotView; pin: string
         {!isDefault && (
           <p className="tuning-warning" role="note">기본값과 달라 과거 자료로 시험해 보지 않은 설정입니다.</p>
         )}
+        </>}
         <div className="tuning-buttons">
           <button className="primary-button" disabled={!dirty || !per || !stop || saving}>저장</button>
-          <button type="button" className="ghost-button" disabled={isDefault} onClick={() => change(defaults)}>검증된 기본값으로</button>
+          {!fixed && <button type="button" className="ghost-button" disabled={isDefault} onClick={() => change(defaults)}>검증된 기본값으로</button>}
         </div>
         {message ? <p className={message.error ? "inline-error" : "inline-note"} role={message.error ? "alert" : "status"}>{message.text}</p>
           : dirty && <p className="inline-note">아직 저장하지 않았습니다.</p>}
-        <p className="field-note">기본값은 과거 자료로 고르고 같은 자료로 확인한 값이라, 시험 성적은 실제보다 좋게 나왔습니다. 앞으로의 수익을 뜻하지 않습니다.</p>
+        {!fixed && <p className="field-note">기본값은 과거 자료로 고르고 같은 자료로 확인한 값이라, 시험 성적은 실제보다 좋게 나왔습니다. 앞으로의 수익을 뜻하지 않습니다.</p>}
       </form>
-      <Restart key={view.mode} mode={view.mode} current={view.settings.start_cash[view.mode].replace(/\.\d+$/, "")} send={send} />
+      <Restart key={view.mode} mode={view.mode} current={view.settings.start_cash[view.mode].replace(/\.\d+$/, "")}
+        algorithm={view.settings.algorithm[view.mode]} send={send} />
     </section>
   );
 }

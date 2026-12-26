@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
@@ -63,7 +63,15 @@ class PowerBody(Body):
 class RestartBody(Body):
     mode: Literal["virtual", "manual"]
     start_cash: Decimal = Field(ge=100_000, le=100_000_000, max_digits=11, decimal_places=0)
+    algorithm: Literal["Y", "B"] | None = None      # Left out: B for the virtual account, Y for the manual one.
     confirm: Literal[True]
+
+    @model_validator(mode="after")
+    def only_virtual_accounts_follow_b(self):
+        self.algorithm = self.algorithm or ("B" if self.mode == "virtual" else "Y")
+        if self.algorithm == "B" and self.mode != "virtual":
+            raise ValueError("bot B is virtual only")
+        return self
 
 
 class FillBody(Body):
@@ -93,10 +101,11 @@ async def open_account(conn, mode):
 
 async def log_change(conn, change):
     settings = await one(conn, "SELECT * FROM bot_settings WHERE id = 1")
-    accounts = await rows(conn, "SELECT mode, start_cash FROM bot_accounts WHERE closed_at IS NULL")
+    accounts = await rows(conn, "SELECT mode, start_cash, algorithm FROM bot_accounts WHERE closed_at IS NULL")
     record = {k: settings[k] for k in ("enabled", "mode", "cash_level", "use_kodex", "excluded")}
     record |= {k: str(settings[k]) for k in ("per_stock", "stop_loss")}
     record["start_cash"] = {a["mode"]: str(a["start_cash"]) for a in accounts}
+    record["algorithm"] = {a["mode"]: a["algorithm"] for a in accounts}
     await conn.execute("INSERT INTO bot_settings_log (change, settings) VALUES (%s, %s)", (change, Jsonb(record)))
 
 
@@ -126,7 +135,7 @@ def live_manual(day, ledger, holdings):
             value, row = old["value"], dict(old)   # The share count looks wrong; keep the day's checked figures.
         else:
             # Without a close yet there is nothing to compare, so the return stays empty.
-            row = {"stock_code": p.code, "name": p.name, "quantity": p.quantity, "bought_on": p.since,
+            row = {"stock_code": p.code, "part": "long", "name": p.name, "quantity": p.quantity, "bought_on": p.since,
                    "buy_price": p.average.quantize(Decimal("0.01")), "price": price, "value": value,
                    "return_pct": None if price is None else ratio_pct(price, p.average),
                    "stop_price": None, "top_pct": None, "held_days": None, "sell_reason": None, "note": None}
@@ -155,7 +164,7 @@ async def snapshot(conn):
     if day:
         holdings = await rows(conn, "SELECT * FROM bot_holdings WHERE account_id = %s AND day = %s ORDER BY value DESC",
                               account["id"], day["day"])
-        actions = await rows(conn, "SELECT id, side, stock_code, name, quantity, price, reason FROM bot_actions "
+        actions = await rows(conn, "SELECT id, side, stock_code, part, name, quantity, price, limit_price, reason FROM bot_actions "
                                    "WHERE account_id = %s AND day = %s ORDER BY seq", account["id"], day["day"])
         kodex = {"quantity": day["kodex_quantity"], "value": day["kodex_value"]}
         stock, cash, equity = day["stock_value"], day["cash"], day["equity"]
@@ -169,8 +178,8 @@ async def snapshot(conn):
             for h in holdings:
                 h["stop_price"] = h["stop_price"] or (h["buy_price"] * (1 - settings["stop_loss"])).quantize(Decimal("0.01"))
     else:
-        every = await rows(conn, "SELECT day, seq, side, stock_code, name, quantity, price, return_pct, reason FROM bot_trades "
-                                 "WHERE account_id = %s ORDER BY day DESC, seq", account["id"])
+        every = await rows(conn, "SELECT day, seq, side, stock_code, part, name, quantity, price, return_pct, reason "
+                                 "FROM bot_trades WHERE account_id = %s ORDER BY day DESC, seq", account["id"])
         closed = bot_ledger.simulated_trades(every)
         trades = [{k: v for k, v in t.items() if k != "seq"} for t in every[:30]]
     summary = None
@@ -196,11 +205,13 @@ async def snapshot(conn):
     tuning = {k: settings[k] for k in DEFAULTS}
     used = day and day["settings"]           # The rules this result was made with, not ones edited since.
     stop_loss = 1 - Decimal(str(used["stop"])) if used else settings["stop_loss"]
+    fixed = account["algorithm"] == "B"      # Bot B has no adjustable rules, so the saved ones do not concern it.
     active = run and run["status"] in ("requested", "running")
     return {
         "enabled": settings["enabled"], "mode": settings["mode"],
-        "settings": tuning | {"start_cash": {m: a["start_cash"] for m, a in accounts.items()}},
-        "defaults": DEFAULTS, "is_default": tuning == DEFAULTS,
+        "settings": tuning | {"start_cash": {m: a["start_cash"] for m, a in accounts.items()},
+                              "algorithm": {m: a["algorithm"] for m, a in accounts.items()}},
+        "defaults": DEFAULTS, "is_default": fixed or tuning == DEFAULTS,
         "started_at": account["created_at"].astimezone(KST).date(),
         "status": {
             "worker_alive": bool(worker["alive"]), "problem": worker["problem"] if worker["alive"] else None,
@@ -211,12 +222,12 @@ async def snapshot(conn):
             "can_run_now": settings["enabled"] and bot_schedule.can_run(moment) and not active,
         },
         "day": finished, "summary": summary, "holdings": [
-            {k: h[k] for k in ("stock_code", "name", "quantity", "bought_on", "buy_price", "price", "value", "return_pct",
-                               "weight_pct", "stop_price", "top_pct", "held_days", "sell_reason", "note")} for h in holdings],
+            {k: h[k] for k in ("stock_code", "part", "name", "quantity", "bought_on", "buy_price", "price", "value",
+                               "return_pct", "weight_pct", "stop_price", "top_pct", "held_days", "sell_reason", "note")} for h in holdings],
         "signals": {
             "state": bot_signals.state_of(settings["enabled"], finished, moment),
             "for_day": bot_schedule.next_session(finished) if finished else None,
-            "settings_changed": bot_signals.settings_changed(used, settings),
+            "settings_changed": not fixed and bot_signals.settings_changed(used, settings),
             "cards": bot_signals.cards(finished, stop_loss, holdings, actions, kodex,
                                        fills if settings["mode"] == "manual" else None),
         },
@@ -267,6 +278,11 @@ async def set_power(body: PowerBody):
 async def save_settings(body: SettingsBody):
     async def change(conn):
         excluded = {item.code: item.model_dump() for item in body.excluded}
+        if body.mode == "virtual" and (await open_account(conn, "virtual"))["algorithm"] == "B":
+            saved = await one(conn, "SELECT * FROM bot_settings WHERE id = 1")
+            asked = body.model_dump(exclude={"mode"}) | {"excluded": list(excluded.values())}
+            if any(saved[key] != value for key, value in asked.items()):
+                raise Refused("봇 B는 정해진 값으로만 돌아 조정할 수 없습니다. 값을 바꾸려면 봇 Y로 다시 시작해 주세요.")
         await conn.execute(
             "UPDATE bot_settings SET mode = %s, per_stock = %s, stop_loss = %s, cash_level = %s, use_kodex = %s, "
             "excluded = %s, updated_at = now() WHERE id = 1",
@@ -294,7 +310,8 @@ async def request_run():
 async def restart(body: RestartBody):
     async def change(conn):
         await conn.execute("UPDATE bot_accounts SET closed_at = now() WHERE mode = %s AND closed_at IS NULL", (body.mode,))
-        await conn.execute("INSERT INTO bot_accounts (mode, start_cash) VALUES (%s, %s)", (body.mode, body.start_cash))
+        await conn.execute("INSERT INTO bot_accounts (mode, start_cash, algorithm) VALUES (%s, %s, %s)",
+                           (body.mode, body.start_cash, body.algorithm))
         await log_change(conn, "처음부터 다시 시작")
     return await answer(change)
 

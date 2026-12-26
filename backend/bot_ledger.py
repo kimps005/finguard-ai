@@ -45,6 +45,7 @@ class Closed:
     return_pct: Decimal        # After fees and taxes.
     profit: Decimal | None = None
     reason: str | None = None
+    part: str = "long"         # Bot B can hold one stock twice: "long" and "quick" are separate trades.
 
 
 @dataclass
@@ -102,29 +103,29 @@ def simulated_trades(trades) -> list[Closed]:
     """Finished trades of the virtual account. The engine always sells a stock whole and stores its return after costs."""
     bought, closed = {}, []
     for trade in sorted(trades, key=lambda row: (row["day"], row["seq"])):
-        code = trade["stock_code"]
+        code, part = trade["stock_code"], trade.get("part", "long")
         if trade["side"] == "buy":
-            bought[code] = trade
+            bought[code, part] = trade
         elif trade["return_pct"] is not None:
-            start = bought.pop(code, None)
+            start = bought.pop((code, part), None)
             closed.append(Closed(code, trade["name"], start and start["day"], trade["day"], trade["quantity"],
-                                 start and start["price"], trade["price"], trade["return_pct"], reason=trade["reason"]))
+                                 start and start["price"], trade["price"], trade["return_pct"], reason=trade["reason"], part=part))
     return closed
 
 
 def record(closed: list[Closed]) -> dict:
     """How the finished stock trades went. KODEX 200 only parks spare money, so it is not counted as a trade."""
     closed = [c for c in closed if c.code != KODEX]
-    stocks: dict[str, list[Closed]] = {}
+    stocks: dict[tuple[str, str], list[Closed]] = {}
     for trade in reversed(closed):               # Newest first, both the stocks and the trades inside each.
-        stocks.setdefault(trade.code, []).append(trade)
+        stocks.setdefault((trade.code, trade.part), []).append(trade)
     best, worst = (pick(closed, key=lambda c: c.return_pct, default=None) for pick in (max, min))
     return _sum(closed) | {
         "enough": len(closed) >= ENOUGH_TRADES, "needed": ENOUGH_TRADES,
         "best": _extreme(best) if best and best.return_pct > 0 else None,
         "worst": _extreme(worst) if worst and worst.return_pct < 0 else None,
-        "stocks": [{"stock_code": code, "name": trades[0].name, **_sum(trades), "trades": [_shown(c) for c in trades]}
-                   for code, trades in stocks.items()],
+        "stocks": [{"stock_code": code, "part": part, "name": trades[0].name, **_sum(trades),
+                    "trades": [_shown(c) for c in trades]} for (code, part), trades in stocks.items()],
     }
 
 

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { LoaderCircle, RefreshCw, X } from "lucide-react";
 import {
-  changeText, dayText, gaugePosition, headline, plainPercent, wonText, type BotView, type Summary,
+  changeText, dayText, gaugePosition, headline, partLabel, plainPercent, wonText, type BotView, type Summary,
 } from "../../lib/bot";
 import { LOCKED_MESSAGE, retryAfterSeconds } from "../../lib/pin-lockout";
 import { PIN_HEADER, usePin } from "../../lib/use-pin";
@@ -67,7 +67,7 @@ function Overview({ view, summary }: { view: BotView; summary: Summary }) {
   return (
     <section className="sheet overview" aria-labelledby="overview-title">
       <div className="block-head">
-        <h2 id="overview-title">{view.mode === "virtual" ? "가상 계좌" : "직접 매매 계좌"}</h2>
+        <h2 id="overview-title">{view.mode === "virtual" ? `가상 계좌, 봇 ${view.settings.algorithm.virtual}` : "직접 매매 계좌"}</h2>
         <p>{view.day ? `${dayText(view.day)} 종가 기준` : "아직 종가가 없어 산 값으로 셉니다"}</p>
       </div>
       <p className="overview-equity"><strong>{wonText(summary.equity)}</strong><Change value={summary.return_pct} /></p>
@@ -116,7 +116,7 @@ function Records({ view, send }: { view: BotView; send: Send }) {
   const [error, setError] = useState("");
   const manual = view.mode === "manual";
   const trades = manual
-    ? view.fills.map((fill) => ({ ...fill, key: String(fill.id), day: fill.trade_date, return_pct: null, reason: `수수료와 세금 ${wonText(fill.fee)}` }))
+    ? view.fills.map((fill) => ({ ...fill, key: String(fill.id), day: fill.trade_date, part: "long" as const, return_pct: null, reason: `수수료와 세금 ${wonText(fill.fee)}` }))
     : view.trades.map((trade, index) => ({ ...trade, key: `${trade.day}-${index}`, id: null }));
   return (
     <section className="sheet records" aria-labelledby="records-title">
@@ -130,7 +130,7 @@ function Records({ view, send }: { view: BotView; send: Send }) {
           {trades.map((trade) => (
             <li key={trade.key} className="todo-row" data-side={trade.side}>
               <span className="todo-side">{trade.side === "buy" ? "샀음" : "팔았음"}</span>
-              <span className="todo-name"><strong>{trade.name}</strong> <small>{dayText(trade.day)}</small></span>
+              <span className="todo-name"><strong>{trade.name}</strong> <small>{[dayText(trade.day), partLabel(view.settings.algorithm[view.mode], trade.part, trade.stock_code)].filter(Boolean).join(", ")}</small></span>
               <span className="todo-amount"><strong>{trade.quantity}주</strong><small>1주 {wonText(trade.price)}</small></span>
               <span className="todo-reason">{trade.return_pct && <Change value={trade.return_pct} />} {trade.reason}</span>
               {trade.id !== null && (
