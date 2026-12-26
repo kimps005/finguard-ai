@@ -1,6 +1,10 @@
 import type { DecimalString } from "./chat-stream.ts";
 
 export type Mode = "virtual" | "manual";
+/** Y: 오래 드는 봇. B: Y에 지정가 매수를 얹고 단타를 함께 하는 봇(가상 계좌만). */
+export type Algorithm = "Y" | "B";
+/** long: 오래 드는 몫, quick: 지정가로 사서 5거래일 뒤 파는 단타 몫. 한 종목이 양쪽에 있을 수 있다. */
+export type Part = "long" | "quick";
 export type Excluded = { code: string; name: string };
 
 export type Tuning = {
@@ -21,7 +25,8 @@ export type SignalHolding = {
 };
 
 export type SignalCard = {
-  signal: Signal; stock_code: string; name: string; quantity: number | null; price: DecimalString | null;
+  signal: Signal; stock_code: string; part: Part; name: string; quantity: number | null; price: DecimalString | null;
+  limit_price: DecimalString | null;
   why: string[]; exit: string | null; can_log_buy: boolean; holding: SignalHolding | null;
 };
 
@@ -40,11 +45,11 @@ export type FinishedTrade = {
 type RecordSum = { count: number; wins: number; win_pct: DecimalString | null; average_pct: DecimalString | null };
 export type TradeRecord = RecordSum & {
   enough: boolean; needed: number; best: RecordExtreme | null; worst: RecordExtreme | null;
-  stocks: (RecordSum & { stock_code: string; name: string; trades: FinishedTrade[] })[];
+  stocks: (RecordSum & { stock_code: string; part: Part; name: string; trades: FinishedTrade[] })[];
 };
 
 export type Trade = {
-  day: string; side: "buy" | "sell"; stock_code: string; name: string; quantity: number; price: DecimalString;
+  day: string; side: "buy" | "sell"; stock_code: string; part: Part; name: string; quantity: number; price: DecimalString;
   return_pct: DecimalString | null; reason: string;
 };
 
@@ -76,7 +81,7 @@ export type Status = {
 export type BotView = {
   enabled: boolean;
   mode: Mode;
-  settings: Tuning & { start_cash: Record<Mode, DecimalString> };
+  settings: Tuning & { start_cash: Record<Mode, DecimalString>; algorithm: Record<Mode, Algorithm> };
   defaults: Tuning;
   is_default: boolean;
   started_at: string;
@@ -154,6 +159,16 @@ export function headline(view: Pick<BotView, "enabled" | "status">): Headline {
 }
 
 export const signalName: Record<Signal, string> = { sell: "팔기", buy: "사기", hold: "들고 있기", skip: "못 삼" };
+
+export const partName: Record<Part, string> = { long: "오래 들기", quick: "단타" };
+
+/** 봇 B에서만 붙이는 표시. Y는 모두 오래 드는 종목이고, KODEX 200은 남는 돈을 넣어 두는 곳이라 붙이지 않는다. */
+export function partLabel(algorithm: Algorithm, part: Part, code: string): string | null {
+  return algorithm === "B" && code !== "069500" ? partName[part] : null;
+}
+
+/** 봇 B가 한 종목에 쓰는 돈: 평가액의 6.25%, 곧 16분의 1. */
+export const perStockOfB = (startCash: number): number => Math.floor(startCash / 16);
 
 export type Notice = { current: boolean; title: string | null; detail: string | null };
 

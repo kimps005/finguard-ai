@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { DELETE, GET, POST, PUT } from "../app/api/bot/[[...path]]/route.ts";
 import {
-  changeText, direction, gaugePosition, headline, percentToRatio, ratioToPercent, recordCaution, relativeHistory, signalName, signalNotice,
+  changeText, direction, gaugePosition, headline, partLabel, perStockOfB, percentToRatio, ratioToPercent, recordCaution, relativeHistory, signalName, signalNotice,
   type Signals, type Status,
 } from "../lib/bot.ts";
 import { pinLimiter } from "../lib/pin-limiter.ts";
@@ -106,6 +106,14 @@ test("history is drawn as change from the first day", () => {
 
 test("each signal has one plain name", () => {
   assert.deepEqual(signalName, { sell: "팔기", buy: "사기", hold: "들고 있기", skip: "못 삼" });
+});
+
+test("only bot B labels its two kinds of holdings, and never KODEX 200", () => {
+  assert.equal(partLabel("B", "long", "000010"), "오래 들기");
+  assert.equal(partLabel("B", "quick", "000010"), "단타");
+  assert.equal(partLabel("B", "long", "069500"), null);
+  assert.equal(partLabel("Y", "long", "000010"), null);
+  assert.deepEqual([100_000, 1_000_000].map(perStockOfB), [6_250, 62_500]);
 });
 
 test("only a signal whose trading day is not over is called current", () => {

@@ -524,6 +524,8 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
 .signal-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
 .bot .signal-head h3 { margin: 0; color: var(--ink); font-size: 16px; font-weight: 700; }
 .signal-head .delta { font-size: 15px; }
+.part-label { padding: 1px 7px; border: 1px solid var(--line); border-radius: 6px; color: var(--body); font-size: 12px; font-weight: 600; }
+.part-label[data-part="quick"] { border-color: var(--ink); color: var(--ink); }
 .signal-amount { margin-left: auto; font-size: 15px; }
 .signal small, .track small { color: var(--muted); font-size: 12px; font-weight: 400; }
 .signal .signal-badge small { color: inherit; font-size: 11px; }
@@ -572,6 +574,12 @@ button.stock-row:hover { background: rgb(27 35 48 / .045); }
 .excluded li { display: flex; align-items: center; gap: 2px; padding-left: 10px; border-radius: 8px; background: var(--guard-tint); }
 .excluded button { display: grid; place-items: center; width: 30px; height: 30px; }
 .tuning-warning { margin-top: 16px; padding: 10px 12px; border-radius: 8px; background: var(--guard-tint); font-size: 13px; font-weight: 600; }
+.restart-bot { margin-bottom: 18px; }
+.fixed-rules { font-size: 14px; }
+.fixed-rules > div { display: flex; justify-content: space-between; gap: 12px; padding-block: 6px; }
+.fixed-rules > div + div { border-top: 1px solid var(--line-soft); }
+.fixed-rules dt { color: var(--body); }
+.fixed-rules dd { font-weight: 600; text-align: right; }
 .tuning-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; }
 .tuning-buttons .ghost-button { min-height: 44px; }
 .tuning > .field { padding-top: 18px; border-top: 1px solid var(--line); }

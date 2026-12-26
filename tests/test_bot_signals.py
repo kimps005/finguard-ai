@@ -115,7 +115,7 @@ def quick(row, **more):
 
 
 def test_a_long_holding_and_a_quick_order_of_one_stock_are_two_cards():
-    out = cards([holding()], [quick(action("buy", price="4500", reason="단타 모델이 골랐습니다"), limit_price=D(4500))])
+    out = cards([holding()], [quick(action("buy", price="4500", reason="단타로 고른 종목입니다"), limit_price=D(4500))])
     assert [(c["signal"], c["stock_code"], c["part"]) for c in out] == [("buy", "000010", "quick"), ("hold", "000010", "long")]
     assert out[0]["holding"] is None and out[0]["limit_price"] == D(4500)
     assert out[0]["why"][1:] == ["12월 24일에 지정가 4,500원으로 2주 매수를 겁니다.", "그날만 유효합니다. 안 사지면 사지 않고 넘어갑니다."]

@@ -281,7 +281,7 @@ def b_actions(live, z, p, state, plan, names):
                                                price=price(q["code"]), reason=why(reason), part="long", limit=None) | more
     out = [row("sell", q, QUICK_WHY.get(q["까닭"], q["까닭"]), part="quick" if q["쪽"] == "단타" else "long") for q in todo["팔기"]]
     out += [row("buy", q, q.get("까닭") or "점수 상위 5", limit=q["지정가"]) for q in todo["사기"]]
-    out += [row("buy", q, "단타 모델이 골랐습니다", part="quick", price=q["값"], limit=q["값"]) for q in todo["지정가"]]
+    out += [row("buy", q, "단타로 고른 종목입니다", part="quick", price=q["값"], limit=q["값"]) for q in todo["지정가"]]
     sold = {q["code"] for q in out if q["side"] == "sell" and q["part"] == "long"}
     out += [row("skip", dict(code=e["code"], 주=None), e["why"]) for e in seen if e["what"] == "안 삼"]
     out += [row("skip", dict(code=c, 주=None), "팔아야 하지만 거래가 멈춰 있습니다", price=None) for c in plan["sells"] if c not in sold]

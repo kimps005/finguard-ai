@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { dayText, plainPercent, recordCaution, wonText, type BotView, type FinishedTrade, type RecordExtreme } from "../../lib/bot";
+import { dayText, partLabel, plainPercent, recordCaution, wonText, type BotView, type FinishedTrade, type RecordExtreme } from "../../lib/bot";
 import Change from "./change";
 
 const FIRST = 8;
@@ -40,9 +40,9 @@ export default function TrackRecord({ view }: { view: BotView }) {
           <h3>종목별 지난 매매</h3>
           <ul className="track-stocks">
             {stocks.map((stock) => (
-              <li key={stock.stock_code}>
+              <li key={`${stock.stock_code}-${stock.part}`}>
                 <details>
-                  <summary><strong>{stock.name}</strong> <small>{stock.count}건 중 {stock.wins}건 이김</small> <span>평균 <Change value={stock.average_pct} /></span></summary>
+                  <summary><strong>{stock.name}</strong> {view.settings.algorithm[view.mode] === "B" && <span className="part-label" data-part={stock.part}>{partLabel("B", stock.part, stock.stock_code)}</span>} <small>{stock.count}건 중 {stock.wins}건 이김</small> <span>평균 <Change value={stock.average_pct} /></span></summary>
                   <ul>
                     {stock.trades.map((trade, index) => (
                       <li key={index}>
