@@ -189,24 +189,26 @@ def save(conn, job, account_id, result) -> bool:
             for seq, t in enumerate(row["trades"], 1):
                 conn.execute(
                     "INSERT INTO bot_trades (account_id, day, seq, side, stock_code, name, quantity, price, return_pct, "
-                    "reason) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    "reason, part) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                     (account_id, row["day"], seq, t["side"], t["code"], t["name"], t["q"], number(t["price"]),
-                     percent(t["net"]), t["reason"]))
+                     percent(t["net"]), t["reason"], t["part"]))
         for h in holdings:
             value = number(h["price"]) * h["q"] if manual else number(h["value"])
             conn.execute(
                 "INSERT INTO bot_holdings (account_id, day, stock_code, name, quantity, bought_on, buy_price, price, "
-                "value, return_pct, weight_pct, stop_price, top_pct, held_days, sell_reason, note) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                "value, return_pct, weight_pct, stop_price, top_pct, held_days, sell_reason, note, part) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (account_id, last["day"], h["code"], h["name"], h["q"], h["bought"], number(h["buy"]),
                  number(h["price"]), value, percent(h["change"]), (value / equity * 100).quantize(Decimal("0.0001")),
-                 number(h["stop"]), percent(h["top"]), h["days"], h["sell"], h.get("note")))
+                 None if h["stop"] is None else number(h["stop"]), percent(h["top"]), h["days"], h["sell"], h.get("note"),
+                 h.get("part", "long")))
         for seq, a in enumerate(result["actions"], 1):
             conn.execute(
-                "INSERT INTO bot_actions (account_id, day, seq, side, stock_code, name, quantity, price, reason) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                "INSERT INTO bot_actions (account_id, day, seq, side, stock_code, name, quantity, price, reason, part, "
+                "limit_price) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (account_id, last["day"], seq, a["side"], a["code"], a["name"], a["q"],
-                 None if a["price"] is None else number(a["price"]), a["reason"]))
+                 None if a["price"] is None else number(a["price"]), a["reason"], a.get("part", "long"),
+                 None if a.get("limit") is None else number(a["limit"])))
         conn.execute("INSERT INTO bot_scores (day, ranks) VALUES (%s, %s) ON CONFLICT (day) DO NOTHING",
                      (last["day"], Jsonb(result["ranks"])))
     return True

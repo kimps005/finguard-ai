@@ -154,7 +154,7 @@ def day_row(z, d, state, missed, events, names):
         buy = e["what"] == "매수" or (code == KODEX and e["q"] > 0)
         trades.append(dict(side="buy" if buy else "sell", code=code, q=abs(e["q"]), price=e["won"],
                            name="KODEX 200" if code == KODEX else str(names.get(code, code)),
-                           net=e.get("net"), reason=why(e["why"])))
+                           net=e.get("net"), reason=why(e["why"]), part=e.get("part", "long")))
     return dict(day=str(z.D[d].date()), eq=state["eq"], cash=state["cash"], stock=state["stock"], etf=state["etf"],
                 etf_q=state["etf_q"], kodex=float(z.ec[d]), kospi=float(z.kospi[d]), peak=state["peak"],
                 killed=state["killed"], missed=missed, trades=trades)

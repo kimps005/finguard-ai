@@ -12,7 +12,8 @@ import pytest
 from backend import schema_migrations as sm
 
 ALL = ["001_module1", "004_module4", "005_stock_market",
-       "006_price_card_log", "007_overhang_refixing", "008_price_card_two_levels", "009_bot"]
+       "006_price_card_log", "007_overhang_refixing", "008_price_card_two_levels", "009_bot",
+       "010_bot_algorithm"]
 LEGACY = ALL[:6]  # Files a database could have before the history table existed.
 
 
@@ -148,7 +149,7 @@ def test_failed_file_rolls_back(schema_conn, tmp_path):
 def test_legacy_db_is_baselined_without_reapplying(schema_conn, tmp_path):
     d = copy_migrations(tmp_path)
     run_raw(schema_conn, d, *LEGACY)
-    assert sm.apply_migrations(schema_conn, d) == ["009_bot"]  # 001 is not idempotent, so a rerun would fail
+    assert sm.apply_migrations(schema_conn, d) == ["009_bot", "010_bot_algorithm"]  # 001 is not idempotent, so a rerun would fail
     assert sorted(history(schema_conn)) == sorted(ALL)
 
 
@@ -159,7 +160,7 @@ def test_initdb_volume_gets_only_missing_files(schema_conn, tmp_path):
     run_raw(schema_conn, d, "001_module1")
     schema_conn.execute("ALTER TABLE stock_master DROP COLUMN market")
     run_raw(schema_conn, d, "004_module4", "006_price_card_log", "007_overhang_refixing")
-    assert sm.apply_migrations(schema_conn, d) == ["005_stock_market", "008_price_card_two_levels", "009_bot"]
+    assert sm.apply_migrations(schema_conn, d) == ["005_stock_market", "008_price_card_two_levels", "009_bot", "010_bot_algorithm"]
     assert sorted(history(schema_conn)) == sorted(ALL)
     nullable = schema_conn.execute(
         "SELECT NOT attnotnull FROM pg_attribute WHERE attrelid = to_regclass("

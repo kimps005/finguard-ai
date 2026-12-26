@@ -126,7 +126,7 @@ def live_manual(day, ledger, holdings):
             value, row = old["value"], dict(old)   # The share count looks wrong; keep the day's checked figures.
         else:
             # Without a close yet there is nothing to compare, so the return stays empty.
-            row = {"stock_code": p.code, "name": p.name, "quantity": p.quantity, "bought_on": p.since,
+            row = {"stock_code": p.code, "part": "long", "name": p.name, "quantity": p.quantity, "bought_on": p.since,
                    "buy_price": p.average.quantize(Decimal("0.01")), "price": price, "value": value,
                    "return_pct": None if price is None else ratio_pct(price, p.average),
                    "stop_price": None, "top_pct": None, "held_days": None, "sell_reason": None, "note": None}
@@ -155,7 +155,7 @@ async def snapshot(conn):
     if day:
         holdings = await rows(conn, "SELECT * FROM bot_holdings WHERE account_id = %s AND day = %s ORDER BY value DESC",
                               account["id"], day["day"])
-        actions = await rows(conn, "SELECT id, side, stock_code, name, quantity, price, reason FROM bot_actions "
+        actions = await rows(conn, "SELECT id, side, stock_code, part, name, quantity, price, limit_price, reason FROM bot_actions "
                                    "WHERE account_id = %s AND day = %s ORDER BY seq", account["id"], day["day"])
         kodex = {"quantity": day["kodex_quantity"], "value": day["kodex_value"]}
         stock, cash, equity = day["stock_value"], day["cash"], day["equity"]
@@ -169,8 +169,8 @@ async def snapshot(conn):
             for h in holdings:
                 h["stop_price"] = h["stop_price"] or (h["buy_price"] * (1 - settings["stop_loss"])).quantize(Decimal("0.01"))
     else:
-        every = await rows(conn, "SELECT day, seq, side, stock_code, name, quantity, price, return_pct, reason FROM bot_trades "
-                                 "WHERE account_id = %s ORDER BY day DESC, seq", account["id"])
+        every = await rows(conn, "SELECT day, seq, side, stock_code, part, name, quantity, price, return_pct, reason "
+                                 "FROM bot_trades WHERE account_id = %s ORDER BY day DESC, seq", account["id"])
         closed = bot_ledger.simulated_trades(every)
         trades = [{k: v for k, v in t.items() if k != "seq"} for t in every[:30]]
     summary = None
@@ -211,8 +211,8 @@ async def snapshot(conn):
             "can_run_now": settings["enabled"] and bot_schedule.can_run(moment) and not active,
         },
         "day": finished, "summary": summary, "holdings": [
-            {k: h[k] for k in ("stock_code", "name", "quantity", "bought_on", "buy_price", "price", "value", "return_pct",
-                               "weight_pct", "stop_price", "top_pct", "held_days", "sell_reason", "note")} for h in holdings],
+            {k: h[k] for k in ("stock_code", "part", "name", "quantity", "bought_on", "buy_price", "price", "value",
+                               "return_pct", "weight_pct", "stop_price", "top_pct", "held_days", "sell_reason", "note")} for h in holdings],
         "signals": {
             "state": bot_signals.state_of(settings["enabled"], finished, moment),
             "for_day": bot_schedule.next_session(finished) if finished else None,
