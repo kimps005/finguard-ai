@@ -46,6 +46,8 @@ def test_settings_outside_the_range_are_rejected_before_the_database(change):
 @pytest.mark.parametrize("body", [
     {"mode": "virtual", "start_cash": "99999", "confirm": True}, {"mode": "virtual", "start_cash": "100000001", "confirm": True},
     {"mode": "virtual", "start_cash": "100000"}, {"mode": "virtual", "start_cash": "100000", "confirm": False},
+    {"mode": "manual", "start_cash": "100000", "confirm": True, "algorithm": "B"},
+    {"mode": "virtual", "start_cash": "100000", "confirm": True, "algorithm": "D"},
 ])
 def test_restart_needs_a_sane_amount_and_a_confirmation(body):
     assert call("POST", "/restart", json=body).status_code == 422
@@ -308,7 +310,9 @@ def test_turning_off_during_a_run_discards_it(bot, monkeypatch):
 def test_restart_opens_a_new_account_and_keeps_the_old_records(bot):
     turn_on()
     bot.evening("2026-11-03")
-    body = call("POST", "/restart", json={"mode": "virtual", "start_cash": "300000", "confirm": True}).json()
+    again = {"mode": "virtual", "start_cash": "300000", "confirm": True, "algorithm": "Y"}
+    body = call("POST", "/restart", json=again).json()
+    assert body["settings"]["algorithm"] == {"virtual": "Y", "manual": "Y"}
     assert body["summary"] is None and body["settings"]["start_cash"] == {"virtual": "300000.00", "manual": "100000.00"}
     assert len(bot.rows("SELECT * FROM bot_days")) == 1
     assert bot.evening("2026-11-03") is True and call("GET").json()["summary"]["equity"] == "300000.00"
@@ -396,7 +400,38 @@ def test_bot_b_keeps_a_long_and_a_quick_holding_of_one_stock_apart(bot):
     assert abs(sum(D(h["value"]) for h in held.values()) - D(s["stock_value"])) < D("0.05")
     cards = {(c["stock_code"], c["part"]): c for c in body["signals"]["cards"]}
     assert cards["000010", "quick"]["signal"] == cards["000010", "long"]["signal"] == "hold"
-    assert "11월 11일 시가에 팝니다" in cards["000010", "quick"]["exit"]
+    assert "11월 11일 시가에 팝니다" in cards["000010", "quick"]["exit"] and body["signals"]["settings_changed"] is False
+
+
+def test_restart_follows_b_unless_told_otherwise_and_old_accounts_stay_y(bot):
+    turn_on()
+    bot.evening("2026-11-03")
+    assert call("GET").json()["settings"]["algorithm"] == {"virtual": "Y", "manual": "Y"}
+    body = call("POST", "/restart", json={"mode": "virtual", "start_cash": "1000000", "confirm": True}).json()
+    assert body["settings"]["algorithm"] == {"virtual": "B", "manual": "Y"} and body["summary"] is None
+    body = call("POST", "/restart", json={"mode": "manual", "start_cash": "500000", "confirm": True}).json()
+    assert body["settings"]["algorithm"] == {"virtual": "B", "manual": "Y"}
+    assert [(a["mode"], a["algorithm"]) for a in bot.rows("SELECT * FROM bot_accounts ORDER BY id")] == [
+        ("virtual", "Y"), ("manual", "Y"), ("virtual", "B"), ("manual", "Y")]
+    bot.evening("2026-11-03")
+    days = bot.rows("SELECT account_id, state FROM bot_days ORDER BY account_id")
+    assert [(d["account_id"], "dh" in d["state"]) for d in days] == [(1, False), (3, True)]
+    with pytest.raises(psycopg.errors.CheckViolation):
+        bot.conn.execute("UPDATE bot_accounts SET algorithm = 'B' WHERE mode = 'manual'")
+
+
+def test_bot_b_cannot_be_tuned_but_the_account_kind_can_still_change(bot):
+    follow_b(bot)
+    for change in (dict(per_stock="0.20"), dict(stop_loss="0.10"), dict(cash_level=6), dict(use_kodex=False),
+                   dict(excluded=[{"code": "000020", "name": "다라"}])):
+        refused = call("PUT", "/settings", json=SETTINGS | change)
+        assert refused.status_code == 409 and "봇 B" in refused.json()["message"]
+    assert call("PUT", "/settings", json=SETTINGS).status_code == 200
+    # The manual account keeps its own rules; going back must not carry a change into B.
+    changed = SETTINGS | dict(per_stock="0.20")
+    assert call("PUT", "/settings", json=changed | {"mode": "manual"}).status_code == 200
+    body = call("PUT", "/settings", json=changed).json()
+    assert body["mode"] == "virtual" and body["is_default"] is True
 
 
 def test_bot_b_sells_quick_holdings_on_the_fifth_day_even_when_days_were_missed(bot):
