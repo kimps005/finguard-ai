@@ -528,7 +528,7 @@ Copy-Item .env.example .env
 | `APP_ACCESS_PIN` | 대시보드 접속 PIN |
 | `BACKEND_INTERNAL_TOKEN` | 프록시와 백엔드 사이 내부 토큰(32자 이상). dev.py는 비면 자동 생성, Docker는 필수 |
 | `DART_API_KEY`, `FSC_SERVICE_KEY` | 종목 마스터 동기화에 둘 다 필요합니다. `FSC_SERVICE_KEY`는 공공데이터포털 일반 인증키(Decoding)이며, KRX상장종목정보·주식시세정보·증권상품시세정보·주식발행정보 각각에 활용신청이 필요합니다. |
-| `BOT_ENGINE_DIR` | 선택. 봇 화면이 쓰는 시험판 엔진 폴더(예: `data/signal_spike`). 비우면 봇은 계산하지 않고 이유를 보여 줍니다. |
+| `BOT_ENGINE_DIR` | 선택. 봇 화면이 쓰는 시험판 엔진 폴더(예: `data/signal_spike`). 비우면 봇은 계산하지 않고 이유를 보여 줍니다. 가상 계좌가 봇 B를 쓰면 `v90_live.py`와 그해 모델도 있어야 합니다. |
 | `TOSS_CLIENT_ID`, `TOSS_CLIENT_SECRET` | 기본 계좌 공급자(`BROKER_PROVIDER=toss`) |
 | `DASHSCOPE_API_KEY`, `GEMINI_API_KEY` | LLM. 비어 있어도 진단은 로컬 결과와 경고로 완료됩니다. |
 
@@ -597,7 +597,7 @@ Ctrl+C를 누르면 모두 함께 종료되고 DB와 Redis는 계속 실행됩�
 | `--no-reload` | 백엔드 자동 리로드 끄기 |
 | `--no-infra` | Docker 대신 직접 설치한 PostgreSQL·Redis 사용(`.env`의 `PGHOST`, `PGPORT`, `REDIS_URL`) |
 
-**봇 쓰는 법.** `.env`에 `BOT_ENGINE_DIR`을 적고 `scripts/dev.py`로 사이트를 켠 뒤 http://127.0.0.1:3000/bot 에서 스위치를 켭니다. 거래일 저녁 8시 35분부터 다음 거래일 아침 7시 50분 사이에 한 번 계산하므로 그때 PC와 사이트가 켜져 있어야 합니다. 주문은 직접 해야 합니다. Docker Compose로 띄운 사이트에는 엔진이 없어 봇이 계산하지 않습니다. 설계는 [`docs/bot_design.md`](docs/bot_design.md)에 있습니다.
+**봇 쓰는 법.** `.env`에 `BOT_ENGINE_DIR`을 적고 `scripts/dev.py`로 사이트를 켠 뒤 http://127.0.0.1:3000/bot 에서 스위치를 켭니다. 거래일 저녁 8시 35분부터 다음 거래일 아침 7시 50분 사이에 한 번 계산하므로 그때 PC와 사이트가 켜져 있어야 합니다. 주문은 직접 해야 합니다. 가상 계좌는 '처음부터 다시 시작'에서 봇 B(기본)나 봇 Y를 고릅니다. Docker Compose로 띄운 사이트에는 엔진이 없어 봇이 계산하지 않습니다. 설계는 [`docs/bot_design.md`](docs/bot_design.md)에 있습니다.
 
 백엔드만 따로 실행할 때는 `python -m backend.server [--reload]`를 사용합니다. Linux·macOS에서는 `./.venv/bin/python scripts/dev.py`로 실행합니다.
 
