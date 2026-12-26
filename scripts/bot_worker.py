@@ -35,6 +35,8 @@ MAX_FAILURES = 4                      # Per trading day, for automatic runs; "�
 TIMEOUT = 3 * 3600
 LOCK = "hashtext('finguard.bot_worker')"
 CENT = Decimal("0.01")
+ENGINE_FILES = {"Y": ("v25_bot.py", "v25_data.py"), "B": ("v25_bot.py", "v25_data.py", "v90_live.py", "v90_bot.py")}
+B_SETTINGS = dict(per=.0625, stop=.85, mult=4, kodex=True, excluded=[])      # Fixed inside v90_live; kept with each day.
 
 
 def number(value, step=CENT) -> Decimal:
@@ -46,13 +48,13 @@ def engine_dir() -> Path | None:
     return (ROOT / raw).resolve() if raw else None
 
 
-def engine_problem() -> str | None:
+def engine_problem(algorithm="Y") -> str | None:
     folder = engine_dir()
     if folder is None:
         return "엔진 위치가 정해지지 않았습니다. .env에 BOT_ENGINE_DIR을 적고 사이트를 다시 켜 주세요."
     if not folder.is_dir():
         return "BOT_ENGINE_DIR에 적힌 폴더가 없습니다. 위치를 확인하고 사이트를 다시 켜 주세요."
-    missing = [name for name in ("v25_bot.py", "v25_data.py") if not (folder / name).is_file()]
+    missing = [name for name in ENGINE_FILES[algorithm] if not (folder / name).is_file()]
     return f"엔진 폴더에 {', '.join(missing)} 파일이 없습니다." if missing else None
 
 
@@ -75,7 +77,7 @@ def build_job(conn, settings, account, target) -> dict:
     before = target if outdated(conn, account, target) else target + timedelta(days=1)
     last = conn.execute("SELECT * FROM bot_days WHERE account_id = %s AND day < %s ORDER BY day DESC LIMIT 1",
                         (account["id"], before)).fetchone()
-    info = dict(mode=account["mode"], start_cash=float(account["start_cash"]),
+    info = dict(mode=account["mode"], algorithm=account["algorithm"], start_cash=float(account["start_cash"]),
                 last_day=last["day"].isoformat() if last else None, state=last and last["state"],
                 plan=last and last["plan"], settings=last and last["settings"])
     ranks = {}
@@ -92,7 +94,8 @@ def build_job(conn, settings, account, target) -> dict:
                                 (min(p.since for p in ledger.positions.values()),))
             ranks = {row["day"].isoformat(): {c: row["ranks"][c] for c in ledger.positions if c in row["ranks"]}
                      for row in rows}
-    return dict(target=target.isoformat(), settings=engine_settings(settings), account=info, ranks=ranks)
+    used = B_SETTINGS if account["algorithm"] == "B" else engine_settings(settings)
+    return dict(target=target.isoformat(), settings=used, account=info, ranks=ranks)
 
 
 def manual_ledger(conn, account, until):
@@ -183,7 +186,7 @@ def save(conn, job, account_id, result) -> bool:
                 "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (account_id, row["day"], equity, equity - stock - kodex, stock, kodex, row["etf_q"], kodex_price,
                  number(row["kospi"]), max(peak, equity),
-                 number(result["plan"]["L"], Decimal("0.000001")) if final else None, row["missed"], row["killed"],
+                 number(result.get("limit", result["plan"]["L"]), Decimal("0.000001")) if final else None, row["missed"], row["killed"],
                  *((Jsonb(job["settings"]), Json(result["state"]), Json(result["plan"]),
                     Jsonb(prices | {bot_ledger.KODEX: str(kodex_price)})) if final else (None,) * 4)))
             for seq, t in enumerate(row["trades"], 1):
@@ -277,9 +280,9 @@ def execute(conn, run, settings, account):
 
 def tick(conn, now) -> bool:
     """One look at the database. Returns True when a run was started."""
-    problem = engine_problem()
-    beat(conn, problem)
     settings, account = current(conn)
+    problem = engine_problem(account["algorithm"])
+    beat(conn, problem)
     run = conn.execute("SELECT * FROM bot_runs WHERE status = 'requested'").fetchone()
     if not settings["enabled"]:
         if run:

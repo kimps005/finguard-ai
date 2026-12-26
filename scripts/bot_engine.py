@@ -3,7 +3,8 @@
     python scripts/bot_engine.py <engine dir> <job.json> <result.json>
 
 scripts/bot_worker.py starts this. The engine (v25_bot.py, v25_data.py) lives outside the repository and is only
-imported, never edited; its `run` command and its record/ folder are not used. Numbers here are the engine's floats;
+imported, never edited; its `run` command and its record/ folder are not used. An account that follows bot B also needs
+v90_live.py, which wraps the same engine; its `run` command and its live/ folder are not used either. Numbers here are the engine's floats;
 the worker converts them to Decimal before they reach the database. Nothing here can send an order.
 """
 
@@ -28,6 +29,9 @@ WHY = {
     "쓰지 않음": "KODEX 200을 쓰지 않도록 정했습니다", "점수 상위 5": "점수가 상위 5위 안입니다",
     "거래 없음이나 상한가": "거래가 멈췄거나 상한가입니다", "이미 보유": "이미 들고 있거나 그날 판 종목입니다",
     "자리 없음": "더 담을 자리가 없습니다", "1주도 못 삼": "1주 값이 한 종목에 쓸 돈보다 큽니다",
+}
+QUICK_WHY = {
+    "만기": "산 지 5거래일이 됐습니다", "5거래일이 됨": "산 지 5거래일이 됐습니다", "총투자 한도": "총투자 한도를 넘었습니다",
 }
 
 
@@ -105,12 +109,13 @@ def tomorrow(bot, z, state):
     return out
 
 
-def raw_price(z, i):
-    """Last known unadjusted close."""
+def raw_price(z, i, until=None):
+    """Last known unadjusted close, up to row `until` (the last row when left out)."""
     import numpy as np
-    column = z.won[-30:, i]
+    until = len(z.D) - 1 if until is None else until
+    column = z.won[max(0, until - 29):until + 1, i]
     known = column[np.isfinite(column)]
-    return float(known[-1]) if len(known) else float(z.C[-1, i])
+    return float(known[-1]) if len(known) else float(z.C[until, i])
 
 
 def actions(bot, z, state, plan, kodex, slip, names, excluded):
@@ -233,16 +238,118 @@ def typed_in(bot, z, job, slip):
     return state, hits, rows
 
 
+def b_ready(live, target):
+    """Bot B's own models are learned once a year by hand. It looks one calendar day ahead, as v90_bot.book does."""
+    folder = live.v.MODEL / str((datetime.fromisoformat(target) + timedelta(days=1)).year)
+    names = ["l.pkl", "d_0_1.json", *(f"d_{k}_{seed}.txt" for k in range(3) for seed in live.m.SEEDS)]
+    return all((folder / name).exists() for name in names)
+
+
+def b_events(z, p, d, events):
+    """v90_live's events in the shape of the plain engine's: the quick trades get a part and an unadjusted price."""
+    at, out = {c: i for i, c in enumerate(z.codes)}, []
+    for e in events:
+        if e["what"] == "D매수":
+            e = e | dict(what="매수", part="quick", why="지정가까지 내려와 샀습니다")
+        elif e["what"] == "D매도":
+            i = at[e["code"]]
+            gone = e["why"] == "상장폐지"
+            price = raw_price(z, i, d - 1) if gone else float(z.won[d, i]) * float(p.O[d, i]) / float(p.C[d, i])
+            e = e | dict(what="매도", part="quick", why=QUICK_WHY.get(e["why"], e["why"]), won=price)
+        out.append(e)
+    return out
+
+
+def b_actions(live, z, p, state, plan, names):
+    """v90_live's to-do list as rows, plus what it leaves out: the stocks it wanted but cannot buy, and why."""
+    seen, fill = [], live.fill
+
+    def listen(*args):
+        after, events = fill(*args)
+        seen.extend(events)
+        return after, events
+
+    live.fill = listen            # preview() fills the plan on an invented next day; its events hold the reasons.
+    try:
+        todo = live.preview(z, p, state, plan, names)
+    finally:
+        live.fill = fill
+    at, close = {c: i for i, c in enumerate(z.codes)}, len(z.D) - 1
+    price = lambda c: float(z.ec[close]) if c == KODEX else raw_price(z, at[c])
+    name = lambda c: "KODEX 200" if c == KODEX else str(names.get(c, c))
+    row = lambda side, q, reason, **more: dict(side=side, code=q["code"], name=name(q["code"]), q=q["주"],
+                                               price=price(q["code"]), reason=why(reason), part="long", limit=None) | more
+    out = [row("sell", q, QUICK_WHY.get(q["까닭"], q["까닭"]), part="quick" if q["쪽"] == "단타" else "long") for q in todo["팔기"]]
+    out += [row("buy", q, q.get("까닭") or "점수 상위 5", limit=q["지정가"]) for q in todo["사기"]]
+    out += [row("buy", q, "단타 모델이 골랐습니다", part="quick", price=q["값"], limit=q["값"]) for q in todo["지정가"]]
+    sold = {q["code"] for q in out if q["side"] == "sell" and q["part"] == "long"}
+    out += [row("skip", dict(code=e["code"], 주=None), e["why"]) for e in seen if e["what"] == "안 삼"]
+    out += [row("skip", dict(code=c, 주=None), "팔아야 하지만 거래가 멈춰 있습니다", price=None) for c in plan["sells"] if c not in sold]
+    return out
+
+
+def b_holdings(live, z, state, plan, todo, names):
+    """Long holdings as the plain engine shows them, then the quick ones, which have no stop price and no score."""
+    t, px, at = len(z.D) - 1, live.x.NOW["px"], live.x.NOW["at"]
+    selling = {a["code"]: a["reason"] for a in todo if a["side"] == "sell" and a["part"] == "quick"}
+    out = holdings(live.b, z, state, plan, live.b.SIZE[live.BOT]["stop"], live.SLIP, names)
+    for c, h in state["dh"].items():
+        close = float(px.C[t, at[c]])
+        price, change = raw_price(z, at[c]), close / h["b"]
+        out.append(dict(code=c, name=str(names.get(c, c)), part="quick", q=max(1, round(h["u"] * close / price)),
+                        bought=str(px.D[h["e"]].date()), buy=price / change, price=price, value=h["u"] * close,
+                        change=change - 1, stop=None, top=None, days=t - h["e"] + 1, sell=selling.get(c)))
+    return out
+
+
+def b_market(live, day):
+    """Bot B's tables for the day. v90_bot.kept would add a 130 MB copy every evening, so it only reads an existing one."""
+    if not (live.b.MODEL / day[:4] / "rows.json").exists():
+        market(live.b, day)       # Trains this year's score model, exactly as a Y account does.
+    stage("점수 계산 중")
+    kept = live.v.OUT / "cache" / f"{day}.pkl"
+    return live.v.kept(day) if kept.exists() else live.v.tables(day)
+
+
+def b_day(live, job, day):
+    """One evening of bot B, in the order of v90_live.run: fill the stored plan, handle missed days, plan the next day."""
+    z, p, names = b_market(live, day)
+    stage("할 일 만드는 중")
+    account, t, now = job["account"], len(z.D) - 1, live.x.NOW
+    z = live.ready(z, p, [z.D[t]])
+    orders = now["book"]
+    if account["state"] is None:
+        state = live.b.start(str(z.D[t].date()), account["start_cash"]) | dict(dh={})
+        days = [day_row(z, t, state, False, [], names)]
+    else:
+        state, plan, days = live.unpack(account["state"], z), account["plan"], []
+        for d in range(live.b.maps(z)[1][account["last_day"]] + 1, t + 1):
+            missed = plan["missed"]
+            state, events = live.fill(z, p, d, state, plan)
+            days.append(day_row(z, d, state, missed, b_events(z, p, d, events), names))
+            plan = live.b.plan(z, d, state, live.BOT, missed=True)
+        now["book"] = orders
+    plan = live.make(z, t, state)
+    todo = b_actions(live, z, p, state, plan, names)
+    return z, dict(days=days, state=live.pack(state, t), plan=plan, actions=todo,
+                   holdings=b_holdings(live, z, state, plan, todo, names),
+                   limit=(now["wy"] + now["wd"]) * plan["L"])     # The most both parts together may invest.
+
+
 def compute(engine, job):
-    import numpy as np
     sys.path.insert(0, str(engine))
     stage("엔진 여는 중")
+    live = None
+    if job["account"].get("algorithm") == "B":
+        import v90_live as live   # First: it sets its own thread limits before the engine loads.
     import v25_bot as bot
     import v25_data as data
     holder = lock(data.V25 / "lock")
     if holder is None:
         return dict(status="not_ready", reason="엔진이 다른 곳에서 이미 돌고 있습니다")
     try:
+        if live and not b_ready(live, job["target"]):
+            raise data.NotReady("봇 B가 이 해에 쓸 모델이 아직 없습니다. 모델을 새로 배운 뒤에 계산할 수 있습니다")
         stage("자료 받는 중")
         day = data.update(datetime.now(), lambda *a: print(*a, flush=True))[0]
         iso = f"{day[:4]}-{day[4:6]}-{day[6:]}"
@@ -254,6 +361,9 @@ def compute(engine, job):
         if datetime.now() >= end:
             raise data.NotReady("다음 장이 이미 열려 할 일을 늦게 만들지 않습니다")
         stage("계산 준비 중")
+        if live:
+            z, made = b_day(live, job, day)
+            return finished(bot, data, end, z, iso, made)
         z, names = market(bot, day)
         stage("할 일 만드는 중")
         settings, slip, t = job["settings"], bot.SLIPS[0][0], len(z.D) - 1
@@ -273,15 +383,20 @@ def compute(engine, job):
         else:
             rows = [r | dict(sell=why(plan["sells"][r["code"]]) if r["code"] in plan["sells"] else None) for r in rows]
         todo = actions(bot, z, state, plan, settings["kodex"], slip, names, excluded)
-        top = bot.ranks(z, t)[0]
-        ranks = {str(c): round(float(r), 10) for c, r in zip(z.codes, top) if np.isfinite(r)}
-        if datetime.now() >= end:
-            raise data.NotReady("계산이 끝나기 전에 장이 열렸습니다")
-        return dict(status="done", day=iso, days=days, state=state, plan=plan, holdings=rows, actions=todo, ranks=ranks)
+        return finished(bot, data, end, z, iso, dict(days=days, state=state, plan=plan, holdings=rows, actions=todo))
     except data.NotReady as exc:
         return dict(status="not_ready", reason=str(exc))
     finally:
         holder.close()
+
+
+def finished(bot, data, end, z, iso, made):
+    import numpy as np
+    top = bot.ranks(z, len(z.D) - 1)[0]
+    ranks = {str(c): round(float(r), 10) for c, r in zip(z.codes, top) if np.isfinite(r)}
+    if datetime.now() >= end:
+        raise data.NotReady("계산이 끝나기 전에 장이 열렸습니다")
+    return dict(status="done", day=iso, **made, ranks=ranks)
 
 
 def main(engine, job_file, result_file):

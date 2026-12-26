@@ -70,6 +70,9 @@ def test_a_missing_engine_is_explained(monkeypatch, tmp_path):
     assert "폴더가 없습니다" in bot_worker.engine_problem()
     monkeypatch.setenv("BOT_ENGINE_DIR", str(tmp_path))
     assert "v25_bot.py" in bot_worker.engine_problem()
+    for name in ("v25_bot.py", "v25_data.py"):
+        (tmp_path / name).write_text("")
+    assert bot_worker.engine_problem() is None and "v90_live.py" in bot_worker.engine_problem("B")
 
 
 # ---------------------------------------------------------------- with PostgreSQL
@@ -104,6 +107,9 @@ def bot(db, database, tmp_path, monkeypatch):
     shutil.copytree(ROOT / "tests" / "fake_bot_engine", engine)
     (engine / "model" / "2026").mkdir(parents=True)
     (engine / "model" / "2026" / "rows.json").write_text("{}")
+    (engine / "b_model" / "2026").mkdir(parents=True)
+    for name in ("l.pkl", "d_0_1.json", *(f"d_{k}_{seed}.txt" for k in range(3) for seed in (1, 2, 3))):
+        (engine / "b_model" / "2026" / name).write_text("")
     monkeypatch.setenv("BOT_ENGINE_DIR", str(engine))
     with psycopg.connect(dsn, autocommit=True, row_factory=dict_row, prepare_threshold=None) as conn:
         conn.execute(f"SET search_path TO {schema}, public")
@@ -359,6 +365,68 @@ def test_the_virtual_record_counts_real_sales_of_the_open_account_only(bot):
     assert call("PUT", "/settings", json=SETTINGS | {"mode": "manual"}).json()["record"]["count"] == 0
     call("PUT", "/settings", json=SETTINGS)
     assert call("POST", "/restart", json={"mode": "virtual", "start_cash": "100000", "confirm": True}).json()["record"]["count"] == 0
+
+
+def follow_b(bot, cash=1_000_000):
+    """An open virtual account that follows bot B."""
+    bot.conn.execute("UPDATE bot_accounts SET algorithm = 'B', start_cash = %s WHERE mode = 'virtual' AND closed_at IS NULL", (cash,))
+
+
+def test_bot_b_keeps_a_long_and_a_quick_holding_of_one_stock_apart(bot):
+    follow_b(bot)
+    turn_on()
+    bot.evening("2026-11-03")
+    assert bot.last_run()["status"] == "done"
+    todo = [(a["side"], a["stock_code"], a["part"], a["limit_price"]) for a in call("GET").json()["actions"]]
+    assert todo == [("buy", "000010", "long", None), ("buy", "000020", "long", "7999.20"), ("buy", "069500", "long", None),
+                    ("buy", "000010", "quick", "4949.00"), ("buy", "000040", "quick", "2969.00")]
+    (day,) = bot.rows("SELECT * FROM bot_days")
+    assert day["state"]["dh"] == {} and day["plan"]["d"] == [["000010", 2, 4949.0], ["000040", 2, 2969.0]]
+    assert day["settings"]["per"] == .0625 and day["invest_limit"] == 1
+
+    (bot.engine / "dip.txt").write_text("2026-11-04")           # Both quick orders are reached
+    bot.evening("2026-11-04")
+    body = call("GET").json()
+    held = {(h["stock_code"], h["part"]): h for h in body["holdings"]}
+    assert set(held) == {("000010", "long"), ("000020", "long"), ("000010", "quick"), ("000040", "quick")}
+    assert held["000010", "quick"]["buy_price"] == "4949.00" and held["000010", "quick"]["stop_price"] is None
+    assert held["000010", "long"]["stop_price"] is not None and held["000010", "quick"]["held_days"] == 1
+    s = body["summary"]
+    assert D(s["cash"]) + D(s["stock_value"]) + D(s["kodex_value"]) == D(s["equity"])
+    assert abs(sum(D(h["value"]) for h in held.values()) - D(s["stock_value"])) < D("0.05")
+    cards = {(c["stock_code"], c["part"]): c for c in body["signals"]["cards"]}
+    assert cards["000010", "quick"]["signal"] == cards["000010", "long"]["signal"] == "hold"
+    assert "11월 11일 시가에 팝니다" in cards["000010", "quick"]["exit"]
+
+
+def test_bot_b_sells_quick_holdings_on_the_fifth_day_even_when_days_were_missed(bot):
+    follow_b(bot)
+    turn_on()
+    bot.evening("2026-11-03")
+    (bot.engine / "dip.txt").write_text("2026-11-04")
+    bot.evening("2026-11-04")
+    bot.evening("2026-11-10")
+    body = call("GET").json()
+    due = [(a["stock_code"], a["reason"]) for a in body["actions"] if a["side"] == "sell" and a["part"] == "quick"]
+    assert due == [("000010", "산 지 5거래일이 됐습니다"), ("000040", "산 지 5거래일이 됐습니다")]
+    bot.evening("2026-11-13")
+    trades = bot.rows("SELECT day, stock_code, part, return_pct FROM bot_trades WHERE side = 'sell' AND part = 'quick' ORDER BY seq")
+    assert [(str(t["day"]), t["stock_code"]) for t in trades] == [("2026-11-11", "000010"), ("2026-11-11", "000040")]
+    assert [r["missed"] for r in bot.rows("SELECT missed FROM bot_days ORDER BY day")] == [
+        False, False, False, True, True, True, False, True, True]
+    record = call("GET").json()["record"]
+    assert [(s["stock_code"], s["part"]) for s in record["stocks"]] == [("000040", "quick"), ("000010", "quick")]
+    assert record["stocks"][1]["trades"][0]["bought_on"] == "2026-11-04"
+
+
+def test_bot_b_says_so_when_this_years_models_are_missing(bot):
+    follow_b(bot)
+    turn_on()
+    (bot.engine / "b_model" / "2026" / "l.pkl").unlink()
+    (bot.engine / "today.txt").write_text("crash")              # It must stop before it downloads anything
+    bot_worker.tick(bot.conn, datetime(2026, 11, 3, 21, tzinfo=KST))
+    assert bot.last_run()["status"] == "failed" and "모델이 아직 없습니다" in bot.last_run()["reason"]
+    assert bot.rows("SELECT * FROM bot_days") == []
 
 
 def test_the_manual_record_and_signals_follow_fills_and_forget_removed_ones(bot):
