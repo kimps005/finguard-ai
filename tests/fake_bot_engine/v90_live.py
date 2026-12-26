@@ -28,7 +28,8 @@ def tables(day):
     return z, p, q.long.set_index("code").name
 
 
-v = SimpleNamespace(OUT=b.data.HERE / "b_out", MODEL=b.data.HERE / "b_model", tables=tables)
+v = SimpleNamespace(OUT=b.data.HERE / "b_out", MODEL=b.data.HERE / "b_model", tables=tables,
+                    next_day=lambda d: d + pd.Timedelta(days=1))
 
 
 def ready(z, p, days):

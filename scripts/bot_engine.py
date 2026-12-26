@@ -238,11 +238,16 @@ def typed_in(bot, z, job, slip):
     return state, hits, rows
 
 
-def b_ready(live, target):
-    """Bot B's own models are learned once a year by hand. It looks one calendar day ahead, as v90_bot.book does."""
-    folder = live.v.MODEL / str((datetime.fromisoformat(target) + timedelta(days=1)).year)
-    names = ["l.pkl", "d_0_1.json", *(f"d_{k}_{seed}.txt" for k in range(3) for seed in live.m.SEEDS)]
-    return all((folder / name).exists() for name in names)
+def b_models(live, z):
+    """Bot B learns its own models once a year, before the first evening that plans a day of the new year.
+
+    The rows come from the year before, so a run that starts late still names that year's last trading day.
+    """
+    year = live.v.next_day(z.D[-1]).year
+    folder = live.v.MODEL / str(year)
+    if not (folder / "l.pkl").exists() or len(list(folder.glob("d_*.txt"))) < 9:
+        stage("새해 모델 학습 중")
+        live.v.train(year, f"{z.D[z.D.year < year][-1]:%Y%m%d}")
 
 
 def b_events(z, p, d, events):
@@ -314,6 +319,7 @@ def b_market(live, day):
 def b_day(live, job, day):
     """One evening of bot B, in the order of v90_live.run: fill the stored plan, handle missed days, plan the next day."""
     z, p, names = b_market(live, day)
+    b_models(live, z)
     stage("할 일 만드는 중")
     account, t, now = job["account"], len(z.D) - 1, live.x.NOW
     z = live.ready(z, p, [z.D[t]])
@@ -348,8 +354,6 @@ def compute(engine, job):
     if holder is None:
         return dict(status="not_ready", reason="엔진이 다른 곳에서 이미 돌고 있습니다")
     try:
-        if live and not b_ready(live, job["target"]):
-            raise data.NotReady("봇 B가 이 해에 쓸 모델이 아직 없습니다. 모델을 새로 배운 뒤에 계산할 수 있습니다")
         stage("자료 받는 중")
         day = data.update(datetime.now(), lambda *a: print(*a, flush=True))[0]
         iso = f"{day[:4]}-{day[4:6]}-{day[6:]}"

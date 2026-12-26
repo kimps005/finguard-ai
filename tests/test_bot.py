@@ -6,8 +6,10 @@ from decimal import Decimal as D
 import json
 from pathlib import Path
 import shutil
+from types import SimpleNamespace
 
 import httpx
+import pandas as pd
 import psycopg
 from psycopg.rows import dict_row
 import pytest
@@ -15,7 +17,7 @@ import pytest
 from backend import bot_api, main
 from backend.market_time import KST
 from internal_headers import INTERNAL_HEADERS
-from scripts import bot_worker
+from scripts import bot_engine, bot_worker
 
 ROOT = Path(__file__).resolve().parents[1]
 TABLES = "bot_fills, bot_actions, bot_holdings, bot_trades, bot_days, bot_scores, bot_runs, bot_accounts, bot_settings_log, bot_settings, bot_worker"
@@ -110,7 +112,7 @@ def bot(db, database, tmp_path, monkeypatch):
     (engine / "model" / "2026").mkdir(parents=True)
     (engine / "model" / "2026" / "rows.json").write_text("{}")
     (engine / "b_model" / "2026").mkdir(parents=True)
-    for name in ("l.pkl", "d_0_1.json", *(f"d_{k}_{seed}.txt" for k in range(3) for seed in (1, 2, 3))):
+    for name in ("l.pkl", *(f"d_{k}_{seed}.txt" for k in range(3) for seed in (1, 2, 3))):
         (engine / "b_model" / "2026" / name).write_text("")
     monkeypatch.setenv("BOT_ENGINE_DIR", str(engine))
     with psycopg.connect(dsn, autocommit=True, row_factory=dict_row, prepare_threshold=None) as conn:
@@ -454,14 +456,18 @@ def test_bot_b_sells_quick_holdings_on_the_fifth_day_even_when_days_were_missed(
     assert record["stocks"][1]["trades"][0]["bought_on"] == "2026-11-04"
 
 
-def test_bot_b_says_so_when_this_years_models_are_missing(bot):
+def test_bot_b_learns_a_missing_model_from_the_year_before(bot):
     follow_b(bot)
     turn_on()
-    (bot.engine / "b_model" / "2026" / "l.pkl").unlink()
-    (bot.engine / "today.txt").write_text("crash")              # It must stop before it downloads anything
-    bot_worker.tick(bot.conn, datetime(2026, 11, 3, 21, tzinfo=KST))
-    assert bot.last_run()["status"] == "failed" and "모델이 아직 없습니다" in bot.last_run()["reason"]
-    assert bot.rows("SELECT * FROM bot_days") == []
+    bot.evening("2026-11-03")
+    assert bot.last_run()["status"] == "done" and not (bot.engine / "b_model" / "2027").exists()
+
+    learned = []
+    live = SimpleNamespace(v=SimpleNamespace(MODEL=bot.engine / "b_model", next_day=lambda d: pd.Timestamp(2027, 1, 5),
+                                             train=lambda *args: learned.append(args)))
+    for days in (["2026-12-29", "2026-12-30"], ["2026-12-30", "2027-01-04"]):      # On time, then a late start
+        bot_engine.b_models(live, SimpleNamespace(D=pd.DatetimeIndex(days)))
+    assert learned == [(2027, "20261230"), (2027, "20261230")]
 
 
 def test_the_manual_record_and_signals_follow_fills_and_forget_removed_ones(bot):
