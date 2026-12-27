@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Search, X } from "lucide-react";
 import {
-  SMALL_START, perStockOfB, percentToRatio, ratioToPercent, wonText, type Algorithm, type BotView, type Excluded, type Mode, type Tuning as Values,
+  SMALL_START, isMixed, perStockOfC, percentToRatio, ratioToPercent, wonText, type Algorithm, type BotView, type Excluded, type Mode, type Tuning as Values,
 } from "../../lib/bot";
 import type { StockSearchResult } from "../../lib/chat-stream";
 import { PIN_HEADER } from "../../lib/use-pin";
@@ -20,7 +20,7 @@ const LEVELS = [
 ];
 
 const ALGORITHMS: { value: Algorithm; label: string; text: string }[] = [
-  { value: "B", label: "봇 B", text: "돈을 둘로 나눠 반은 오래 들 종목에, 반은 5거래일 단타에 씁니다. 지정가로 삽니다." },
+  { value: "C", label: "봇 C", text: "오래 들 종목과 5거래일 단타에 돈을 나눠 씁니다. 코스피가 최근 200일 평균보다 높으면 오래 들기에 70%, 낮으면 단타에 70%를 줍니다. 대부분 지정가로 삽니다." },
   { value: "Y", label: "봇 Y", text: "오래 들 종목만 시가에 삽니다. 비율과 손절 같은 값을 조정할 수 있습니다." },
 ];
 
@@ -81,7 +81,7 @@ function StockPicker({ pin, onPick }: { pin: string; onPick: (stock: Excluded) =
 function Restart({ mode, current, algorithm, send }: { mode: Mode; current: string; algorithm: Algorithm; send: Send }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [amount, setAmount] = useState(current);
-  const [picked, setPicked] = useState<Algorithm>("B");
+  const [picked, setPicked] = useState<Algorithm>("C");
   const next = mode === "virtual" ? picked : "Y";
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -120,8 +120,8 @@ function Restart({ mode, current, algorithm, send }: { mode: Mode; current: stri
       </div>
       <p id="start-cash-note" className="field-note">
         {!valid ? "10만 원부터 1억 원까지 적을 수 있습니다."
-          : next === "B"
-            ? `봇 B는 한 종목에 평가액의 6.25%만 씁니다. 이 금액이면 ${wonText(`${perStockOfB(Number(amount))}`)}이고, 1주 값이 이보다 비싼 종목은 못 삽니다.`
+          : next === "C"
+            ? `봇 C는 한 종목에 평가액의 3.75%나 8.75%를 씁니다. 이 금액이면 ${perStockOfC(Number(amount)).map((won) => wonText(`${won}`)).join("이나 ")}이고, 1주 값이 이보다 비싼 종목은 못 삽니다.`
           : Number(amount) < SMALL_START
             ? "30만 원보다 적으면 1주 값이 비싸서 고른 종목을 대부분 못 삽니다. 최근 1년 추천 종목 가운데 1주 값이 1만 원 이하는 7%, 3만 원 이하는 34%였습니다."
             : "금액을 바꾸면 계좌를 처음부터 다시 시작합니다."}
@@ -139,18 +139,18 @@ function Restart({ mode, current, algorithm, send }: { mode: Mode; current: stri
   );
 }
 
-function FixedRules() {
+function FixedRules({ algorithm }: { algorithm: Algorithm }) {
   return (
     <div className="field">
-      <span className="field-title">봇 B의 정해진 값</span>
+      <span className="field-title">봇 {algorithm}의 정해진 값</span>
       <dl className="fixed-rules">
-        <div><dt>한 종목에 쓰는 돈</dt><dd>평가액의 6.25%</dd></div>
+        <div><dt>한 종목에 쓰는 돈</dt><dd>{algorithm === "C" ? "평가액의 3.75%나 8.75%(시장에 따라)" : "평가액의 6.25%"}</dd></div>
         <div><dt>손절</dt><dd>오래 드는 종목만 15%</dd></div>
         <div><dt>현금을 남기는 정도</dt><dd>안정</dd></div>
         <div><dt>KODEX 200</dt><dd>남는 돈으로 삼</dd></div>
         <div><dt>사지 않을 종목</dt><dd>정할 수 없음</dd></div>
       </dl>
-      <p className="field-note">봇 B는 이 값들로만 시험했습니다. 하나라도 바꾸면 시험하지 않은 다른 봇이 되므로 여기서 바꿀 수 없습니다. 값을 바꾸고 싶으면 아래에서 봇 Y로 다시 시작하세요.</p>
+      <p className="field-note">봇 {algorithm}는 이 값들로만 시험했습니다. 하나라도 바꾸면 시험하지 않은 다른 봇이 되므로 여기서 바꿀 수 없습니다. 값을 바꾸고 싶으면 아래에서 봇 Y로 다시 시작하세요.</p>
     </div>
   );
 }
@@ -164,8 +164,9 @@ export default function Tuning({ view, pin, send }: { view: BotView; pin: string
   // 화면은 주기적으로 새로 읽지만, 저장된 값이 실제로 바뀐 때만 입력 칸을 다시 채운다.
   useEffect(() => setDraft(JSON.parse(savedKey)), [savedKey]);
 
-  // 봇 B는 정해진 값으로만 돈다. 저장할 때도 저장된 값을 그대로 보내고 계좌 방식만 바꾼다.
-  const fixed = view.settings.algorithm[draft.mode] === "B";
+  // 봇 B와 C는 정해진 값으로만 돈다. 저장할 때도 저장된 값을 그대로 보내고 계좌 방식만 바꾼다.
+  const algorithm = view.settings.algorithm[draft.mode];
+  const fixed = isMixed(algorithm);
   const values = fixed ? draftOf(draft.mode, view.settings) : draft;
   const defaults = draftOf(draft.mode, view.defaults);
   const isDefault = JSON.stringify(draft) === JSON.stringify(defaults);
@@ -187,7 +188,7 @@ export default function Tuning({ view, pin, send }: { view: BotView; pin: string
 
   return (
     <section className="sheet tuning" aria-labelledby="tuning-title">
-      <div className="block-head"><h2 id="tuning-title">조정</h2><p>{fixed ? "봇 B는 정해진 값으로만 돕니다." : "바꾼 값은 다음 계산부터 씁니다."}</p></div>
+      <div className="block-head"><h2 id="tuning-title">조정</h2><p>{fixed ? `봇 ${algorithm}는 정해진 값으로만 돕니다.` : "바꾼 값은 다음 계산부터 씁니다."}</p></div>
       <form onSubmit={save}>
         <fieldset className="field">
           <legend>계좌 방식</legend>
@@ -199,7 +200,7 @@ export default function Tuning({ view, pin, send }: { view: BotView; pin: string
           <p className="field-note">{MODES.find((mode) => mode.value === draft.mode)!.text} 두 방식의 기록은 따로 남습니다.</p>
         </fieldset>
 
-        {fixed ? <FixedRules /> : <>
+        {fixed ? <FixedRules algorithm={algorithm} /> : <>
         <div className="field">
           <label htmlFor="per-stock">종목당 비율(%)</label>
           <input id="per-stock" inputMode="decimal" value={draft.per} aria-invalid={!per} onChange={(event) => change({ per: event.target.value })} />

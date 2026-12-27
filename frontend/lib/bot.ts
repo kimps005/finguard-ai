@@ -2,7 +2,7 @@ import type { DecimalString } from "./chat-stream.ts";
 
 export type Mode = "virtual" | "manual";
 /** Y: 오래 드는 봇. B: Y에 지정가 매수를 얹고 단타를 함께 하는 봇(가상 계좌만). */
-export type Algorithm = "Y" | "B";
+export type Algorithm = "Y" | "B" | "C";
 /** long: 오래 드는 몫, quick: 지정가로 사서 5거래일 뒤 파는 단타 몫. 한 종목이 양쪽에 있을 수 있다. */
 export type Part = "long" | "quick";
 export type Excluded = { code: string; name: string };
@@ -162,13 +162,16 @@ export const signalName: Record<Signal, string> = { sell: "팔기", buy: "사기
 
 export const partName: Record<Part, string> = { long: "오래 들기", quick: "단타" };
 
-/** 봇 B에서만 붙이는 표시. Y는 모두 오래 드는 종목이고, KODEX 200은 남는 돈을 넣어 두는 곳이라 붙이지 않는다. */
+/** 오래 들기와 단타를 함께 하고, 값을 바꿀 수 없는 봇. */
+export const isMixed = (algorithm: Algorithm): boolean => algorithm !== "Y";
+
+/** 봇 B와 C에서만 붙이는 표시. Y는 모두 오래 드는 종목이고, KODEX 200은 남는 돈을 넣어 두는 곳이라 붙이지 않는다. */
 export function partLabel(algorithm: Algorithm, part: Part, code: string): string | null {
-  return algorithm === "B" && code !== "069500" ? partName[part] : null;
+  return isMixed(algorithm) && code !== "069500" ? partName[part] : null;
 }
 
-/** 봇 B가 한 종목에 쓰는 돈: 평가액의 6.25%, 곧 16분의 1. */
-export const perStockOfB = (startCash: number): number => Math.floor(startCash / 16);
+/** 봇 C가 비중이 작은 쪽의 한 종목에 쓰는 돈(평가액의 3.75%)과 큰 쪽의 한 종목에 쓰는 돈(8.75%). */
+export const perStockOfC = (startCash: number): [number, number] => [Math.floor(startCash * 3 / 80), Math.floor(startCash * 7 / 80)];
 
 export type Notice = { current: boolean; title: string | null; detail: string | null };
 
