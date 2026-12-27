@@ -52,6 +52,7 @@ def test_settings_outside_the_range_are_rejected_before_the_database(change):
     {"mode": "manual", "start_cash": "100000", "confirm": True, "algorithm": "C"},
     {"mode": "manual", "start_cash": "100000", "confirm": True, "algorithm": "E"},
     {"mode": "manual", "start_cash": "100000", "confirm": True, "algorithm": "S"},
+    {"mode": "manual", "start_cash": "100000", "confirm": True, "algorithm": "M"},
     {"mode": "virtual", "start_cash": "100000", "confirm": True, "algorithm": "D"},
 ])
 def test_restart_needs_a_sane_amount_and_a_confirmation(body):
@@ -443,25 +444,36 @@ def test_bot_s_reports_the_smaller_part_it_may_invest(bot):
     assert "v124_live.py" in bot_worker.engine_problem("S") and bot_worker.engine_problem("E") is None
 
 
-def test_restart_follows_e_unless_told_otherwise_and_old_accounts_stay_y(bot):
+def test_bot_m_plans_with_the_lowered_limit(bot):
+    follow_b(bot, algorithm="M")
+    turn_on()
+    bot.evening("2026-11-03")
+    assert bot.last_run()["status"] == "done"
+    (day,) = bot.rows("SELECT * FROM bot_days")
+    assert day["plan"]["L"] == .4 and day["settings"]["per"] == .0875
+    (bot.engine / "v135_live.py").unlink()
+    assert "v135_live.py" in bot_worker.engine_problem("M") and bot_worker.engine_problem("E") is None
+
+
+def test_restart_follows_m_unless_told_otherwise_and_old_accounts_stay_y(bot):
     turn_on()
     bot.evening("2026-11-03")
     assert call("GET").json()["settings"]["algorithm"] == {"virtual": "Y", "manual": "Y"}
     body = call("POST", "/restart", json={"mode": "virtual", "start_cash": "1000000", "confirm": True}).json()
-    assert body["settings"]["algorithm"] == {"virtual": "E", "manual": "Y"} and body["summary"] is None
+    assert body["settings"]["algorithm"] == {"virtual": "M", "manual": "Y"} and body["summary"] is None
     body = call("POST", "/restart", json={"mode": "manual", "start_cash": "500000", "confirm": True}).json()
-    assert body["settings"]["algorithm"] == {"virtual": "E", "manual": "Y"}
+    assert body["settings"]["algorithm"] == {"virtual": "M", "manual": "Y"}
     assert [(a["mode"], a["algorithm"]) for a in bot.rows("SELECT * FROM bot_accounts ORDER BY id")] == [
-        ("virtual", "Y"), ("manual", "Y"), ("virtual", "E"), ("manual", "Y")]
+        ("virtual", "Y"), ("manual", "Y"), ("virtual", "M"), ("manual", "Y")]
     bot.evening("2026-11-03")
     days = bot.rows("SELECT account_id, state FROM bot_days ORDER BY account_id")
     assert [(d["account_id"], "dh" in d["state"]) for d in days] == [(1, False), (3, True)]
-    for algorithm in ("B", "C", "E", "S"):
+    for algorithm in ("B", "C", "E", "S", "M"):
         with pytest.raises(psycopg.errors.CheckViolation):
             bot.conn.execute("UPDATE bot_accounts SET algorithm = %s WHERE mode = 'manual'", (algorithm,))
 
 
-@pytest.mark.parametrize("algorithm", ["B", "C", "E", "S"])
+@pytest.mark.parametrize("algorithm", ["B", "C", "E", "S", "M"])
 def test_fixed_bots_cannot_be_tuned_but_the_account_kind_can_still_change(bot, algorithm):
     follow_b(bot, algorithm=algorithm)
     for change in (dict(per_stock="0.20"), dict(stop_loss="0.10"), dict(cash_level=6), dict(use_kodex=False),
