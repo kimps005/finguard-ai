@@ -21,6 +21,7 @@ const LEVELS = [
 
 const ALGORITHMS: { value: Algorithm; label: string; text: string }[] = [
   { value: "E", label: "봇 E", text: "봇 C와 같지만, 단타 종목을 고르는 모델이 최근 해의 자료를 더 무겁게 배웁니다. 과거 시험에서 1년 동안 손해로 끝난 때가 C보다 적었고, 2026년 수익은 C보다 낮았습니다." },
+  { value: "S", label: "봇 S(안전형)", text: "봇 E에서 단타를 4분의 1로 줄이고 오래 들 종목을 조금 더 삽니다. 과거 시험에서 가장 크게 떨어진 폭이 평균 35%에서 27%로 줄었고, 수익도 함께 줄었습니다." },
   { value: "C", label: "봇 C", text: "오래 들 종목과 5거래일 단타에 돈을 나눠 씁니다. 코스피가 최근 200일 평균보다 높으면 오래 들기에 70%, 낮으면 단타에 70%를 줍니다. 대부분 지정가로 삽니다." },
   { value: "Y", label: "봇 Y", text: "오래 들 종목만 시가에 삽니다. 비율과 손절 같은 값을 조정할 수 있습니다." },
 ];
@@ -122,7 +123,7 @@ function Restart({ mode, current, algorithm, send }: { mode: Mode; current: stri
       <p id="start-cash-note" className="field-note">
         {!valid ? "10만 원부터 1억 원까지 적을 수 있습니다."
           : followsMarket(next)
-            ? `봇 ${next}는 한 종목에 평가액의 3.75%나 8.75%를 씁니다. 이 금액이면 ${perStockByMarket(Number(amount)).map((won) => wonText(`${won}`)).join("이나 ")}이고, 1주 값이 이보다 비싼 종목은 못 삽니다.`
+            ? `봇 ${next}는 ${next === "S" ? "오래 들 종목 하나에 평가액의 4.5%나 10.5%" : "한 종목에 평가액의 3.75%나 8.75%"}를 씁니다. 이 금액이면 ${perStockByMarket(Number(amount), next).map((won) => wonText(`${won}`)).join("이나 ")}이고, 1주 값이 이보다 비싼 종목은 못 삽니다.${next === "S" ? " 단타 종목 하나에는 평가액의 1~2%만 씁니다." : ""}`
           : Number(amount) < SMALL_START
             ? "30만 원보다 적으면 1주 값이 비싸서 고른 종목을 대부분 못 삽니다. 최근 1년 추천 종목 가운데 1주 값이 1만 원 이하는 7%, 3만 원 이하는 34%였습니다."
             : "금액을 바꾸면 계좌를 처음부터 다시 시작합니다."}
@@ -145,7 +146,7 @@ function FixedRules({ algorithm }: { algorithm: Algorithm }) {
     <div className="field">
       <span className="field-title">봇 {algorithm}의 정해진 값</span>
       <dl className="fixed-rules">
-        <div><dt>한 종목에 쓰는 돈</dt><dd>{followsMarket(algorithm) ? "평가액의 3.75%나 8.75%(시장에 따라)" : "평가액의 6.25%"}</dd></div>
+        <div><dt>한 종목에 쓰는 돈</dt><dd>{algorithm === "S" ? "오래 들기는 평가액의 4.5%나 10.5%, 단타는 1~2%(시장에 따라)" : followsMarket(algorithm) ? "평가액의 3.75%나 8.75%(시장에 따라)" : "평가액의 6.25%"}</dd></div>
         <div><dt>손절</dt><dd>오래 드는 종목만 15%</dd></div>
         <div><dt>현금을 남기는 정도</dt><dd>안정</dd></div>
         <div><dt>KODEX 200</dt><dd>남는 돈으로 삼</dd></div>
@@ -165,7 +166,7 @@ export default function Tuning({ view, pin, send }: { view: BotView; pin: string
   // 화면은 주기적으로 새로 읽지만, 저장된 값이 실제로 바뀐 때만 입력 칸을 다시 채운다.
   useEffect(() => setDraft(JSON.parse(savedKey)), [savedKey]);
 
-  // 봇 B, C, E는 정해진 값으로만 돈다. 저장할 때도 저장된 값을 그대로 보내고 계좌 방식만 바꾼다.
+  // 봇 B, C, E, S는 정해진 값으로만 돈다. 저장할 때도 저장된 값을 그대로 보내고 계좌 방식만 바꾼다.
   const algorithm = view.settings.algorithm[draft.mode];
   const fixed = isMixed(algorithm);
   const values = fixed ? draftOf(draft.mode, view.settings) : draft;
