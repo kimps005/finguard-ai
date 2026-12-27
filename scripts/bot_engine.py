@@ -7,7 +7,8 @@ imported, never edited; its `run` command and its record/ folder are not used. A
 v90_live.py, which wraps the same engine, and one that follows bot C needs v99_live.py, which changes two rules inside
 v90_live. Bot E needs v113_live.py, which puts its own quick-trade model into bot C,
 bot S needs v124_live.py, which shrinks E's quick trades (through v122_live.py) and enlarges its long part,
-and bot M needs v135_live.py, which lowers E's limit while public US market data (FRED) shows danger signs. Their `run` commands and live/ folders are not used either. Numbers here are the engine's floats;
+bot M needs v135_live.py, which lowers E's limit while public US market data (FRED) shows danger signs,
+and bot P needs v149_live.py, which averages three quick-trade models inside M and adds a deeper limit price. Their `run` commands and live/ folders are not used either. Numbers here are the engine's floats;
 the worker converts them to Decimal before they reach the database. Nothing here can send an order.
 """
 
@@ -360,6 +361,8 @@ def compute(engine, job):
         from v124_live import a as live   # Bot E's v90_live with fewer quick trades and a larger long part.
     elif job["account"].get("algorithm") == "M":
         from v135_live import a as live   # Bot E's v90_live, planning with a lower limit when US signals warn.
+    elif job["account"].get("algorithm") == "P":
+        from v149_live import a as live   # Bot M's v90_live with averaged quick-trade models and a deeper limit price.
     import v25_bot as bot
     import v25_data as data
     holder = lock(data.V25 / "lock")
