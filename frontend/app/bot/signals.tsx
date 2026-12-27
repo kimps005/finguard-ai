@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { dayText, partLabel, plainPercent, signalName, signalNotice, wonText, type BotView, type SignalCard, type SignalHolding } from "../../lib/bot";
+import { dayText, isMixed, partLabel, plainPercent, signalName, signalNotice, wonText, type BotView, type SignalCard, type SignalHolding } from "../../lib/bot";
 import type { DecimalString } from "../../lib/chat-stream";
 import type { Send } from "./bot-screen";
 import Change from "./change";
@@ -74,7 +74,7 @@ export default function Signals({ view, send }: { view: BotView; send: Send }) {
   const { signals, status, summary } = view;
   const notice = signalNotice(view);
   const manual = view.mode === "manual";
-  const mixed = view.settings.algorithm[view.mode] === "B";
+  const mixed = isMixed(view.settings.algorithm[view.mode]);
   const count = (signal: SignalCard["signal"]) => signals.cards.filter((card) => card.signal === signal).length;
   return (
     <section className="sheet signals" aria-labelledby="signals-title">

@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/bot")
 STOP_AT = Decimal("0.75")             # The engine sells everything when the account is 25% below its peak.
 WORKER_SILENT = timedelta(seconds=30)
+FIXED_BOTS = ("B", "C")
 DEFAULTS = {"per_stock": Decimal("0.10"), "stop_loss": Decimal("0.15"), "cash_level": 4, "use_kodex": True, "excluded": []}
 NO_STORE = {"Cache-Control": "no-store"}
 
@@ -63,14 +64,14 @@ class PowerBody(Body):
 class RestartBody(Body):
     mode: Literal["virtual", "manual"]
     start_cash: Decimal = Field(ge=100_000, le=100_000_000, max_digits=11, decimal_places=0)
-    algorithm: Literal["Y", "B"] | None = None      # Left out: B for the virtual account, Y for the manual one.
+    algorithm: Literal["Y", "B", "C"] | None = None      # Left out: C for the virtual account, Y for the manual one.
     confirm: Literal[True]
 
     @model_validator(mode="after")
-    def only_virtual_accounts_follow_b(self):
-        self.algorithm = self.algorithm or ("B" if self.mode == "virtual" else "Y")
-        if self.algorithm == "B" and self.mode != "virtual":
-            raise ValueError("bot B is virtual only")
+    def only_virtual_accounts_follow_b_or_c(self):
+        self.algorithm = self.algorithm or ("C" if self.mode == "virtual" else "Y")
+        if self.algorithm in FIXED_BOTS and self.mode != "virtual":
+            raise ValueError("bots B and C are virtual only")
         return self
 
 
@@ -205,7 +206,7 @@ async def snapshot(conn):
     tuning = {k: settings[k] for k in DEFAULTS}
     used = day and day["settings"]           # The rules this result was made with, not ones edited since.
     stop_loss = 1 - Decimal(str(used["stop"])) if used else settings["stop_loss"]
-    fixed = account["algorithm"] == "B"      # Bot B has no adjustable rules, so the saved ones do not concern it.
+    fixed = account["algorithm"] in FIXED_BOTS      # These have no adjustable rules, so the saved ones do not concern them.
     active = run and run["status"] in ("requested", "running")
     return {
         "enabled": settings["enabled"], "mode": settings["mode"],
@@ -278,11 +279,12 @@ async def set_power(body: PowerBody):
 async def save_settings(body: SettingsBody):
     async def change(conn):
         excluded = {item.code: item.model_dump() for item in body.excluded}
-        if body.mode == "virtual" and (await open_account(conn, "virtual"))["algorithm"] == "B":
+        follows = (await open_account(conn, "virtual"))["algorithm"] if body.mode == "virtual" else "Y"
+        if follows in FIXED_BOTS:
             saved = await one(conn, "SELECT * FROM bot_settings WHERE id = 1")
             asked = body.model_dump(exclude={"mode"}) | {"excluded": list(excluded.values())}
             if any(saved[key] != value for key, value in asked.items()):
-                raise Refused("봇 B는 정해진 값으로만 돌아 조정할 수 없습니다. 값을 바꾸려면 봇 Y로 다시 시작해 주세요.")
+                raise Refused(f"봇 {follows}는 정해진 값으로만 돌아 조정할 수 없습니다. 값을 바꾸려면 봇 Y로 다시 시작해 주세요.")
         await conn.execute(
             "UPDATE bot_settings SET mode = %s, per_stock = %s, stop_loss = %s, cash_level = %s, use_kodex = %s, "
             "excluded = %s, updated_at = now() WHERE id = 1",

@@ -49,6 +49,7 @@ def test_settings_outside_the_range_are_rejected_before_the_database(change):
     {"mode": "virtual", "start_cash": "99999", "confirm": True}, {"mode": "virtual", "start_cash": "100000001", "confirm": True},
     {"mode": "virtual", "start_cash": "100000"}, {"mode": "virtual", "start_cash": "100000", "confirm": False},
     {"mode": "manual", "start_cash": "100000", "confirm": True, "algorithm": "B"},
+    {"mode": "manual", "start_cash": "100000", "confirm": True, "algorithm": "C"},
     {"mode": "virtual", "start_cash": "100000", "confirm": True, "algorithm": "D"},
 ])
 def test_restart_needs_a_sane_amount_and_a_confirmation(body):
@@ -373,9 +374,9 @@ def test_the_virtual_record_counts_real_sales_of_the_open_account_only(bot):
     assert call("POST", "/restart", json={"mode": "virtual", "start_cash": "100000", "confirm": True}).json()["record"]["count"] == 0
 
 
-def follow_b(bot, cash=1_000_000):
-    """An open virtual account that follows bot B."""
-    bot.conn.execute("UPDATE bot_accounts SET algorithm = 'B', start_cash = %s WHERE mode = 'virtual' AND closed_at IS NULL", (cash,))
+def follow_b(bot, cash=1_000_000, algorithm="B"):
+    """An open virtual account that follows bot B, or C."""
+    bot.conn.execute("UPDATE bot_accounts SET algorithm = %s, start_cash = %s WHERE mode = 'virtual' AND closed_at IS NULL", (algorithm, cash))
 
 
 def test_bot_b_keeps_a_long_and_a_quick_holding_of_one_stock_apart(bot):
@@ -405,29 +406,43 @@ def test_bot_b_keeps_a_long_and_a_quick_holding_of_one_stock_apart(bot):
     assert "11월 11일 시가에 팝니다" in cards["000010", "quick"]["exit"] and body["signals"]["settings_changed"] is False
 
 
-def test_restart_follows_b_unless_told_otherwise_and_old_accounts_stay_y(bot):
+def test_bot_c_runs_its_own_engine_file_and_keeps_its_own_size(bot):
+    follow_b(bot, algorithm="C")
+    turn_on()
+    bot.evening("2026-11-03")
+    assert bot.last_run()["status"] == "done"
+    quick = [a["stock_code"] for a in call("GET").json()["actions"] if a["part"] == "quick"]
+    (day,) = bot.rows("SELECT * FROM bot_days")
+    assert quick == ["000040"] and day["settings"]["per"] == .0875
+    (bot.engine / "v99_live.py").unlink()
+    assert "v99_live.py" in bot_worker.engine_problem("C") and bot_worker.engine_problem("B") is None
+
+
+def test_restart_follows_c_unless_told_otherwise_and_old_accounts_stay_y(bot):
     turn_on()
     bot.evening("2026-11-03")
     assert call("GET").json()["settings"]["algorithm"] == {"virtual": "Y", "manual": "Y"}
     body = call("POST", "/restart", json={"mode": "virtual", "start_cash": "1000000", "confirm": True}).json()
-    assert body["settings"]["algorithm"] == {"virtual": "B", "manual": "Y"} and body["summary"] is None
+    assert body["settings"]["algorithm"] == {"virtual": "C", "manual": "Y"} and body["summary"] is None
     body = call("POST", "/restart", json={"mode": "manual", "start_cash": "500000", "confirm": True}).json()
-    assert body["settings"]["algorithm"] == {"virtual": "B", "manual": "Y"}
+    assert body["settings"]["algorithm"] == {"virtual": "C", "manual": "Y"}
     assert [(a["mode"], a["algorithm"]) for a in bot.rows("SELECT * FROM bot_accounts ORDER BY id")] == [
-        ("virtual", "Y"), ("manual", "Y"), ("virtual", "B"), ("manual", "Y")]
+        ("virtual", "Y"), ("manual", "Y"), ("virtual", "C"), ("manual", "Y")]
     bot.evening("2026-11-03")
     days = bot.rows("SELECT account_id, state FROM bot_days ORDER BY account_id")
     assert [(d["account_id"], "dh" in d["state"]) for d in days] == [(1, False), (3, True)]
-    with pytest.raises(psycopg.errors.CheckViolation):
-        bot.conn.execute("UPDATE bot_accounts SET algorithm = 'B' WHERE mode = 'manual'")
+    for algorithm in ("B", "C"):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            bot.conn.execute("UPDATE bot_accounts SET algorithm = %s WHERE mode = 'manual'", (algorithm,))
 
 
-def test_bot_b_cannot_be_tuned_but_the_account_kind_can_still_change(bot):
-    follow_b(bot)
+@pytest.mark.parametrize("algorithm", ["B", "C"])
+def test_bots_b_and_c_cannot_be_tuned_but_the_account_kind_can_still_change(bot, algorithm):
+    follow_b(bot, algorithm=algorithm)
     for change in (dict(per_stock="0.20"), dict(stop_loss="0.10"), dict(cash_level=6), dict(use_kodex=False),
                    dict(excluded=[{"code": "000020", "name": "다라"}])):
         refused = call("PUT", "/settings", json=SETTINGS | change)
-        assert refused.status_code == 409 and "봇 B" in refused.json()["message"]
+        assert refused.status_code == 409 and f"봇 {algorithm}" in refused.json()["message"]
     assert call("PUT", "/settings", json=SETTINGS).status_code == 200
     # The manual account keeps its own rules; going back must not carry a change into B.
     changed = SETTINGS | dict(per_stock="0.20")

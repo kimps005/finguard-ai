@@ -82,7 +82,7 @@ function Overview({ view, summary }: { view: BotView; summary: Summary }) {
           <div><dt>정지선(고점의 75%)</dt><dd>{wonText(summary.stop_equity)}</dd></div>
           <div><dt>정지선까지 남은 폭</dt><dd>{wonText(summary.to_stop)}</dd></div>
           <div><dt>고점에서</dt><dd>{changeText(summary.drawdown_pct)}</dd></div>
-          <div><dt>고점</dt><dd>{wonText(summary.peak)}</dd></div>
+          <div><dt>{view.settings.algorithm[view.mode] === "C" ? "기준 고점" : "고점"}</dt><dd>{wonText(summary.peak)}</dd></div>
         </dl>
       </div>
 

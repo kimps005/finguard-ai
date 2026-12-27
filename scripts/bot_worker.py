@@ -35,8 +35,10 @@ MAX_FAILURES = 4                      # Per trading day, for automatic runs; "ьз
 TIMEOUT = 3 * 3600
 LOCK = "hashtext('finguard.bot_worker')"
 CENT = Decimal("0.01")
-ENGINE_FILES = {"Y": ("v25_bot.py", "v25_data.py"), "B": ("v25_bot.py", "v25_data.py", "v90_live.py", "v90_bot.py")}
+ENGINE_FILES = {"Y": ("v25_bot.py", "v25_data.py"), "B": ("v25_bot.py", "v25_data.py", "v90_live.py", "v90_bot.py"),
+                "C": ("v25_bot.py", "v25_data.py", "v90_live.py", "v90_bot.py", "v91_mix.py", "v99_live.py")}
 B_SETTINGS = dict(per=.0625, stop=.85, mult=4, kodex=True, excluded=[])      # Fixed inside v90_live; kept with each day.
+C_SETTINGS = B_SETTINGS | dict(per=.0875)      # The most one stock may take; v99_live lowers a part's size to .0375 by market direction.
 
 
 def number(value, step=CENT) -> Decimal:
@@ -94,7 +96,7 @@ def build_job(conn, settings, account, target) -> dict:
                                 (min(p.since for p in ledger.positions.values()),))
             ranks = {row["day"].isoformat(): {c: row["ranks"][c] for c in ledger.positions if c in row["ranks"]}
                      for row in rows}
-    used = B_SETTINGS if account["algorithm"] == "B" else engine_settings(settings)
+    used = {"B": B_SETTINGS, "C": C_SETTINGS}.get(account["algorithm"]) or engine_settings(settings)
     return dict(target=target.isoformat(), settings=used, account=info, ranks=ranks)
 
 
