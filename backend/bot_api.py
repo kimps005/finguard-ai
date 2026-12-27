@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/bot")
 STOP_AT = Decimal("0.75")             # The engine sells everything when the account is 25% below its peak.
 WORKER_SILENT = timedelta(seconds=30)
-FIXED_BOTS = ("B", "C", "E", "S")
+FIXED_BOTS = ("B", "C", "E", "S", "M")
 DEFAULTS = {"per_stock": Decimal("0.10"), "stop_loss": Decimal("0.15"), "cash_level": 4, "use_kodex": True, "excluded": []}
 NO_STORE = {"Cache-Control": "no-store"}
 
@@ -64,14 +64,14 @@ class PowerBody(Body):
 class RestartBody(Body):
     mode: Literal["virtual", "manual"]
     start_cash: Decimal = Field(ge=100_000, le=100_000_000, max_digits=11, decimal_places=0)
-    algorithm: Literal["Y", "B", "C", "E", "S"] | None = None      # Left out: E for the virtual account, Y for the manual one.
+    algorithm: Literal["Y", "B", "C", "E", "S", "M"] | None = None      # Left out: M for the virtual account, Y for the manual one.
     confirm: Literal[True]
 
     @model_validator(mode="after")
     def only_virtual_accounts_follow_fixed_bots(self):
-        self.algorithm = self.algorithm or ("E" if self.mode == "virtual" else "Y")
+        self.algorithm = self.algorithm or ("M" if self.mode == "virtual" else "Y")
         if self.algorithm in FIXED_BOTS and self.mode != "virtual":
-            raise ValueError("bots B, C, E and S are virtual only")
+            raise ValueError("bots B, C, E, S and M are virtual only")
         return self
 
 
