@@ -2,7 +2,7 @@ import type { DecimalString } from "./chat-stream.ts";
 
 export type Mode = "virtual" | "manual";
 /** Y: 오래 드는 봇. B: Y에 지정가 매수를 얹고 단타를 함께 하는 봇(가상 계좌만). */
-export type Algorithm = "Y" | "B" | "C" | "E";
+export type Algorithm = "Y" | "B" | "C" | "E" | "S";
 /** long: 오래 드는 몫, quick: 지정가로 사서 5거래일 뒤 파는 단타 몫. 한 종목이 양쪽에 있을 수 있다. */
 export type Part = "long" | "quick";
 export type Excluded = { code: string; name: string };
@@ -165,15 +165,15 @@ export const partName: Record<Part, string> = { long: "오래 들기", quick: "�
 /** 오래 들기와 단타를 함께 하고, 값을 바꿀 수 없는 봇. */
 export const isMixed = (algorithm: Algorithm): boolean => algorithm !== "Y";
 
-/** 봇 B, C, E에서만 붙이는 표시. Y는 모두 오래 드는 종목이고, KODEX 200은 남는 돈을 넣어 두는 곳이라 붙이지 않는다. */
+/** 봇 B, C, E, S에서만 붙이는 표시. Y는 모두 오래 드는 종목이고, KODEX 200은 남는 돈을 넣어 두는 곳이라 붙이지 않는다. */
 export function partLabel(algorithm: Algorithm, part: Part, code: string): string | null {
   return isMixed(algorithm) && code !== "069500" ? partName[part] : null;
 }
 
 /** 투자 한도를 정하는 고점이 서서히 내려오고, 시장에 따라 두 쪽의 몫을 바꾸는 봇. */
-export const followsMarket = (algorithm: Algorithm): boolean => algorithm === "C" || algorithm === "E";
+export const followsMarket = (algorithm: Algorithm): boolean => ["C", "E", "S"].includes(algorithm);
 
-/** 봇 C와 E가 비중이 작은 쪽의 한 종목에 쓰는 돈(평가액의 3.75%)과 큰 쪽의 한 종목에 쓰는 돈(8.75%). */
+/** 봇 C와 E가 비중이 작은 쪽의 한 종목에 쓰는 돈(평가액의 3.75%)과 큰 쪽의 한 종목에 쓰는 돈(8.75%). 봇 S는 오래 드는 쪽만 이 값이다. */
 export const perStockByMarket = (startCash: number): [number, number] => [Math.floor(startCash * 3 / 80), Math.floor(startCash * 7 / 80)];
 
 export type Notice = { current: boolean; title: string | null; detail: string | null };

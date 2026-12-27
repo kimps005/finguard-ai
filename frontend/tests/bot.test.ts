@@ -108,14 +108,14 @@ test("each signal has one plain name", () => {
   assert.deepEqual(signalName, { sell: "팔기", buy: "사기", hold: "들고 있기", skip: "못 삼" });
 });
 
-test("only bots B, C and E label their two kinds of holdings, and never KODEX 200", () => {
+test("only bots B, C, E and S label their two kinds of holdings, and never KODEX 200", () => {
   assert.equal(partLabel("B", "long", "000010"), "오래 들기");
   assert.equal(partLabel("B", "quick", "000010"), "단타");
   assert.equal(partLabel("B", "long", "069500"), null);
   assert.equal(partLabel("Y", "long", "000010"), null);
   assert.equal(partLabel("C", "quick", "000010"), "단타");
   assert.equal(partLabel("E", "quick", "000010"), "단타");
-  assert.deepEqual((["Y", "B", "C", "E"] as const).map(followsMarket), [false, false, true, true]);
+  assert.deepEqual((["Y", "B", "C", "E", "S"] as const).map(followsMarket), [false, false, true, true, true]);
   assert.deepEqual([100_000, 1_000_000].map(perStockByMarket), [[3_750, 8_750], [37_500, 87_500]]);
 });
 

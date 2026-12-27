@@ -51,6 +51,7 @@ def test_settings_outside_the_range_are_rejected_before_the_database(change):
     {"mode": "manual", "start_cash": "100000", "confirm": True, "algorithm": "B"},
     {"mode": "manual", "start_cash": "100000", "confirm": True, "algorithm": "C"},
     {"mode": "manual", "start_cash": "100000", "confirm": True, "algorithm": "E"},
+    {"mode": "manual", "start_cash": "100000", "confirm": True, "algorithm": "S"},
     {"mode": "virtual", "start_cash": "100000", "confirm": True, "algorithm": "D"},
 ])
 def test_restart_needs_a_sane_amount_and_a_confirmation(body):
@@ -431,6 +432,17 @@ def test_bot_e_runs_its_own_engine_file_on_top_of_bot_c(bot):
     assert "v113_live.py" in bot_worker.engine_problem("E") and bot_worker.engine_problem("C") is None
 
 
+def test_bot_s_reports_the_smaller_part_it_may_invest(bot):
+    follow_b(bot, algorithm="S")
+    turn_on()
+    bot.evening("2026-11-03")
+    assert bot.last_run()["status"] == "done"
+    (day,) = bot.rows("SELECT * FROM bot_days")
+    assert day["invest_limit"] == D(str(day["plan"]["L"])) / 2
+    (bot.engine / "v122_live.py").unlink()
+    assert "v122_live.py" in bot_worker.engine_problem("S") and bot_worker.engine_problem("E") is None
+
+
 def test_restart_follows_e_unless_told_otherwise_and_old_accounts_stay_y(bot):
     turn_on()
     bot.evening("2026-11-03")
@@ -444,12 +456,12 @@ def test_restart_follows_e_unless_told_otherwise_and_old_accounts_stay_y(bot):
     bot.evening("2026-11-03")
     days = bot.rows("SELECT account_id, state FROM bot_days ORDER BY account_id")
     assert [(d["account_id"], "dh" in d["state"]) for d in days] == [(1, False), (3, True)]
-    for algorithm in ("B", "C", "E"):
+    for algorithm in ("B", "C", "E", "S"):
         with pytest.raises(psycopg.errors.CheckViolation):
             bot.conn.execute("UPDATE bot_accounts SET algorithm = %s WHERE mode = 'manual'", (algorithm,))
 
 
-@pytest.mark.parametrize("algorithm", ["B", "C", "E"])
+@pytest.mark.parametrize("algorithm", ["B", "C", "E", "S"])
 def test_fixed_bots_cannot_be_tuned_but_the_account_kind_can_still_change(bot, algorithm):
     follow_b(bot, algorithm=algorithm)
     for change in (dict(per_stock="0.20"), dict(stop_loss="0.10"), dict(cash_level=6), dict(use_kodex=False),
