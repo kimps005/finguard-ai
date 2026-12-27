@@ -1,4 +1,4 @@
--- Bot S: bot E with its quick-trade part cut to a quarter; the money freed stays in cash.
+-- Bot S: bot E with a quarter of its quick trades and a fifth more in its long holdings; the rest stays in cash.
 -- Accounts already open keep the bot they follow.
 ALTER TABLE bot_accounts
     DROP CONSTRAINT bot_accounts_algorithm_check,

@@ -173,8 +173,10 @@ export function partLabel(algorithm: Algorithm, part: Part, code: string): strin
 /** 투자 한도를 정하는 고점이 서서히 내려오고, 시장에 따라 두 쪽의 몫을 바꾸는 봇. */
 export const followsMarket = (algorithm: Algorithm): boolean => ["C", "E", "S"].includes(algorithm);
 
-/** 봇 C와 E가 비중이 작은 쪽의 한 종목에 쓰는 돈(평가액의 3.75%)과 큰 쪽의 한 종목에 쓰는 돈(8.75%). 봇 S는 오래 드는 쪽만 이 값이다. */
-export const perStockByMarket = (startCash: number): [number, number] => [Math.floor(startCash * 3 / 80), Math.floor(startCash * 7 / 80)];
+/** 봇 C와 E가 비중이 작은 쪽의 한 종목에 쓰는 돈(평가액의 3.75%)과 큰 쪽의 한 종목에 쓰는 돈(8.75%). 봇 S가 오래 들 종목에 쓰는 돈은 그 1.2배(4.5%와 10.5%)다. */
+export function perStockByMarket(startCash: number, algorithm: Algorithm): [number, number] {
+  return algorithm === "S" ? [Math.floor(startCash * 9 / 200), Math.floor(startCash * 21 / 200)] : [Math.floor(startCash * 3 / 80), Math.floor(startCash * 7 / 80)];
+}
 
 export type Notice = { current: boolean; title: string | null; detail: string | null };
 

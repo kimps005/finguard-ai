@@ -438,9 +438,9 @@ def test_bot_s_reports_the_smaller_part_it_may_invest(bot):
     bot.evening("2026-11-03")
     assert bot.last_run()["status"] == "done"
     (day,) = bot.rows("SELECT * FROM bot_days")
-    assert day["invest_limit"] == D(str(day["plan"]["L"])) / 2
-    (bot.engine / "v122_live.py").unlink()
-    assert "v122_live.py" in bot_worker.engine_problem("S") and bot_worker.engine_problem("E") is None
+    assert day["invest_limit"] == D(str(day["plan"]["L"])) / 2 and day["settings"]["per"] == .105
+    (bot.engine / "v124_live.py").unlink()
+    assert "v124_live.py" in bot_worker.engine_problem("S") and bot_worker.engine_problem("E") is None
 
 
 def test_restart_follows_e_unless_told_otherwise_and_old_accounts_stay_y(bot):
