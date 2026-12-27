@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { DELETE, GET, POST, PUT } from "../app/api/bot/[[...path]]/route.ts";
 import {
-  changeText, direction, gaugePosition, headline, partLabel, perStockOfC, percentToRatio, ratioToPercent, recordCaution, relativeHistory, signalName, signalNotice,
+  changeText, direction, followsMarket, gaugePosition, headline, partLabel, perStockByMarket, percentToRatio, ratioToPercent, recordCaution, relativeHistory, signalName, signalNotice,
   type Signals, type Status,
 } from "../lib/bot.ts";
 import { pinLimiter } from "../lib/pin-limiter.ts";
@@ -108,13 +108,15 @@ test("each signal has one plain name", () => {
   assert.deepEqual(signalName, { sell: "팔기", buy: "사기", hold: "들고 있기", skip: "못 삼" });
 });
 
-test("only bots B and C label their two kinds of holdings, and never KODEX 200", () => {
+test("only bots B, C and E label their two kinds of holdings, and never KODEX 200", () => {
   assert.equal(partLabel("B", "long", "000010"), "오래 들기");
   assert.equal(partLabel("B", "quick", "000010"), "단타");
   assert.equal(partLabel("B", "long", "069500"), null);
   assert.equal(partLabel("Y", "long", "000010"), null);
   assert.equal(partLabel("C", "quick", "000010"), "단타");
-  assert.deepEqual([100_000, 1_000_000].map(perStockOfC), [[3_750, 8_750], [37_500, 87_500]]);
+  assert.equal(partLabel("E", "quick", "000010"), "단타");
+  assert.deepEqual((["Y", "B", "C", "E"] as const).map(followsMarket), [false, false, true, true]);
+  assert.deepEqual([100_000, 1_000_000].map(perStockByMarket), [[3_750, 8_750], [37_500, 87_500]]);
 });
 
 test("only a signal whose trading day is not over is called current", () => {

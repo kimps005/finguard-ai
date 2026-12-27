@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { LoaderCircle, RefreshCw, X } from "lucide-react";
 import {
-  changeText, dayText, gaugePosition, headline, partLabel, plainPercent, wonText, type BotView, type Summary,
+  changeText, dayText, followsMarket, gaugePosition, headline, partLabel, plainPercent, wonText, type BotView, type Summary,
 } from "../../lib/bot";
 import { LOCKED_MESSAGE, retryAfterSeconds } from "../../lib/pin-lockout";
 import { PIN_HEADER, usePin } from "../../lib/use-pin";
@@ -82,7 +82,7 @@ function Overview({ view, summary }: { view: BotView; summary: Summary }) {
           <div><dt>정지선(고점의 75%)</dt><dd>{wonText(summary.stop_equity)}</dd></div>
           <div><dt>정지선까지 남은 폭</dt><dd>{wonText(summary.to_stop)}</dd></div>
           <div><dt>고점에서</dt><dd>{changeText(summary.drawdown_pct)}</dd></div>
-          <div><dt>{view.settings.algorithm[view.mode] === "C" ? "기준 고점" : "고점"}</dt><dd>{wonText(summary.peak)}</dd></div>
+          <div><dt>{followsMarket(view.settings.algorithm[view.mode]) ? "기준 고점" : "고점"}</dt><dd>{wonText(summary.peak)}</dd></div>
         </dl>
       </div>
 

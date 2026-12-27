@@ -5,7 +5,7 @@
 scripts/bot_worker.py starts this. The engine (v25_bot.py, v25_data.py) lives outside the repository and is only
 imported, never edited; its `run` command and its record/ folder are not used. An account that follows bot B also needs
 v90_live.py, which wraps the same engine, and one that follows bot C needs v99_live.py, which changes two rules inside
-v90_live; their `run` commands and live/ folders are not used either. Numbers here are the engine's floats;
+v90_live. Bot E needs v113_live.py, which puts its own quick-trade model into bot C. Their `run` commands and live/ folders are not used either. Numbers here are the engine's floats;
 the worker converts them to Decimal before they reach the database. Nothing here can send an order.
 """
 
@@ -351,6 +351,8 @@ def compute(engine, job):
         import v90_live as live   # First: it sets its own thread limits before the engine loads.
     elif job["account"].get("algorithm") == "C":
         from v99_live import a as live   # v90_live itself, with C's peak and shares already put in by v99_live.
+    elif job["account"].get("algorithm") == "E":
+        from v113_live import a as live   # Bot C's v90_live, now reading E's quick-trade model.
     import v25_bot as bot
     import v25_data as data
     holder = lock(data.V25 / "lock")
