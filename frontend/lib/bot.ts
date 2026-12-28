@@ -2,7 +2,7 @@ import type { DecimalString } from "./chat-stream.ts";
 
 export type Mode = "virtual" | "manual";
 /** Y: 오래 드는 봇. B: Y에 지정가 매수를 얹고 단타를 함께 하는 봇(가상 계좌만). */
-export type Algorithm = "Y" | "B" | "C" | "E" | "S" | "M" | "P";
+export type Algorithm = "Y" | "B" | "C" | "E" | "S" | "M" | "P" | "Q";
 /** long: 오래 드는 몫, quick: 지정가로 사서 5거래일 뒤 파는 단타 몫. 한 종목이 양쪽에 있을 수 있다. */
 export type Part = "long" | "quick";
 export type Excluded = { code: string; name: string };
@@ -171,7 +171,7 @@ export function partLabel(algorithm: Algorithm, part: Part, code: string): strin
 }
 
 /** 투자 한도를 정하는 고점이 서서히 내려오고, 시장에 따라 두 쪽의 몫을 바꾸는 봇. */
-export const followsMarket = (algorithm: Algorithm): boolean => ["C", "E", "S", "M", "P"].includes(algorithm);
+export const followsMarket = (algorithm: Algorithm): boolean => ["C", "E", "S", "M", "P", "Q"].includes(algorithm);
 
 /** 봇 C와 E가 비중이 작은 쪽의 한 종목에 쓰는 돈(평가액의 3.75%)과 큰 쪽의 한 종목에 쓰는 돈(8.75%). 봇 S가 오래 들 종목에 쓰는 돈은 그 1.2배(4.5%와 10.5%)다. */
 export function perStockByMarket(startCash: number, algorithm: Algorithm): [number, number] {

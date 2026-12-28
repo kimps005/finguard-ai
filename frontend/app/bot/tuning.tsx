@@ -20,6 +20,7 @@ const LEVELS = [
 ];
 
 const ALGORITHMS: { value: Algorithm; label: string; text: string }[] = [
+  { value: "Q", label: "봇 Q", text: "봇 P와 같지만, 단타 종목을 고르는 모델이 평소 함께 움직이던 15종목의 움직임도 봅니다. 과거 시험에서 가장 크게 떨어진 폭이 평균 29%로 봇 M과 P(33%)보다 작았고, 한 해 수익은 봇 P와 비슷했습니다. 2026년에는 낙폭이 줄지 않았고 수익도 봇 P와 코스피보다 낮았습니다." },
   { value: "M", label: "봇 M", text: "봇 E에서, 나스닥이 200일 평균 아래로 내려가거나 미국의 단기 공포지수가 3개월 공포지수를 넘으면, 그때부터 약 한 달(미국 20거래일)까지 투자 한도를 75%나 50%로 줄입니다. 과거 시험에서 가장 크게 떨어진 폭이 평균 34%에서 30%로 줄었고, 수익도 조금 줄었습니다." },
   { value: "P", label: "봇 P", text: "봇 M에서, 단타 종목을 모델 하나 대신 셋의 평균으로 고르고 지정가를 더 낮게도 걸어 둡니다. 과거 시험에서 한 해 수익의 가운데값이 49%에서 56%로 올랐지만, 1년 뒤 손해인 때도 2.7%에서 3.4%로 조금 늘었습니다. 가장 크게 떨어진 폭은 평균 33%로 봇 M과 비슷합니다." },
   { value: "E", label: "봇 E", text: "봇 C와 같지만, 단타 종목을 고르는 모델이 최근 해의 자료를 더 무겁게 배웁니다. 과거 시험에서 1년 동안 손해로 끝난 때가 C보다 적었고, 2026년 수익은 C보다 낮았습니다." },
@@ -85,7 +86,7 @@ function StockPicker({ pin, onPick }: { pin: string; onPick: (stock: Excluded) =
 function Restart({ mode, current, algorithm, send }: { mode: Mode; current: string; algorithm: Algorithm; send: Send }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [amount, setAmount] = useState(current);
-  const [picked, setPicked] = useState<Algorithm>("M");
+  const [picked, setPicked] = useState<Algorithm>("Q");
   const next = mode === "virtual" ? picked : "Y";
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
