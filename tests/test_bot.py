@@ -55,6 +55,7 @@ def test_settings_outside_the_range_are_rejected_before_the_database(change):
     {"mode": "manual", "start_cash": "100000", "confirm": True, "algorithm": "M"},
     {"mode": "manual", "start_cash": "100000", "confirm": True, "algorithm": "P"},
     {"mode": "manual", "start_cash": "100000", "confirm": True, "algorithm": "Q"},
+    {"mode": "manual", "start_cash": "100000", "confirm": True, "algorithm": "R"},
     {"mode": "virtual", "start_cash": "100000", "confirm": True, "algorithm": "D"},
 ])
 def test_restart_needs_a_sane_amount_and_a_confirmation(body):
@@ -481,6 +482,18 @@ def test_bot_q_keeps_what_p_does_and_plans_with_similar_stocks(bot):
         assert name in bot_worker.engine_problem("Q") and bot_worker.engine_problem("P") is None
 
 
+def test_bot_r_keeps_what_q_does_and_plans_with_larger_trees(bot):
+    follow_b(bot, algorithm="R")
+    turn_on()
+    bot.evening("2026-11-03")
+    assert bot.last_run()["status"] == "done"
+    (day,) = bot.rows("SELECT * FROM bot_days")
+    assert day["plan"]["L"] == .4 and day["plan"]["peers"] == 15 and day["plan"]["leaves"] == 127
+    assert day["settings"]["per"] == .0875
+    (bot.engine / "v254_live.py").unlink()
+    assert "v254_live.py" in bot_worker.engine_problem("R") and bot_worker.engine_problem("Q") is None
+
+
 def test_restart_follows_q_unless_told_otherwise_and_old_accounts_stay_y(bot):
     turn_on()
     bot.evening("2026-11-03")
@@ -494,12 +507,12 @@ def test_restart_follows_q_unless_told_otherwise_and_old_accounts_stay_y(bot):
     bot.evening("2026-11-03")
     days = bot.rows("SELECT account_id, state FROM bot_days ORDER BY account_id")
     assert [(d["account_id"], "dh" in d["state"]) for d in days] == [(1, False), (3, True)]
-    for algorithm in ("B", "C", "E", "S", "M", "P", "Q"):
+    for algorithm in ("B", "C", "E", "S", "M", "P", "Q", "R"):
         with pytest.raises(psycopg.errors.CheckViolation):
             bot.conn.execute("UPDATE bot_accounts SET algorithm = %s WHERE mode = 'manual'", (algorithm,))
 
 
-@pytest.mark.parametrize("algorithm", ["B", "C", "E", "S", "M", "P", "Q"])
+@pytest.mark.parametrize("algorithm", ["B", "C", "E", "S", "M", "P", "Q", "R"])
 def test_fixed_bots_cannot_be_tuned_but_the_account_kind_can_still_change(bot, algorithm):
     follow_b(bot, algorithm=algorithm)
     for change in (dict(per_stock="0.20"), dict(stop_loss="0.10"), dict(cash_level=6), dict(use_kodex=False),

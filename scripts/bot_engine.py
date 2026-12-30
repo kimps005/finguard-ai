@@ -9,7 +9,8 @@ v90_live. Bot E needs v113_live.py, which puts its own quick-trade model into bo
 bot S needs v124_live.py, which shrinks E's quick trades (through v122_live.py) and enlarges its long part,
 bot M needs v135_live.py, which lowers E's limit while public US market data (FRED) shows danger signs,
 bot P needs v149_live.py, which averages three quick-trade models inside M and adds a deeper limit price,
-and bot Q needs v165_live.py, which gives P's models the moves of similar stocks (computed by v164_peer.py). Their `run` commands and live/ folders are not used either. Numbers here are the engine's floats;
+bot Q needs v165_live.py, which gives P's models the moves of similar stocks (computed by v164_peer.py),
+and bot R needs v254_live.py, which grows larger trees for Q's models. Their `run` commands and live/ folders are not used either. Numbers here are the engine's floats;
 the worker converts them to Decimal before they reach the database. Nothing here can send an order.
 """
 
@@ -366,6 +367,8 @@ def compute(engine, job):
         from v149_live import a as live   # Bot M's v90_live with averaged quick-trade models and a deeper limit price.
     elif job["account"].get("algorithm") == "Q":
         from v165_live import a as live   # Bot P's v90_live, with quick-trade models that also see similar stocks.
+    elif job["account"].get("algorithm") == "R":
+        from v254_live import a as live   # Bot Q's v90_live, with larger quick-trade trees.
     import v25_bot as bot
     import v25_data as data
     holder = lock(data.V25 / "lock")
