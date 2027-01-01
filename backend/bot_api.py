@@ -64,12 +64,12 @@ class PowerBody(Body):
 class RestartBody(Body):
     mode: Literal["virtual", "manual"]
     start_cash: Decimal = Field(ge=100_000, le=100_000_000, max_digits=11, decimal_places=0)
-    algorithm: Literal["Y", "B", "C", "E", "S", "M", "P", "Q", "R"] | None = None      # Left out: Q for the virtual account, Y for the manual one.
+    algorithm: Literal["Y", "B", "C", "E", "S", "M", "P", "Q", "R"] | None = None      # Left out: R for the virtual account, Y for the manual one.
     confirm: Literal[True]
 
     @model_validator(mode="after")
     def only_virtual_accounts_follow_fixed_bots(self):
-        self.algorithm = self.algorithm or ("Q" if self.mode == "virtual" else "Y")
+        self.algorithm = self.algorithm or ("R" if self.mode == "virtual" else "Y")
         if self.algorithm in FIXED_BOTS and self.mode != "virtual":
             raise ValueError("bots B, C, E, S, M, P, Q and R are virtual only")
         return self
