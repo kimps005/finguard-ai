@@ -494,16 +494,16 @@ def test_bot_r_keeps_what_q_does_and_plans_with_larger_trees(bot):
     assert "v254_live.py" in bot_worker.engine_problem("R") and bot_worker.engine_problem("Q") is None
 
 
-def test_restart_follows_q_unless_told_otherwise_and_old_accounts_stay_y(bot):
+def test_restart_follows_r_unless_told_otherwise_and_old_accounts_stay_y(bot):
     turn_on()
     bot.evening("2026-11-03")
     assert call("GET").json()["settings"]["algorithm"] == {"virtual": "Y", "manual": "Y"}
     body = call("POST", "/restart", json={"mode": "virtual", "start_cash": "1000000", "confirm": True}).json()
-    assert body["settings"]["algorithm"] == {"virtual": "Q", "manual": "Y"} and body["summary"] is None
+    assert body["settings"]["algorithm"] == {"virtual": "R", "manual": "Y"} and body["summary"] is None
     body = call("POST", "/restart", json={"mode": "manual", "start_cash": "500000", "confirm": True}).json()
-    assert body["settings"]["algorithm"] == {"virtual": "Q", "manual": "Y"}
+    assert body["settings"]["algorithm"] == {"virtual": "R", "manual": "Y"}
     assert [(a["mode"], a["algorithm"]) for a in bot.rows("SELECT * FROM bot_accounts ORDER BY id")] == [
-        ("virtual", "Y"), ("manual", "Y"), ("virtual", "Q"), ("manual", "Y")]
+        ("virtual", "Y"), ("manual", "Y"), ("virtual", "R"), ("manual", "Y")]
     bot.evening("2026-11-03")
     days = bot.rows("SELECT account_id, state FROM bot_days ORDER BY account_id")
     assert [(d["account_id"], "dh" in d["state"]) for d in days] == [(1, False), (3, True)]
