@@ -43,6 +43,7 @@ ENGINE_FILES["M"] = (*ENGINE_FILES["E"], "v135_live.py")
 ENGINE_FILES["P"] = (*ENGINE_FILES["M"], "v149_live.py")
 ENGINE_FILES["Q"] = (*ENGINE_FILES["P"], "v164_peer.py", "v165_live.py")
 ENGINE_FILES["R"] = (*ENGINE_FILES["Q"], "v254_live.py")
+ENGINE_FILES["T"] = (*ENGINE_FILES["R"], "v351_live.py")
 B_SETTINGS = dict(per=.0625, stop=.85, mult=4, kodex=True, excluded=[])      # Fixed inside v90_live; kept with each day.
 S_SETTINGS = B_SETTINGS | dict(per=.105)      # Bot S buys a fifth more of each long stock than C does.
 C_SETTINGS = B_SETTINGS | dict(per=.0875)      # The most one stock may take; v99_live lowers a part's size to .0375 by market direction.
@@ -103,7 +104,7 @@ def build_job(conn, settings, account, target) -> dict:
                                 (min(p.since for p in ledger.positions.values()),))
             ranks = {row["day"].isoformat(): {c: row["ranks"][c] for c in ledger.positions if c in row["ranks"]}
                      for row in rows}
-    used = {"B": B_SETTINGS, "C": C_SETTINGS, "E": C_SETTINGS, "S": S_SETTINGS, "M": C_SETTINGS, "P": C_SETTINGS, "Q": C_SETTINGS, "R": C_SETTINGS}.get(account["algorithm"]) or engine_settings(settings)
+    used = {"B": B_SETTINGS, "C": C_SETTINGS, "E": C_SETTINGS, "S": S_SETTINGS, "M": C_SETTINGS, "P": C_SETTINGS, "Q": C_SETTINGS, "R": C_SETTINGS, "T": C_SETTINGS}.get(account["algorithm"]) or engine_settings(settings)
     return dict(target=target.isoformat(), settings=used, account=info, ranks=ranks)
 
 

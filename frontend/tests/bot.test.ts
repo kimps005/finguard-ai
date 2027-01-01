@@ -115,7 +115,7 @@ test("only bots B, C, E and S label their two kinds of holdings, and never KODEX
   assert.equal(partLabel("Y", "long", "000010"), null);
   assert.equal(partLabel("C", "quick", "000010"), "단타");
   assert.equal(partLabel("E", "quick", "000010"), "단타");
-  assert.deepEqual((["Y", "B", "C", "E", "S", "M", "P", "Q", "R"] as const).map(followsMarket), [false, false, true, true, true, true, true, true, true]);
+  assert.deepEqual((["Y", "B", "C", "E", "S", "M", "P", "Q", "R", "T"] as const).map(followsMarket), [false, false, true, true, true, true, true, true, true, true]);
   assert.deepEqual([100_000, 1_000_000].map((cash) => perStockByMarket(cash, "E")), [[3_750, 8_750], [37_500, 87_500]]);
   assert.deepEqual(perStockByMarket(1_000_000, "S"), [45_000, 105_000]);
 });
